@@ -5960,11 +5960,15 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
       .sort((a, b) => b.at - a.at);
   }
   // 🗓️ Chi tiết chênh lệch tháng: từng đơn, số đã chốt, % so với tiền đơn (soát số bất thường)
-  function openMonthDiff() {
+  // scope 'day': chỉ các đơn của ngày đang xem (bấm ô 📈 Tổng chênh lệch)
+  function openMonthDiff(scope = 'month') {
     document.getElementById('dg-mdiff')?.remove();
     // sắp theo % chênh lệch (cao nhất trước) để soát đơn bất thường
     const rk = (r) => (r.v != null && r.o.total > 0 ? r.v / r.o.total : -1e9);
-    const rows = [...(state.mDiffRows || [])].sort((a, b) => rk(b) - rk(a));
+    const [dd0, dd1] = kpiDayRange();
+    const isDay = scope === 'day';
+    const dayLab = new Date(dd0 + 7 * 3600e3).toLocaleDateString('vi-VN', { timeZone: 'UTC', day: '2-digit', month: '2-digit', year: 'numeric' });
+    const rows = [...(state.mDiffRows || [])].filter((r) => !isDay || (r.o.at >= dd0 && r.o.at < dd1)).sort((a, b) => rk(b) - rk(a));
     const bad = state.diffBad || {};
     const sum = rows.reduce((t, r) => t + (r.v || 0), 0);
     const box = document.createElement('div');
@@ -5980,7 +5984,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
     const nRed = okRows.filter((r) => pct(r.v, r.o) > 40).length;
     box.innerHTML = `<div style="width:min(1040px,96vw);max-height:84vh;display:flex;flex-direction:column;background:#fff;border-radius:16px;box-shadow:0 24px 60px rgba(15,23,42,.35);overflow:hidden">
       <div style="display:flex;align-items:center;gap:8px;padding:12px 16px;background:linear-gradient(90deg,#fdf2f8,#fce7f3);border-bottom:1px solid #fbcfe8">
-        <b style="font-size:15px">🗓️ Chênh lệch tháng – ${okRows.length}/${rows.length} đơn · Σ ${money(Math.round(sum))}${revOk ? ` · ${Math.round((sum / revOk) * 100)}%` : ''}</b>${nRed ? `<span style="background:#fee2e2;color:#b91c1c;border-radius:999px;padding:1px 10px;font-size:12px;font-weight:800">🔴 ${nRed} đơn &gt; 40%</span>` : ''}
+        <b style="font-size:15px">${isDay ? `📈 Chênh lệch ngày ${dayLab}` : '🗓️ Chênh lệch tháng'} – ${okRows.length}/${rows.length} đơn · Σ ${money(Math.round(sum))}${revOk ? ` · ${Math.round((sum / revOk) * 100)}%` : ''}</b>${nRed ? `<span style="background:#fee2e2;color:#b91c1c;border-radius:999px;padding:1px 10px;font-size:12px;font-weight:800">🔴 ${nRed} đơn &gt; 40%</span>` : ''}
         ${rows.length - okRows.length ? `<button data-miss style="margin-left:auto;cursor:pointer;border:1px solid #fcd34d;background:#fffbeb;color:#b45309;border-radius:999px;padding:2px 12px;font:inherit;font-size:12px;font-weight:800">⏳ Tính ${rows.length - okRows.length} đơn còn thiếu</button>` : ''}
         <button data-x style="${rows.length - okRows.length ? '' : 'margin-left:auto;'}all:unset;cursor:pointer;font-size:20px;color:#64748b;padding:0 6px">×</button></div>
       <div style="overflow:auto;padding:8px 12px"><table style="width:100%;border-collapse:collapse;font-size:12.5px">
@@ -6012,7 +6016,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
       if (e.target === box || e.target.closest('[data-x]')) box.remove();
       if (e.target.closest('[data-miss]')) {
         box.remove();
-        openMissDiff('month');
+        openMissDiff(isDay ? 'day' : 'month');
       }
     });
   }
@@ -6130,6 +6134,11 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
           e.preventDefault();
           e.stopPropagation();
           return openMissDiff(ms.dataset.dgMiss);
+        }
+        if (e.target.closest('[data-dg-ddet]')) {
+          e.preventDefault();
+          e.stopPropagation();
+          return openMonthDiff('day');
         }
         if (e.target.closest('[data-dg-mdet]')) {
           e.preventDefault();
@@ -6287,7 +6296,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
         const neg = k.dsum < 0;
         const lab = `Tổng chênh lệch${missing > 0 ? ` <span data-dg-miss="day" style="color:#d97706;cursor:pointer;text-decoration:underline dotted" title="Bấm để xem các đơn chưa tính chênh lệch và tính tiếp">⏳${missing}</span>` : ''}`;
         const tip = `Tổng chênh lệch của ${k.dn || 0}/${k.n || 0} đơn ${kd === 0 ? 'hôm nay' : 'ngày đang xem'} đã tính được (Flexo: BG − giấy tấm · Offset: BG − NVL): ${money(Math.round(k.dsum || 0))}\nMục tiêu ngày = ${money(DIFF_GOAL_MONTH)} ÷ ${wd} ngày công T${mo + 1} (trừ Chủ nhật) = ${money(Math.round(goal))}\n${gap > 0 ? `Còn thiếu ${money(Math.round(gap))}` : `Đã vượt ${money(Math.round(-gap))}`}`;
-        return `<div title="${esc(tip)}" style="display:grid;gap:0;min-width:90px;padding:4px 10px;border-radius:12px;background:${neg ? '#fef2f2' : '#f5f3ff'};border:1.5px solid ${neg ? '#fecaca' : '#ddd6fe'};box-shadow:0 2px 8px rgba(15,23,42,.06);line-height:1.25">
+        return `<div data-dg-ddet title="${esc(`${tip}\nBấm để xem danh sách chênh lệch từng đơn trong ngày`)}" style="cursor:pointer;display:grid;gap:0;min-width:90px;padding:4px 10px;border-radius:12px;background:${neg ? '#fef2f2' : '#f5f3ff'};border:1.5px solid ${neg ? '#fecaca' : '#ddd6fe'};box-shadow:0 2px 8px rgba(15,23,42,.06);line-height:1.25">
           <span style="font-size:11px;font-weight:700;color:#64748b;white-space:nowrap">📈 ${lab}</span>
           <b style="font-size:18px;font-weight:900;color:${neg ? '#b91c1c' : '#7c3aed'};white-space:nowrap;font-variant-numeric:tabular-nums">${k.dn ? `${neg ? '−' : ''}${big(Math.abs(k.dsum))}` : '–'}${k.dn && k.sum > 0 ? `<span title="Tổng chênh lệch ÷ doanh thu ${kd === 0 ? 'hôm nay' : 'ngày đang xem'} (${money(k.sum)})" style="margin-left:6px;font-size:12px;font-weight:800;color:${neg ? '#b91c1c' : '#6d28d9'};background:${neg ? '#fee2e2' : '#ede9fe'};border-radius:999px;padding:1px 7px;vertical-align:3px">${((k.dsum / k.sum) * 100).toLocaleString('vi-VN', { maximumFractionDigits: 1 })}%</span>` : ''}</b>
           <span style="font-size:11px;font-weight:700;white-space:nowrap;color:${gap > 0 ? '#b45309' : '#047857'}">${gap > 0 ? `→ còn thiếu ${big(gap)}` : `✓ vượt ${big(-gap)}`}</span></div>`;
