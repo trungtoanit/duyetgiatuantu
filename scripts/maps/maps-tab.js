@@ -242,6 +242,26 @@ button{font:inherit}`;
     return '';
   }
   // SĐT: di động (03/05/07/08/09) có icon 📱, chữ xanh đậm; số bàn ☎ xám
+  // 📍 Thẻ thông tin nổi ngay trên marker đỏ của bản đồ vệ tinh (marker luôn ở giữa khung) – ✕ thu lại thành nút nhỏ
+  function mpPinCard(c, e, d) {
+    if (mpUi.pinOff === c.id) return `<button data-mp="pinon" title="Hiện thông tin công ty trên marker" style="position:absolute;left:50%;top:50%;transform:translate(-50%,calc(-100% - 44px));z-index:3;cursor:pointer;border:0;border-radius:999px;padding:4px 10px;background:#1e3a8a;color:#fff;font:inherit;font-size:12px;font-weight:800;box-shadow:0 4px 12px rgba(15,23,42,.35)">ℹ️ Thông tin</button>`;
+    const nm = (e?.name || c.legalName || c.name).toLocaleUpperCase('vi');
+    const t = c.tele;
+    const line = (ic, v) => (v ? `<div style="display:flex;gap:6px;margin-top:3px"><span style="flex:none;width:16px;text-align:center">${ic}</span><span style="min-width:0">${v}</span></div>` : '');
+    return `<div style="position:absolute;left:50%;top:50%;transform:translate(-50%,calc(-100% - 46px));z-index:3;width:min(340px,80%);background:#fff;border-radius:12px;box-shadow:0 12px 30px rgba(15,23,42,.35);padding:10px 12px;font-size:12.5px;line-height:1.4;color:#0f172a">
+<span data-mp="pinx" title="Thu gọn" style="position:absolute;right:8px;top:6px;cursor:pointer;color:#94a3b8;font-weight:900">✕</span>
+<div style="font-weight:900;font-size:13.5px;padding-right:16px">${esc(nm)}</div>
+${c.ind || c.cat ? `<div style="color:#0e7490;font-weight:700;font-size:12px">${esc(c.ind || '')}${c.cat ? ` <span style="color:#64748b;font-weight:500">· ${esc(c.cat)}</span>` : ''}</div>` : ''}
+${line('📍', esc(c.addr || c.legalAddr || ''))}
+${line('🛣', c.route?.km ? `<b style="color:#0f766e">${c.route.km.toFixed(1)} km</b> · ~${Math.round(c.route.min)} phút xe tải` : d != null ? `<b style="color:#0369a1">${d.toFixed(1)} km</b> đường chim bay` : '')}
+${line('🏭', c.kcn ? `<b style="color:#9a3412">${esc(c.kcn)}</b>` : '')}
+${line('📞', e && !dgPhoneNew(c, e) ? '' : c.phone ? mpPhone(c.phone) : '')}
+${line('📦', c.box === 'A' ? 'Tiềm năng thùng <b style="color:#15803d">cao</b>' : c.box === 'B' ? 'Tiềm năng thùng <b style="color:#b45309">vừa</b>' : '')}
+${line('📐', c.area ? `Xưởng ~<b>${Math.round(c.area).toLocaleString('vi-VN')} m²</b>` : '')}
+${line('✅', e ? `Khách ERP <b>${esc(e.code || '')}</b>${e.staff?.name ? ` · ${esc(e.staff.name)}` : ''}` : '')}
+${line('☎', t?.by ? `<b>${esc(t.byName || String(t.by).replace(/@.*/, ''))}</b> đang gọi${t.calls?.length ? ` · ${t.calls.length} lần gọi` : ''}` : '')}
+<div style="position:absolute;left:50%;bottom:-8px;width:16px;height:16px;background:#fff;transform:translateX(-50%) rotate(45deg);box-shadow:4px 4px 8px rgba(15,23,42,.12)"></div></div>`;
+  }
   function mpPhone(p) {
     if (!p) return '';
     let d = String(p).replace(/\D/g, '');
@@ -649,7 +669,7 @@ ${sec('Hình ảnh', `<div data-mp-photos>${mpPhotosHtml(c)}</div>`)}
 <div style="margin-top:12px;display:flex;gap:6px;flex-wrap:wrap">${gm ? `<a href="${esc(gm)}" target="_blank" rel="noopener" style="text-decoration:none;border:1px solid #bfdbfe;background:#eff6ff;border-radius:8px;padding:4px 10px;font-weight:800;font-size:12.5px">🗺 Mở trên Google Maps</a>` : ''}${ll ? `<a href="https://www.google.com/maps/dir/?api=1&destination=${ll}" target="_blank" rel="noopener" style="text-decoration:none;border:1px solid #e2e8f0;border-radius:8px;padding:4px 10px;font-weight:800;font-size:12.5px">🚗 Chỉ đường</a>` : ''}</div>
 </div>
 <div style="position:relative;display:grid;grid-template-rows:1fr;min-height:max(560px,calc(96vh - 120px));background:#f8fafc">
-${mpUi.route === c.id && c.lat ? `<iframe src="https://www.google.com/maps?saddr=${mpHomeAt().join(',')}&daddr=${c.lat},${c.lng}&dirflg=d&hl=vi&output=embed" title="Đường đi từ Tuấn Tú" style="width:100%;height:100%;min-height:max(560px,calc(96vh - 120px));border:0"></iframe>` : ''}${mpUi.route === c.id && c.lat ? '' : mpPolyMap(c) || (sat ? `<iframe src="${esc(sat)}" title="Bản đồ vệ tinh" loading="lazy" style="width:100%;height:100%;min-height:max(560px,calc(96vh - 120px));border:0"></iframe>` : '<div style="display:grid;place-items:center;color:#94a3b8">Chưa có toạ độ</div>')}
+${mpUi.route === c.id && c.lat ? `<iframe src="https://www.google.com/maps?saddr=${mpHomeAt().join(',')}&daddr=${c.lat},${c.lng}&dirflg=d&hl=vi&output=embed" title="Đường đi từ Tuấn Tú" style="width:100%;height:100%;min-height:max(560px,calc(96vh - 120px));border:0"></iframe>` : ''}${mpUi.route === c.id && c.lat ? '' : mpPolyMap(c) || (sat ? `<iframe src="${esc(sat)}" title="Bản đồ vệ tinh" loading="lazy" style="width:100%;height:100%;min-height:max(560px,calc(96vh - 120px));border:0"></iframe>${mpPinCard(c, e, d)}` : '<div style="display:grid;place-items:center;color:#94a3b8">Chưa có toạ độ</div>')}
 ${gm ? `<iframe data-mp-place src="${esc(gm)}" title="Ảnh trên Google Maps (ẩn – chỉ để đọc ảnh)" aria-hidden="true" tabindex="-1" style="position:absolute;left:-10000px;top:0;width:1100px;height:800px;border:0;visibility:hidden;pointer-events:none"></iframe>` : ''}
 </div>
 <div style="display:flex;flex-direction:column;min-height:0;max-height:calc(96vh - 120px);border-left:1px solid #e2e8f0">${mpNearHtml(c)}</div></div></div></div>`;
@@ -1046,6 +1066,8 @@ ${ps.length > 1 ? `<button data-mp="slp" title="Ảnh trước" style="${ab};lef
       if (c?.lat && !c.route?.km) mpRoute(id).catch(() => {});
     }
     else if (k === 'dclose') mpUi.detail = null;
+    else if (k === 'pinx') mpUi.pinOff = mpUi.detail;
+    else if (k === 'pinon') mpUi.pinOff = null;
     else if (k === 'mstinfo' && c?.mst) {
       mpMstFetch(id, c.mst);
       return;
