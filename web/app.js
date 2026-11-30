@@ -747,7 +747,7 @@ ${list.map(card).join('') || '<div class="muted" style="padding:4px">Chưa có n
   function dashStats(all, from, to) {
     const st = new Map();
     const get = (em, nm) => {
-      if (!st.has(em)) st.set(em, { em, nm: nm || showLogin(em), calls: 0, uniq: new Set(), days: new Set(), res: {}, pos: 0, dead: 0, win: 0, quote: 0, cbDue: 0, cbOk: 0, newC: 0, held: 0, late: 0, stale: 0, perDay: {} });
+      if (!st.has(em)) st.set(em, { em, nm: nm || showLogin(em), calls: 0, uniq: new Set(), days: new Set(), res: {}, pos: 0, dead: 0, win: 0, quote: 0, cbDue: 0, cbOk: 0, newC: 0, held: 0, late: 0, stale: 0, perDay: {}, posDay: {} });
       const o = st.get(em);
       if (nm && o.nm === showLogin(em)) o.nm = nm;
       return o;
@@ -768,7 +768,10 @@ ${list.map(card).join('') || '<div class="muted" style="padding:4px">Chưa có n
           o.days.add(dk);
           o.perDay[dk] = (o.perDay[dk] || 0) + 1;
           o.res[x.res || 'other'] = (o.res[x.res || 'other'] || 0) + 1;
-          if (POS.includes(x.res)) o.pos++;
+          if (POS.includes(x.res)) {
+            o.pos++;
+            (o.posDay[dk] = o.posDay[dk] || new Set()).add(c.id); // khách quan tâm (theo công ty) trong ngày
+          }
           if (DEAD.includes(x.res)) o.dead++;
           if (x.res === 'win') o.win++;
           if (x.res === 'quote') o.quote++;
@@ -821,8 +824,13 @@ ${list.map(card).join('') || '<div class="muted" style="padding:4px">Chưa có n
     const days = [];
     for (let t = R.from; t < R.to; t += 864e5) if (new Date(t).getDay() !== 0) days.push(new Date(t).setHours(0, 0, 0, 0));
     const perDay = days.map((d) => [...cur.values()].reduce((n, o) => n + (o.perDay[d] || 0), 0));
+    const posDay = days.map((d) => {
+      const u = new Set();
+      for (const o of cur.values()) for (const id of o.posDay[d] || []) u.add(id);
+      return u.size;
+    });
     const mx = Math.max(1, ...perDay);
-    const chart = days.length > 1 ? `<div class="card" style="margin-top:10px"><b>📈 Cuộc gọi mỗi ngày làm việc (cả nhóm)</b><div class="ds-ch">${days.map((d, i) => `<div class="ds-col" title="${DOW[new Date(d).getDay()]} ${new Date(d).toLocaleDateString('vi-VN')}: ${perDay[i]} cuộc gọi"><div class="ds-bar"><span>${perDay[i] || ''}</span><i style="height:${Math.round((perDay[i] / mx) * 100)}%"></i></div><small>${DOW[new Date(d).getDay()]}<br>${new Date(d).getDate()}/${new Date(d).getMonth() + 1}</small></div>`).join('')}</div></div>` : '';
+    const chart = days.length > 1 ? `<div class="card" style="margin-top:10px"><b>📈 Cuộc gọi mỗi ngày làm việc (cả nhóm)</b> <span class="muted" style="margin-left:8px"><i class="ds-lg" style="background:#2563eb"></i>Cuộc gọi · <i class="ds-lg" style="background:#16a34a"></i>Khách quan tâm (Quan tâm / Báo giá / Gửi mẫu / Chốt) · tổng ${posDay.reduce((a, b) => a + b, 0)} lượt khách</span><div class="ds-ch">${days.map((d, i) => `<div class="ds-col" title="${DOW[new Date(d).getDay()]} ${new Date(d).toLocaleDateString('vi-VN')}: ${perDay[i]} cuộc gọi · ${posDay[i]} khách quan tâm${perDay[i] ? ` (${Math.round((posDay[i] / perDay[i]) * 100)}%)` : ''}"><div class="ds-bar"><span>${perDay[i] || ''}</span><i style="height:${Math.round((perDay[i] / mx) * 100)}%">${posDay[i] ? `<em style="height:${Math.max(8, Math.round((posDay[i] / Math.max(1, perDay[i])) * 100))}%">👍 ${posDay[i]}</em>` : ''}</i></div><small>${DOW[new Date(d).getDay()]}<br>${new Date(d).getDate()}/${new Date(d).getMonth() + 1}</small></div>`).join('')}</div></div>` : '';
     const bar = (o) => {
       const n = o.calls || 1;
       return `<div class="ds-res">${RESULTS.filter(([k]) => o.res[k]).map(([k, l, c]) => `<i style="width:${(o.res[k] / n) * 100}%;background:${c}" title="${l}: ${o.res[k]} (${pctS(o.res[k], n)})"></i>`).join('')}</div>`;
