@@ -6118,7 +6118,9 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
     return c?.total ?? null;
   }
 
-  const DIFF_GOAL_MONTH = 4.5e9; // mục tiêu chênh lệch mỗi tháng
+  // mục tiêu chênh lệch mỗi tháng: mặc định 4,5 tỷ; tháng riêng ghi trong DIFF_GOAL_BY ('YYYY-MM')
+  const DIFF_GOAL_BY = { '2026-12': 5.5e9 };
+  const diffGoal = (y, mo) => DIFF_GOAL_BY[`${y}-${String(mo + 1).padStart(2, '0')}`] || 4.5e9;
   function crmKpiTiles(wrap, k) {
     const nav = [...document.querySelectorAll('.ant-tabs-nav')].find((x) => /Tất cả/.test(x.innerText) && /Thành công|Chờ xin giá/.test(x.innerText));
     if (!nav) return;
@@ -6291,11 +6293,11 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
         const dim = new Date(Date.UTC(y, mo + 1, 0)).getUTCDate();
         let wd = 0;
         for (let d = 1; d <= dim; d++) if (new Date(Date.UTC(y, mo, d)).getUTCDay() !== 0) wd++;
-        const goal = DIFF_GOAL_MONTH / (wd || 1);
+        const goal = diffGoal(y, mo) / (wd || 1);
         const gap = goal - (k.dsum || 0);
         const neg = k.dsum < 0;
         const lab = `Tổng chênh lệch${missing > 0 ? ` <span data-dg-miss="day" style="color:#d97706;cursor:pointer;text-decoration:underline dotted" title="Bấm để xem các đơn chưa tính chênh lệch và tính tiếp">⏳${missing}</span>` : ''}`;
-        const tip = `Tổng chênh lệch của ${k.dn || 0}/${k.n || 0} đơn ${kd === 0 ? 'hôm nay' : 'ngày đang xem'} đã tính được (Flexo: BG − giấy tấm · Offset: BG − NVL): ${money(Math.round(k.dsum || 0))}\nMục tiêu ngày = ${money(DIFF_GOAL_MONTH)} ÷ ${wd} ngày công T${mo + 1} (trừ Chủ nhật) = ${money(Math.round(goal))}\n${gap > 0 ? `Còn thiếu ${money(Math.round(gap))}` : `Đã vượt ${money(Math.round(-gap))}`}`;
+        const tip = `Tổng chênh lệch của ${k.dn || 0}/${k.n || 0} đơn ${kd === 0 ? 'hôm nay' : 'ngày đang xem'} đã tính được (Flexo: BG − giấy tấm · Offset: BG − NVL): ${money(Math.round(k.dsum || 0))}\nMục tiêu ngày = ${money(diffGoal(y, mo))} ÷ ${wd} ngày công T${mo + 1} (trừ Chủ nhật) = ${money(Math.round(goal))}\n${gap > 0 ? `Còn thiếu ${money(Math.round(gap))}` : `Đã vượt ${money(Math.round(-gap))}`}`;
         return `<div data-dg-ddet title="${esc(`${tip}\nBấm để xem danh sách chênh lệch từng đơn trong ngày`)}" style="cursor:pointer;display:grid;gap:0;min-width:90px;padding:4px 10px;border-radius:12px;background:${neg ? '#fef2f2' : '#f5f3ff'};border:1.5px solid ${neg ? '#fecaca' : '#ddd6fe'};box-shadow:0 2px 8px rgba(15,23,42,.06);line-height:1.25">
           <span style="font-size:11px;font-weight:700;color:#64748b;white-space:nowrap">📈 ${lab}</span>
           <b style="font-size:18px;font-weight:900;color:${neg ? '#b91c1c' : '#7c3aed'};white-space:nowrap;font-variant-numeric:tabular-nums">${k.dn ? `${neg ? '−' : ''}${big(Math.abs(k.dsum))}` : '–'}${k.dn && k.sum > 0 ? `<span title="Tổng chênh lệch ÷ doanh thu ${kd === 0 ? 'hôm nay' : 'ngày đang xem'} (${money(k.sum)})" style="margin-left:6px;font-size:12px;font-weight:800;color:${neg ? '#b91c1c' : '#6d28d9'};background:${neg ? '#fee2e2' : '#ede9fe'};border-radius:999px;padding:1px 7px;vertical-align:3px">${((k.dsum / k.sum) * 100).toLocaleString('vi-VN', { maximumFractionDigits: 1 })}%</span>` : ''}</b>
@@ -6316,7 +6318,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
         const fc = done && mDn ? (mSum / done) * total : null;
         const neg = mSum < 0;
         // Dự toán tới ngày đang xem = mục tiêu tháng ÷ số ngày công của tháng × số ngày công đã qua
-        const plan = total ? (DIFF_GOAL_MONTH / total) * done : 0;
+        const plan = total ? (diffGoal(y, mo) / total) * done : 0;
         const short = plan - mSum;
         // Mặt theo % đạt dự toán: <50% khóc lớn · <70% khóc · <90% buồn · <100% bình thường · từ 100% vui
         const pct = plan > 0 ? (mSum / plan) * 100 : 100;
@@ -6332,7 +6334,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
 @keyframes dgFaceJoy{0%,100%{transform:translateY(0) scale(1)}35%{transform:translateY(-7px) scale(1.12) rotate(-6deg)}70%{transform:translateY(0) scale(.96) rotate(6deg)}}`;
           document.head.append(st);
         }
-        const tip = `Chênh lệch tháng ${mo + 1}/${y} (tới ${kd === 0 ? 'hôm nay' : 'ngày đang xem'}): ${money(Math.round(mSum))} – ${mDn}/${mList.length} đơn đã tính được\nDự báo cả tháng = ${money(Math.round(mSum))} ÷ ${done} ngày công đã qua × ${total} ngày công (trừ Chủ nhật)${fc != null ? ` = ${money(Math.round(fc))}` : ''}\nDự toán tới nay = ${money(DIFF_GOAL_MONTH)} ÷ ${total} ngày công × ${done} ngày công đã qua = ${money(Math.round(plan))}\n${short > 0 ? `Thiếu so với dự toán ${money(Math.round(short))}` : `Vượt dự toán ${money(Math.round(-short))}`} – đạt ${pct.toLocaleString('vi-VN', { maximumFractionDigits: 1 })}% ${face}`;
+        const tip = `Chênh lệch tháng ${mo + 1}/${y} (tới ${kd === 0 ? 'hôm nay' : 'ngày đang xem'}): ${money(Math.round(mSum))} – ${mDn}/${mList.length} đơn đã tính được\nDự báo cả tháng = ${money(Math.round(mSum))} ÷ ${done} ngày công đã qua × ${total} ngày công (trừ Chủ nhật)${fc != null ? ` = ${money(Math.round(fc))}` : ''}\nDự toán tới nay = ${money(diffGoal(y, mo))} ÷ ${total} ngày công × ${done} ngày công đã qua = ${money(Math.round(plan))}\n${short > 0 ? `Thiếu so với dự toán ${money(Math.round(short))}` : `Vượt dự toán ${money(Math.round(-short))}`} – đạt ${pct.toLocaleString('vi-VN', { maximumFractionDigits: 1 })}% ${face}`;
         const nBad = Object.values(state.diffBad || {}).filter((x) => x.o.at >= m0 && x.o.at < vn1).length;
         return `<div data-dg-mdet title="${esc(`${tip}${nBad ? `\n⚠️ ${nBad} đơn có số chênh lệch vô lý (> 90% tiền đơn) – không cộng` : ''}\nBấm để xem chi tiết từng đơn`)}" style="position:relative;cursor:pointer;display:grid;gap:0;min-width:90px;padding:4px 10px;border-radius:12px;background:${neg ? '#fef2f2' : '#fdf2f8'};border:1.5px solid ${neg ? '#fecaca' : '#fbcfe8'};box-shadow:0 2px 8px rgba(15,23,42,.06);line-height:1.25">
           <span title="Đạt ${pct.toLocaleString('vi-VN', { maximumFractionDigits: 1 })}% dự toán" style="position:absolute;top:4px;right:10px;font-size:34px;line-height:1;pointer-events:none;animation:${faceAnim} ease-in-out infinite">${face}</span>
