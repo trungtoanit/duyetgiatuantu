@@ -23742,7 +23742,7 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
         localStorage.setItem(k, JSON.stringify(v));
       } catch {}
     };
-    const op = { items: {}, open: lsJ('dgOpOpen', true), add: false, msg: '', ring: false, custs: null, loadedAt: 0, q: '', link: null, lq: '', dock: lsJ('dgOpDock', true) };
+    const op = { items: lsJ('dgOpItems', {}), viewed: lsJ('dgOpViewed', {}), open: lsJ('dgOpOpen', true), add: false, msg: '', ring: false, custs: null, loadedAt: 0, q: '', link: null, lq: '', dock: lsJ('dgOpDock', true) };
     const opAgo = (t) => {
       if (!t) return 'chưa liên hệ';
       const s = (Date.now() - t) / 1000;
@@ -23763,9 +23763,14 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
     const OP_SEED1 = ['SSG', 'TopGlove', 'Fnv', 'Lâm Đại Thành', 'Tân Thời', 'Nghĩa Sơn', 'Lc Food', 'Leo Battery', 'Topgia', 'Song Nam Long', 'Ntpm khăn giấy'];
     OP_SEEDS.push(['_seed1', OP_SEED1], ['_seed2', ['Tribeco', 'OCC', 'Châu Giang', 'Găng Việt', 'Lai Phú', 'Thành Phát Đạt']], ['_seed3', ['Nanoco', 'Tâm Việt', 'Tùng Lâm']], ['_seed4', ['Sunshine', 'Tín Kim - Tín An - Tiền Phong', 'Tropical', 'Việt Hoa Vina', 'Zhong Fa', 'Quang Minh', 'Glamor (Elly)', 'Hoàng Nam', 'HTC', 'Stella', 'Aquarius', 'Chautfifth']]);
     async function opLoad() {
-      kvGet('hotViewed').then((v) => (op.viewed = { ...(v || {}), ...Object.fromEntries(Object.entries(op.viewed || {}).filter(([k, x]) => x.at > (v?.[k]?.at || 0))) })).catch(() => {});
+      kvGet('hotViewed').then((v) => {
+        op.viewed = { ...(v || {}), ...Object.fromEntries(Object.entries(op.viewed || {}).filter(([k, x]) => x.at > (v?.[k]?.at || 0))) };
+        if (JSON.stringify(op.viewed) !== JSON.stringify(lsJ('dgOpViewed', {}))) lsW('dgOpViewed', op.viewed);
+      }).catch(() => {});
       const got = await kvGet(OP_KEY).catch(() => null);
       op.items = got || op.items;
+      // bản trên máy (F5 hiện ngay) – cloud khác thì cập nhật bản máy, panel vẽ lại theo cloud
+      if (got && JSON.stringify(got) !== JSON.stringify(lsJ('dgOpItems', {}))) lsW('dgOpItems', got);
       op.loadedAt = Date.now();
       if (got) op.syncAt = Date.now();
       for (const [flag, names] of OP_SEEDS) {
@@ -23784,6 +23789,7 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
     }
     const opSave = (id, patch) => {
       op.items[id] = { ...(op.items[id] || {}), ...patch };
+      lsW('dgOpItems', op.items);
       return kvMerge(OP_KEY, { [id]: op.items[id] }).then(() => (op.syncAt = Date.now())).catch((e) => {
         op.msg = `⚠️ ${e.message}`;
         opDraw();
@@ -23907,6 +23913,13 @@ ${done && x.logs?.length ? `<div style="margin-top:6px;border-top:1px dashed #bb
       const dl = document.getElementById('dg-op-dl');
       if (dl) dl.innerHTML = op.custs.slice(0, 20000).map((c) => `<option value="${esc(c.name)}">${esc([c.code, c.phone, c.staff].filter(Boolean).join(' · '))}</option>`).join('');
     }
+    // Gợi ý chốt đơn dạng gọn: từ băng đầu trang (state.teamItems) nếu đã tính xong, chưa có thì lấy bản lưu trên máy
+    function opSugData() {
+      if (!state.teamItems) return lsJ('dgOpSug', []);
+      const arr = state.teamItems.filter(({ q }) => q).map(({ x, q }) => ({ id: q.id, code: q.code, cust: shortCompany(q.customer?.name || q.customer?.code || ''), custFull: q.customer?.name || '', title: q.name || '', staff: staffOf(q, renderCtx.comments?.[q.id]) || '', amount: Number(q.amount) || 0, pinned: !!x.pinned }));
+      if (JSON.stringify(arr) !== JSON.stringify(lsJ('dgOpSug', []))) lsW('dgOpSug', arr);
+      return arr;
+    }
     function opDraw() {
       const hideTo = lsJ('dgOpHide', 0);
       const el = document.getElementById('dg-op');
@@ -23930,11 +23943,13 @@ ${done && x.logs?.length ? `<div style="margin-top:6px;border-top:1px dashed #bb
       // 📋 Gợi ý chốt đơn (cùng danh sách băng đầu trang CRM – state.teamItems)
       // bấm xem 1 báo giá → ghi giờ xem (kv 'hotViewed', đồng bộ) → xuống cuối danh sách (xem lâu nhất / chưa xem ở trên)
       const vw = op.viewed || {};
-      const sug = (state.teamItems || []).map((r, i) => ({ ...r, rank: i })).filter(({ q }) => q && (!qn || opUn(`${q.code} ${q.customer?.name || ''} ${q.customer?.code || ''} ${q.name || ''} ${staffOf(q, renderCtx.comments?.[q.id])}`).includes(qn)));
-      sug.sort((a, b) => (vw[a.q.id]?.at || 0) - (vw[b.q.id]?.at || 0) || a.rank - b.rank);
-      const sugSum = sug.reduce((t, { q }) => t + (Number(q.amount) || 0), 0);
-      op.sugSig = (state.teamItems || []).map(({ q }) => q?.id).join(',');
-      const sugRow = ({ x, q, rank }) => `<a href="/bao-gia/update/${q.id}" data-op-view="${q.id}" class="op-r" title="${esc(`${q.customer?.name || ''} · ${q.name || ''}`)}" style="display:flex;gap:6px;align-items:center;padding:4px 10px;border-top:1px solid #dcfce7;text-decoration:none;color:#0f172a;font-size:12px"><span style="flex:none;min-width:20px;height:18px;padding:0 4px;box-sizing:border-box;border-radius:999px;background:#dcfce7;color:#15803d;font-size:10.5px;font-weight:900;display:inline-grid;place-items:center">${x.pinned ? '📌' : rank + 1}</span><b style="flex:none;color:#2563eb">${esc(q.code)}</b><span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(shortCompany(q.customer?.name || q.customer?.code || ''))}<span style="color:#94a3b8"> · ${esc(staffOf(q, renderCtx.comments?.[q.id]) || '')}</span></span><span style="flex:none;text-align:right;line-height:1.15"><b style="color:#15803d">${q.amount ? esc(moneyShortG(q.amount)) : '0đ'}</b>${vw[q.id]?.at ? `<br><small style="color:#94a3b8;font-size:10px" title="Xem lần cuối${vw[q.id].by ? ` – ${esc(vw[q.id].by)}` : ''}">👁 ${esc(opAgo(vw[q.id].at))}</small>` : ''}</span></a>`;
+      // 📋 Gợi ý chốt đơn: bản gọn lưu trên máy (dgOpSug) → F5 hiện ngay; danh sách tính lại khác bản lưu thì lưu + vẽ lại
+      const sugAll = opSugData();
+      const sug = sugAll.map((r, i) => ({ ...r, rank: i })).filter((r) => !qn || opUn(`${r.code} ${r.cust} ${r.title} ${r.staff}`).includes(qn));
+      sug.sort((a, b) => (vw[a.id]?.at || 0) - (vw[b.id]?.at || 0) || a.rank - b.rank);
+      const sugSum = sug.reduce((t, r) => t + (Number(r.amount) || 0), 0);
+      op.sugSig = JSON.stringify(sugAll);
+      const sugRow = (r) => `<a href="/bao-gia/update/${r.id}" data-op-view="${r.id}" class="op-r" title="${esc(`${r.custFull} · ${r.title}`)}" style="display:flex;gap:6px;align-items:center;padding:4px 10px;border-top:1px solid #dcfce7;text-decoration:none;color:#0f172a;font-size:12px"><span style="flex:none;min-width:20px;height:18px;padding:0 4px;box-sizing:border-box;border-radius:999px;background:#dcfce7;color:#15803d;font-size:10.5px;font-weight:900;display:inline-grid;place-items:center">${r.pinned ? '📌' : r.rank + 1}</span><b style="flex:none;color:#2563eb">${esc(r.code)}</b><span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(r.cust)}<span style="color:#94a3b8"> · ${esc(r.staff)}</span></span><span style="flex:none;text-align:right;line-height:1.15"><b style="color:#15803d">${r.amount ? esc(moneyShortG(r.amount)) : '0đ'}</b>${vw[r.id]?.at ? `<br><small style="color:#94a3b8;font-size:10px" title="Xem lần cuối${vw[r.id].by ? ` – ${esc(vw[r.id].by)}` : ''}">👁 ${esc(opAgo(vw[r.id].at))}</small>` : ''}</span></a>`;
       const list = all.filter((x) => !x.hot);
       const due = opDue();
       const next = lsJ('dgOpNext', 0);
@@ -24087,6 +24102,7 @@ ${x.lastNote ? `<div style="font-size:11.5px;color:#64748b">💬 ${esc(x.lastBy 
       if (!a) return;
       const v = { at: Date.now(), by: meName };
       op.viewed = { ...(op.viewed || {}), [a.dataset.opView]: v };
+      lsW('dgOpViewed', op.viewed);
       kvMerge('hotViewed', { [a.dataset.opView]: v }).catch(() => {});
     }, true);
     // bấm mã KH → mở trang khách và tự chọn tab "Cơ hội" (cờ dgGoTab trong localStorage, tab mới đọc rồi xoá)
@@ -24159,10 +24175,13 @@ ${x.lastNote ? `<div style="font-size:11.5px;color:#64748b">💬 ${esc(x.lastBy 
     };
     // danh sách Gợi ý chốt đơn đổi (băng đầu trang vẽ lại) → vẽ lại panel
     window.setInterval(() => {
-      const sig = (state.teamItems || []).map(({ q }) => q?.id).join(',');
+      const sig = state.teamItems ? JSON.stringify(opSugData()) : op.sugSig;
       if (sig !== op.sugSig && document.getElementById('dg-op') && !op.add && !op.link && !op.act && !document.querySelector('#dg-op input:focus, #dg-op textarea:focus')) opDraw();
     }, 3000);
     const opStart = () => {
+      try {
+        opDraw(); // vẽ ngay bằng bản lưu trên máy, rồi mới kéo cloud
+      } catch {}
       opLoad().then(opDraw).then(() => opAutoLink()).then(opDraw).catch(() => {});
       setInterval(opTick, 30e3);
     };
