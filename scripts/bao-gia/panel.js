@@ -4773,6 +4773,52 @@ Chỉ trả về JSON array, không giải thích, không markdown. Mẫu: [{"nh
     anchor.after(b);
   }
   if (IS_TOP) setInterval(() => injectFreeDie(), 2000);
+
+  // ---------- 🔀 Option giá: nhiều dòng sản phẩm cùng tên (Diễn giải) nhưng khác số lượng → gắn nhãn "Option giá i/n · SL …"
+  // (khách hỏi giá theo nhiều mức số lượng). Chỉ hiển thị, sắp theo số lượng tăng dần. ----------
+  function markQtyOptions() {
+    if (!/^\/bao-gia\//.test(location.pathname)) return;
+    const pt = productTable();
+    if (!pt) return;
+    const hs = [...pt.t.querySelectorAll('thead th')].map((th) => th.innerText.trim());
+    const iDg = hs.indexOf('Diễn giải');
+    if (iDg < 0) return;
+    const rows = [...pt.t.querySelectorAll('.ant-table-tbody tr')].filter((tr) => !tr.classList.contains('ant-table-measure-row') && tr.cells.length > Math.max(iDg, pt.iQty));
+    const items = rows.map((tr) => {
+      const td = tr.cells[iDg];
+      const cl = td.cloneNode(true);
+      cl.querySelectorAll('.dg-qopt').forEach((x) => x.remove());
+      const name = (cl.innerText || '').normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase();
+      const qty = Number(String(tr.cells[pt.iQty]?.innerText || '').replace(/[^\d]/g, '')) || 0;
+      return { tr, td, name, qty };
+    });
+    const groups = new Map();
+    for (const it of items) if (it.name) groups.set(it.name, [...(groups.get(it.name) || []), it]);
+    const want = new Map();
+    for (const g of groups.values()) {
+      const qs = [...new Set(g.map((x) => x.qty))].sort((a, b) => a - b);
+      if (g.length < 2 || qs.length < 2) continue;
+      for (const it of g) want.set(it.td, { i: qs.indexOf(it.qty) + 1, n: qs.length, qty: it.qty, all: qs });
+    }
+    for (const it of items) {
+      let b = it.td.querySelector('.dg-qopt');
+      const w = want.get(it.td);
+      if (!w) {
+        b?.remove();
+        continue;
+      }
+      const txt = `🔀 Option giá ${w.i}/${w.n} · SL ${w.qty.toLocaleString('vi-VN')}`;
+      if (!b) {
+        b = document.createElement('div');
+        b.className = 'dg-qopt';
+        b.setAttribute('style', 'display:inline-block;margin:4px 0 0 12px;padding:1px 10px;border-radius:999px;background:linear-gradient(90deg,#ede9fe,#e0e7ff);border:1px solid #c4b5fd;color:#6d28d9;font-size:12px;font-weight:800;white-space:nowrap');
+        it.td.append(b);
+      }
+      if (b.textContent !== txt) b.textContent = txt;
+      b.title = `Cùng sản phẩm, khác số lượng → cho giá theo từng mức: ${w.all.map((q) => q.toLocaleString('vi-VN')).join(' / ')}`;
+    }
+  }
+  if (IS_TOP) setInterval(() => markQtyOptions(), 1500);
   function injectPaperReload() {
     if (!IS_TOP || !currentQuoteId() || document.querySelector('.dg-paper-reload')) return;
     const off = [...document.querySelectorAll('button')].find((b) => b.innerText.trim() === 'Offset' && b.closest('.ant-btn, button'));
