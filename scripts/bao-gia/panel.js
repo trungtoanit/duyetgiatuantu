@@ -23748,6 +23748,7 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
       const got = await kvGet(OP_KEY).catch(() => null);
       op.items = got || op.items;
       op.loadedAt = Date.now();
+      if (got) op.syncAt = Date.now();
       for (const [flag, names] of OP_SEEDS) {
         if (!got || op.items[flag]) continue; // chưa đọc được cloud → không nhập (tránh trùng)
         const have = new Set(Object.values(op.items).map((x) => norm(x?.name)));
@@ -23764,7 +23765,7 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
     }
     const opSave = (id, patch) => {
       op.items[id] = { ...(op.items[id] || {}), ...patch };
-      return kvMerge(OP_KEY, { [id]: op.items[id] }).catch((e) => {
+      return kvMerge(OP_KEY, { [id]: op.items[id] }).then(() => (op.syncAt = Date.now())).catch((e) => {
         op.msg = `⚠️ ${e.message}`;
         opDraw();
       });
@@ -23881,7 +23882,7 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
       const due = opDue();
       const next = lsJ('dgOpNext', 0);
       const head = `<div data-op-drag title="Kéo để di chuyển" style="cursor:move;user-select:none;display:flex;align-items:center;gap:6px;padding:7px 10px;background:linear-gradient(90deg,#7c3aed,#9333ea);color:#fff">
-<b style="flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">🎯 Khách Offset cần thúc <span style="opacity:.85">(${list.length})</span>${due.length ? ` <span style="background:#f97316;border-radius:999px;padding:0 6px;font-size:11px">⏰ ${due.length}</span>` : ''}</b>
+<b style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">🎯 Khách Offset cần thúc <span style="opacity:.85">(${list.length})</span></b>${due.length ? `<span title="Khách chưa liên hệ trong 1 giờ qua" style="flex:none;background:#f97316;border-radius:999px;padding:0 7px;font-size:11px;font-weight:900">⏰ ${due.length}</span>` : ''}
 <button data-op="add" title="Thêm công ty" style="border:0;background:rgba(255,255,255,.2);color:#fff;border-radius:6px;padding:1px 7px;font-weight:900">＋</button>
 <button data-op="hide" title="Ẩn 30 phút" style="border:0;background:rgba(255,255,255,.2);color:#fff;border-radius:6px;padding:1px 7px;font-weight:800;font-size:11.5px">😴 30′</button>
 <button data-op="min" title="${op.open ? 'Thu gọn' : 'Mở rộng'}" style="border:0;background:rgba(255,255,255,.2);color:#fff;border-radius:6px;padding:1px 7px;font-weight:900">${op.open ? '▁' : '▢'}</button></div>`;
@@ -23906,12 +23907,12 @@ ${op.link === x.id ? opLinkBox(x) : ''}
 ${x.phone || x.val ? `<div style="font-size:12px;color:#334155">${x.phone ? `📞 ${d.length >= 9 ? `<a href="tel:${d}" style="color:#0f766e;font-weight:800">${esc(x.phone)}</a> <a href="https://zalo.me/${d}" target="_blank" rel="noopener" style="font-size:11px">Zalo</a>` : esc(x.phone)}` : ''}${x.val ? ` · 💰 ${esc(x.val)}` : ''}</div>` : ''}
 ${x.note ? `<div style="font-size:12px;color:#475569;white-space:pre-wrap">📝 ${esc(x.note)}</div>` : ''}
 ${x.lastNote ? `<div style="font-size:11.5px;color:#64748b">💬 ${esc(x.lastBy || '')}: ${esc(x.lastNote)}</div>` : ''}
-<div style="display:flex;gap:5px;margin-top:4px;flex-wrap:wrap"><button data-op="done" data-id="${esc(x.id)}" class="op-b" style="color:#15803d;border-color:#bbf7d0">✅ Đã liên hệ</button><button data-op="won" data-id="${esc(x.id)}" class="op-b" style="color:#7c3aed;border-color:#ddd6fe">🎉 Ra đơn</button><button data-op="edit" data-id="${esc(x.id)}" class="op-b">✏️</button><button data-op="del" data-id="${esc(x.id)}" class="op-b" style="color:#b91c1c;border-color:#fecaca">🗑</button>${x.logs?.length ? `<span style="font-size:11px;color:#94a3b8;align-self:center">${x.logs.length} lần liên hệ</span>` : ''}</div></div>`;
+<div style="display:flex;gap:5px;margin-top:4px;flex-wrap:wrap"><button data-op="done" data-id="${esc(x.id)}" class="op-b" style="color:#15803d;border-color:#bbf7d0" title="Vừa gọi / nhắn khách này – ghi giờ + kết quả, khách xuống cuối danh sách">✅ Vừa liên hệ</button><button data-op="won" data-id="${esc(x.id)}" class="op-b" style="color:#7c3aed;border-color:#ddd6fe">🎉 Ra đơn</button><button data-op="edit" data-id="${esc(x.id)}" class="op-b">✏️</button><button data-op="del" data-id="${esc(x.id)}" class="op-b" style="color:#b91c1c;border-color:#fecaca">🗑</button>${x.logs?.length ? `<span style="font-size:11px;color:#94a3b8;align-self:center">${x.logs.length} lần liên hệ</span>` : ''}</div></div>`;
       };
       const won = Object.values(op.items || {}).filter((x) => x?.won && !x.del).length;
       box.innerHTML = `${head}${form}<div style="padding:6px 10px;border-bottom:1px solid #f1f5f9"><input data-op-q placeholder="🔍 Tìm trong danh sách (tên, mã KH, SĐT, ghi chú…)" value="${esc(op.q)}"></div>${op.ring && due.length ? `<div style="padding:6px 10px;background:#ffedd5;color:#9a3412;font-weight:800;font-size:12.5px">⏰ Đến giờ liên hệ: ${due.length} khách chưa liên hệ trong 1 giờ qua – bắt đầu từ <u>${esc(due[0].name)}</u></div>` : ''}${op.msg ? `<div style="padding:4px 10px;font-size:12px;font-weight:700;color:#b91c1c">${esc(op.msg)}</div>` : ''}
-<div style="max-height:min(60vh,520px);overflow:auto">${list.map(row).join('') || `<div style="padding:16px;text-align:center;color:#94a3b8">Chưa có công ty nào. Bấm <b>＋</b> để thêm.</div>`}</div>
-<div style="padding:5px 10px;border-top:1px solid #ede9fe;font-size:11px;color:#64748b;display:flex;gap:6px"><span style="flex:1">${workTime() ? `🔔 Nhắc lần tới: ${next > Date.now() ? new Date(next).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : 'sắp tới'}` : '🔕 Ngoài giờ làm việc – không nhắc'}</span>${won ? `<span>🎉 ${won} đã ra đơn</span>` : ''}</div>`;
+<div style="padding:2px 10px;font-size:10.5px;color:#94a3b8;background:#fafafa">↓ xếp theo lần liên hệ: lâu nhất / chưa liên hệ ở trên cùng</div><div style="max-height:min(60vh,520px);overflow:auto">${list.map(row).join('') || `<div style="padding:16px;text-align:center;color:#94a3b8">Chưa có công ty nào. Bấm <b>＋</b> để thêm.</div>`}</div>
+<div style="padding:5px 10px;border-top:1px solid #ede9fe;font-size:11px;color:#64748b;display:flex;gap:6px;align-items:center"><span title="Danh sách lưu trên cloud – máy nào mở CRM cũng thấy; tự tải lại mỗi phút">☁️ ${op.syncAt ? `đồng bộ ${new Date(op.syncAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}` : 'đang đồng bộ…'} <a href="#" data-op="sync" title="Tải lại từ cloud ngay">↻</a></span><span style="flex:1">${workTime() ? `🔔 Nhắc lần tới: ${next > Date.now() ? new Date(next).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : 'sắp tới'}` : '🔕 Ngoài giờ làm việc – không nhắc'}</span>${won ? `<span>🎉 ${won} đã ra đơn</span>` : ''}</div>`;
       if (op.add && op.custs?.length) {
         const dl = document.getElementById('dg-op-dl');
         if (dl && !dl.children.length) dl.innerHTML = op.custs.slice(0, 20000).map((c) => `<option value="${esc(c.name)}">${esc([c.code, c.phone, c.staff].filter(Boolean).join(' · '))}</option>`).join('');
@@ -23926,7 +23927,12 @@ ${x.lastNote ? `<div style="font-size:11.5px;color:#64748b">💬 ${esc(x.lastBy 
       const id = b.dataset.id;
       const x = id ? op.items[id] : null;
       op.msg = '';
-      if (k === 'min') {
+      if (k === 'sync') {
+        op.syncAt = 0;
+        opDraw();
+        await opLoad();
+        await opAutoLink().catch(() => {});
+      } else if (k === 'min') {
         op.open = !op.open;
         lsW('dgOpOpen', op.open);
         if (!op.open) op.ring = false;
