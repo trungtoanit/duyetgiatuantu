@@ -23914,7 +23914,7 @@ ${done && x.logs?.length ? `<div style="margin-top:6px;border-top:1px dashed #bb
         return `<div class="op-row" style="padding:7px 10px;border-top:1px solid #f1f5f9;${late ? 'background:#fff7ed' : ''}">
 <div style="display:flex;gap:6px;align-items:flex-start"><b style="flex:1;min-width:0">${esc(x.name)}${x.code ? ` <span style="color:#2563eb;font-size:11px">${esc(x.code)}</span>` : ''}</b>
 <span style="font-size:11px;font-weight:800;white-space:nowrap;color:${late ? '#c2410c' : '#15803d'}">${late ? '⏰ ' : '✓ '}${esc(opAgo(x.lastAt))}</span></div>
-${x.custId ? `<div style="font-size:11.5px;color:#334155">✅ ERP: <a href="/khach-hang/view/${esc(x.custId)}?t=order" target="_blank" style="color:#2563eb;font-weight:800">${esc(x.code || '')}</a> ${esc(x.erpName || '')}${x.staff ? ` · 👤 ${esc(x.staff)}` : ''}${x.linkHow === 'auto' ? ' <span style="color:#94a3b8">(tự khớp)</span>' : ''} <a href="#" data-op="link" data-id="${esc(x.id)}" style="font-size:11px">đổi</a></div>` : `<div style="font-size:11.5px"><a href="#" data-op="link" data-id="${esc(x.id)}" style="color:#b45309;font-weight:800">🔗 Kết nối ERP${x.cands ? ` (${x.cands} gợi ý)` : ''}</a></div>`}
+${x.custId ? `<div style="font-size:11.5px;color:#334155">✅ ERP: <a href="/khach-hang/view/${esc(x.custId)}" target="_blank" data-op-go="${esc(x.custId)}" title="Mở trang khách – tab Cơ hội" style="color:#2563eb;font-weight:800">${esc(x.code || '')}</a> ${esc(x.erpName || '')}${x.staff ? ` · 👤 ${esc(x.staff)}` : ''}${x.linkHow === 'auto' ? ' <span style="color:#94a3b8">(tự khớp)</span>' : ''} <a href="#" data-op="link" data-id="${esc(x.id)}" style="font-size:11px">đổi</a></div>` : `<div style="font-size:11.5px"><a href="#" data-op="link" data-id="${esc(x.id)}" style="color:#b45309;font-weight:800">🔗 Kết nối ERP${x.cands ? ` (${x.cands} gợi ý)` : ''}</a></div>`}
 ${op.link === x.id ? opLinkBox(x) : ''}${op.act?.id === x.id ? opActBox(x) : ''}
 ${x.phone || x.val ? `<div style="font-size:12px;color:#334155">${x.phone ? `📞 ${d.length >= 9 ? `<a href="tel:${d}" style="color:#0f766e;font-weight:800">${esc(x.phone)}</a> <a href="https://zalo.me/${d}" target="_blank" rel="noopener" style="font-size:11px">Zalo</a>` : esc(x.phone)}` : ''}${x.val ? ` · 💰 ${esc(x.val)}` : ''}</div>` : ''}
 ${x.note ? `<div style="font-size:12px;color:#475569;white-space:pre-wrap">📝 ${esc(x.note)}</div>` : ''}
@@ -24029,6 +24029,24 @@ ${x.lastNote ? `<div style="font-size:11.5px;color:#64748b">💬 ${esc(x.lastBy 
       opDraw();
       if (n) opAutoLink().then(opDraw).catch(() => {});
     }
+    // bấm mã KH → mở trang khách và tự chọn tab "Cơ hội" (cờ dgGoTab trong localStorage, tab mới đọc rồi xoá)
+    document.addEventListener('click', (e) => {
+      const a = e.target.closest?.('#dg-op [data-op-go]');
+      if (a) lsW('dgGoTab', { cid: a.dataset.opGo, tab: 'Cơ hội', at: Date.now() });
+    }, true);
+    const opGoTab = async () => {
+      const g = lsJ('dgGoTab', null);
+      const cid = location.pathname.match(/\/khach-hang\/view\/(\d+)/)?.[1];
+      if (!g || !cid || String(g.cid) !== cid || Date.now() - g.at > 60e3) return;
+      lsW('dgGoTab', null);
+      for (let i = 0; i < 60; i++) {
+        const t = tkFindTab(document, g.tab);
+        if (t) return (t.querySelector('[role=tab]') || t).click();
+        await sleep(300);
+      }
+    };
+    opGoTab();
+    window.setInterval(opGoTab, 1500);
     // ô tìm trong danh sách / ô tìm khách ERP: lọc ngay khi gõ (giữ con trỏ)
     document.addEventListener('input', (e) => {
       const t = e.target;
