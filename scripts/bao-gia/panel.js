@@ -23724,7 +23724,7 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
         localStorage.setItem(k, JSON.stringify(v));
       } catch {}
     };
-    const op = { items: {}, open: lsJ('dgOpOpen', true), add: false, msg: '', ring: false, custs: null, loadedAt: 0, q: '', link: null, lq: '' };
+    const op = { items: {}, open: lsJ('dgOpOpen', true), add: false, msg: '', ring: false, custs: null, loadedAt: 0, q: '', link: null, lq: '', dock: lsJ('dgOpDock', true) };
     const opAgo = (t) => {
       if (!t) return 'chưa liên hệ';
       const s = (Date.now() - t) / 1000;
@@ -23843,12 +23843,20 @@ ${done && x.logs?.length ? `<div style="margin-top:6px;border-top:1px dashed #bb
       const pos = lsJ('dgOpPos', null);
       el.setAttribute('style', `position:fixed;z-index:2147482000;${pos ? `left:${pos.x}px;top:${pos.y}px` : 'right:16px;bottom:16px'};width:360px;max-width:calc(100vw - 16px);background:#fff;border:1.5px solid #c4b5fd;border-radius:14px;box-shadow:0 14px 36px rgba(15,23,42,.28);font:13px/1.4 -apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#0f172a;overflow:hidden`);
       document.body.append(el);
-      if (!document.getElementById('dg-op-css')) document.head.insertAdjacentHTML('beforeend', '<style id="dg-op-css">@keyframes dgOpRing{0%,100%{transform:rotate(0)}10%{transform:rotate(-3deg)}20%{transform:rotate(3deg)}30%{transform:rotate(-2deg)}40%{transform:rotate(2deg)}50%{transform:rotate(0)}}#dg-op.ring{animation:dgOpRing 1.2s ease-in-out infinite;border-color:#f97316!important;box-shadow:0 0 0 4px rgba(249,115,22,.35),0 14px 36px rgba(15,23,42,.28)!important}#dg-op button{font:inherit;cursor:pointer}#dg-op .op-b{border:1px solid #cbd5e1;background:#fff;border-radius:7px;padding:2px 7px;font-size:11.5px;font-weight:800}#dg-op .op-r:hover{background:#fef3c7!important}#dg-op .op-ed{opacity:0;transition:opacity .15s}#dg-op .op-row:hover .op-ed,#dg-op .op-ed:focus{opacity:1}#dg-op input,#dg-op textarea{font:inherit;font-size:12.5px;width:100%;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:7px;padding:4px 7px}</style>');
+      if (!document.getElementById('dg-op-css')) document.head.insertAdjacentHTML('beforeend', '<style id="dg-op-css">@keyframes dgOpRing{0%,100%{transform:rotate(0)}10%{transform:rotate(-3deg)}20%{transform:rotate(3deg)}30%{transform:rotate(-2deg)}40%{transform:rotate(2deg)}50%{transform:rotate(0)}}#dg-op.ring{animation:dgOpRing 1.2s ease-in-out infinite;border-color:#f97316!important;box-shadow:0 0 0 4px rgba(249,115,22,.35),0 14px 36px rgba(15,23,42,.28)!important}#dg-op button{font:inherit;cursor:pointer}#dg-op .op-b{border:1px solid #cbd5e1;background:#fff;border-radius:7px;padding:2px 7px;font-size:11.5px;font-weight:800}html.dg-op-dock body{margin-right:362px!important}#dg-op .op-r:hover{background:#fef3c7!important}#dg-op .op-ed{opacity:0;transition:opacity .15s}#dg-op .op-row:hover .op-ed,#dg-op .op-ed:focus{opacity:1}#dg-op input,#dg-op textarea{font:inherit;font-size:12.5px;width:100%;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:7px;padding:4px 7px}</style>');
       // kéo thả bằng thanh tiêu đề
       el.addEventListener('pointerdown', (e) => {
         const h = e.target.closest('[data-op-drag]');
         if (!h || e.target.closest('button')) return;
         e.preventDefault();
+        if (op.dock) {
+          // đang ghim bên phải → kéo ra thành panel nổi
+          op.dock = false;
+          lsW('dgOpDock', false);
+          const w = 360;
+          lsW('dgOpPos', { x: Math.round(Math.max(0, e.clientX - w / 2)), y: Math.round(Math.max(0, e.clientY - 15)) });
+          opDraw();
+        }
         const r = el.getBoundingClientRect();
         const dx = e.clientX - r.left;
         const dy = e.clientY - r.top;
@@ -23885,17 +23893,28 @@ ${done && x.logs?.length ? `<div style="margin-top:6px;border-top:1px dashed #bb
       const el = document.getElementById('dg-op');
       if (hideTo > Date.now()) {
         el?.remove();
+        document.documentElement.classList.remove('dg-op-dock');
         return;
       }
       const box = opEl();
+      // 📌 ghim bên phải (mặc định, trang CRM dời sang trái chừa chỗ) hoặc nổi (kéo thả)
+      const pos = lsJ('dgOpPos', null);
+      box.style.cssText = op.dock
+        ? 'position:fixed;z-index:2147482000;right:0;top:0;bottom:0;width:360px;display:flex;flex-direction:column;background:#fff;border-left:1.5px solid #c4b5fd;box-shadow:-6px 0 20px rgba(15,23,42,.12);font:13px/1.4 -apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#0f172a;overflow:hidden'
+        : `position:fixed;z-index:2147482000;${pos ? `left:${pos.x}px;top:${pos.y}px` : 'right:16px;bottom:16px'};width:360px;max-width:calc(100vw - 16px);background:#fff;border:1.5px solid #c4b5fd;border-radius:14px;box-shadow:0 14px 36px rgba(15,23,42,.28);font:13px/1.4 -apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#0f172a;overflow:hidden`;
+      if (op.dock && !op.open) box.style.bottom = 'auto';
+      document.documentElement.classList.toggle('dg-op-dock', !!(op.dock && op.open));
       box.classList.toggle('ring', !!op.ring);
       const qn = opUn(op.q).trim();
-      const list = opList().filter((x) => !qn || opUn(`${x.name} ${x.erpName || ''} ${x.code || ''} ${x.phone || ''} ${x.note || ''} ${x.staff || ''}`).includes(qn));
+      const all = opList().filter((x) => !qn || opUn(`${x.name} ${x.erpName || ''} ${x.code || ''} ${x.phone || ''} ${x.note || ''} ${x.staff || ''}`).includes(qn));
+      const hot = all.filter((x) => x.hot);
+      const list = all.filter((x) => !x.hot);
       const due = opDue();
       const next = lsJ('dgOpNext', 0);
       const head = `<div data-op-drag title="Kéo để di chuyển" style="cursor:move;user-select:none;display:flex;align-items:center;gap:6px;padding:7px 10px;background:linear-gradient(90deg,#7c3aed,#9333ea);color:#fff">
-<b style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">🎯 Khách Offset cần thúc <span style="opacity:.85">(${list.length})</span></b>${due.length ? `<span title="Khách chưa liên hệ trong 1 giờ qua" style="flex:none;background:#f97316;border-radius:999px;padding:0 7px;font-size:11px;font-weight:900">⏰ ${due.length}</span>` : ''}
+<b style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">🎯 Khách Offset cần thúc <span style="opacity:.85">(${all.length})</span></b>${due.length ? `<span title="Khách chưa liên hệ trong 1 giờ qua" style="flex:none;background:#f97316;border-radius:999px;padding:0 7px;font-size:11px;font-weight:900">⏰ ${due.length}</span>` : ''}
 <button data-op="add" title="Thêm công ty" style="border:0;background:rgba(255,255,255,.2);color:#fff;border-radius:6px;padding:1px 7px;font-weight:900">＋</button>
+<button data-op="dock" title="${op.dock ? 'Bỏ ghim – thành panel nổi kéo thả được' : 'Ghim bên phải (trang dời sang trái)'}" style="border:0;background:rgba(255,255,255,${op.dock ? '.45' : '.2'});color:#fff;border-radius:6px;padding:1px 6px;font-size:11.5px">📌</button>
 <button data-op="hide" title="Ẩn 30 phút" style="border:0;background:rgba(255,255,255,.2);color:#fff;border-radius:6px;padding:1px 7px;font-weight:800;font-size:11.5px">😴 30′</button>
 <button data-op="min" title="${op.open ? 'Thu gọn' : 'Mở rộng'}" style="border:0;background:rgba(255,255,255,.2);color:#fff;border-radius:6px;padding:1px 7px;font-weight:900">${op.open ? '▁' : '▢'}</button></div>`;
       if (!op.open) {
@@ -23911,7 +23930,7 @@ ${done && x.logs?.length ? `<div style="margin-top:6px;border-top:1px dashed #bb
       const row = (x, i) => {
         const late = Date.now() - (x.lastAt || 0) >= OP_HOUR;
         const d = phoneD(x.phone);
-        return `<div class="op-row" style="padding:7px 10px;border-top:1px solid #f1f5f9;${late ? 'background:#fff7ed' : ''}">
+        return `<div class="op-row" style="padding:7px 10px;border-top:1px solid ${x.hot ? '#bbf7d0' : '#f1f5f9'};${x.hot ? 'background:#f0fdf4' : late ? 'background:#fff7ed' : ''}">
 <div style="display:flex;gap:6px;align-items:flex-start"><span style="flex:none;min-width:20px;height:20px;padding:0 4px;box-sizing:border-box;border-radius:999px;background:${late ? '#ffedd5' : '#dcfce7'};color:${late ? '#c2410c' : '#15803d'};font-size:11px;font-weight:900;display:inline-grid;place-items:center">${i + 1}</span><b style="flex:1;min-width:0">${esc(x.name)}${x.code ? ` <span style="color:#2563eb;font-size:11px">${esc(x.code)}</span>` : ''}</b>
 <span style="font-size:11px;font-weight:800;white-space:nowrap;color:${late ? '#c2410c' : '#15803d'}">${late ? '⏰ ' : '✓ '}${esc(opAgo(x.lastAt))}</span></div>
 ${x.custId ? `<div style="font-size:11.5px;color:#334155">✅ ERP: <a href="/khach-hang/view/${esc(x.custId)}" target="_blank" data-op-go="${esc(x.custId)}" title="Mở trang khách – tab Cơ hội" style="color:#2563eb;font-weight:800">${esc(x.code || '')}</a> ${esc(x.erpName || '')}${x.staff ? ` · 👤 ${esc(x.staff)}` : ''}${x.linkHow === 'auto' ? ' <span style="color:#94a3b8">(tự khớp)</span>' : ''} <a href="#" data-op="link" data-id="${esc(x.id)}" style="font-size:11px">đổi</a></div>` : `<div style="font-size:11.5px"><a href="#" data-op="link" data-id="${esc(x.id)}" style="color:#b45309;font-weight:800">🔗 Kết nối ERP${x.cands ? ` (${x.cands} gợi ý)` : ''}</a></div>`}
@@ -23919,12 +23938,14 @@ ${op.link === x.id ? opLinkBox(x) : ''}${op.act?.id === x.id ? opActBox(x) : ''}
 ${x.phone || x.val ? `<div style="font-size:12px;color:#334155">${x.phone ? `📞 ${d.length >= 9 ? `<a href="tel:${d}" style="color:#0f766e;font-weight:800">${esc(x.phone)}</a> <a href="https://zalo.me/${d}" target="_blank" rel="noopener" style="font-size:11px">Zalo</a>` : esc(x.phone)}` : ''}${x.val ? ` · 💰 ${esc(x.val)}` : ''}</div>` : ''}
 ${x.note ? `<div style="font-size:12px;color:#475569;white-space:pre-wrap">📝 ${esc(x.note)}</div>` : ''}
 ${x.lastNote ? `<div style="font-size:11.5px;color:#64748b">💬 ${esc(x.lastBy || '')}: ${esc(x.lastNote)}</div>` : ''}
-<div style="display:flex;gap:5px;margin-top:4px;flex-wrap:wrap"><button data-op="done" data-id="${esc(x.id)}" class="op-b" style="color:#15803d;border-color:#bbf7d0" title="Vừa gọi / nhắn khách này – ghi giờ + kết quả, khách xuống cuối danh sách">✅ Vừa liên hệ</button><button data-op="won" data-id="${esc(x.id)}" class="op-b" style="color:#7c3aed;border-color:#ddd6fe">🎉 Ra đơn</button><button data-op="edit" data-id="${esc(x.id)}" class="op-b op-ed" title="Sửa SĐT / ghi chú">✏️</button>${x.logs?.length ? `<span style="font-size:11px;color:#94a3b8;align-self:center">${x.logs.length} lần liên hệ</span>` : ''}</div></div>`;
+<div style="display:flex;gap:5px;margin-top:4px;flex-wrap:wrap"><button data-op="done" data-id="${esc(x.id)}" class="op-b" style="color:#15803d;border-color:#bbf7d0" title="Vừa gọi / nhắn khách này – ghi giờ + kết quả, khách xuống cuối danh sách">✅ Vừa liên hệ</button><button data-op="won" data-id="${esc(x.id)}" class="op-b" style="color:#7c3aed;border-color:#ddd6fe">🎉 Ra đơn</button>${x.hot ? `<button data-op="unhot" data-id="${esc(x.id)}" class="op-b op-ed" title="Bỏ khỏi danh sách có thể chốt">↓ Bỏ chốt</button>` : `<button data-op="hot" data-id="${esc(x.id)}" class="op-b" style="color:#c2410c;border-color:#fed7aa" title="Đưa lên danh sách có thể chốt đơn">🔥 Có thể chốt</button>`}<button data-op="edit" data-id="${esc(x.id)}" class="op-b op-ed" title="Sửa SĐT / ghi chú">✏️</button>${x.logs?.length ? `<span style="font-size:11px;color:#94a3b8;align-self:center">${x.logs.length} lần liên hệ</span>` : ''}</div></div>`;
       };
       const won = Object.values(op.items || {}).filter((x) => x?.won && !x.del).length;
       box.innerHTML = `${head}${form}<div style="padding:6px 10px;border-bottom:1px solid #f1f5f9"><input data-op-q placeholder="🔍 Tìm trong danh sách (tên, mã KH, SĐT, ghi chú…)" value="${esc(op.q)}"></div>${op.ring && due.length ? `<div style="padding:6px 10px;background:#ffedd5;color:#9a3412;font-weight:800;font-size:12.5px">⏰ Đến giờ liên hệ: ${due.length} khách chưa liên hệ trong 1 giờ qua – bắt đầu từ <u>${esc(due[0].name)}</u></div>` : ''}${op.msg ? `<div style="padding:4px 10px;font-size:12px;font-weight:700;color:#b91c1c">${esc(op.msg)}</div>` : ''}
-<div style="padding:2px 10px;font-size:10.5px;color:#94a3b8;background:#fafafa">↓ xếp theo lần liên hệ: lâu nhất / chưa liên hệ ở trên cùng</div><div style="max-height:min(60vh,520px);overflow:auto">${list.map(row).join('') || `<div style="padding:16px;text-align:center;color:#94a3b8">Chưa có công ty nào. Bấm <b>＋</b> để thêm.</div>`}</div>
-<div style="padding:5px 10px;border-top:1px solid #ede9fe;font-size:11px;color:#64748b;display:flex;gap:6px;align-items:center"><span title="Danh sách lưu trên cloud – máy nào mở CRM cũng thấy; tự tải lại mỗi phút">☁️ ${op.syncAt ? `đồng bộ ${new Date(op.syncAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}` : 'đang đồng bộ…'} <a href="#" data-op="sync" title="Tải lại từ cloud ngay">↻</a></span><span style="flex:1">${workTime() ? `🔔 Nhắc lần tới: ${next > Date.now() ? new Date(next).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : 'sắp tới'}` : '🔕 Ngoài giờ làm việc – không nhắc'}</span>${won ? `<span>🎉 ${won} đã ra đơn</span>` : ''}</div>`;
+<div style="flex:none;padding:5px 10px;background:linear-gradient(90deg,#16a34a,#15803d);color:#fff;font-weight:900;font-size:12.5px">🔥 Có thể chốt đơn <span style="opacity:.85">(${hot.length})</span></div>
+<div style="flex:0 1 auto;max-height:${op.dock ? '38vh' : '30vh'};overflow:auto;background:#f7fef9">${hot.map(row).join('') || '<div style="padding:8px 10px;text-align:center;color:#94a3b8;font-size:12px">Bấm <b>🔥 Có thể chốt</b> ở khách bên dưới để đưa lên đây.</div>'}</div>
+<div style="flex:none;padding:5px 10px;background:linear-gradient(90deg,#7c3aed,#9333ea);color:#fff;font-weight:900;font-size:12.5px">📞 Cần thúc <span style="opacity:.85">(${list.length})</span> <span style="font-weight:600;font-size:10.5px;opacity:.85">· lâu chưa liên hệ ở trên cùng</span></div><div style="${op.dock ? 'flex:1 1 0;min-height:120px' : 'max-height:min(45vh,420px)'};overflow:auto">${list.map(row).join('') || `<div style="padding:16px;text-align:center;color:#94a3b8">Chưa có công ty nào. Bấm <b>＋</b> để thêm.</div>`}</div>
+<div style="flex:none;padding:5px 10px;border-top:1px solid #ede9fe;font-size:11px;color:#64748b;display:flex;gap:6px;align-items:center"><span title="Danh sách lưu trên cloud – máy nào mở CRM cũng thấy; tự tải lại mỗi phút">☁️ ${op.syncAt ? `đồng bộ ${new Date(op.syncAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}` : 'đang đồng bộ…'} <a href="#" data-op="sync" title="Tải lại từ cloud ngay">↻</a></span><span style="flex:1">${workTime() ? `🔔 Nhắc lần tới: ${next > Date.now() ? new Date(next).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : 'sắp tới'}` : '🔕 Ngoài giờ làm việc – không nhắc'}</span>${won ? `<span>🎉 ${won} đã ra đơn</span>` : ''}</div>`;
       if (op.add && op.custs?.length) {
         const dl = document.getElementById('dg-op-dl');
         if (dl && !dl.children.length) dl.innerHTML = op.custs.slice(0, 20000).map((c) => `<option value="${esc(c.name)}">${esc([c.code, c.phone, c.staff].filter(Boolean).join(' · '))}</option>`).join('');
@@ -23944,6 +23965,11 @@ ${x.lastNote ? `<div style="font-size:11.5px;color:#64748b">💬 ${esc(x.lastBy 
         opDraw();
         await opLoad();
         await opAutoLink().catch(() => {});
+      } else if (k === 'dock') {
+        op.dock = !op.dock;
+        lsW('dgOpDock', op.dock);
+      } else if ((k === 'hot' || k === 'unhot') && x) {
+        await opSave(id, k === 'hot' ? { hot: Date.now(), hotBy: meName } : { hot: 0 });
       } else if (k === 'min') {
         op.open = !op.open;
         lsW('dgOpOpen', op.open);
