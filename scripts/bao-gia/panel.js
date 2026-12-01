@@ -6320,10 +6320,11 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
         <span style="font-size:11px;font-weight:700;color:#64748b;white-space:nowrap">${ic} ${lab}</span><b style="font-size:18px;font-weight:900;color:${fg};white-space:nowrap;font-variant-numeric:tabular-nums">${val}</b>${sub}</div>`;
     // Doanh thu ngày tách Flexo / Offset: tổng tiền mỗi đơn chia theo tỷ lệ tiền dòng Flexo / Offset / Khác trong báo giá
     // (kindTotals đọc từ bảng Hàng hóa; chưa đọc → kindShare; báo giá chỉ 1 loại → cả đơn). Không có báo giá → "chưa rõ".
-    const kRev = { flexo: 0, offset: 0, other: 0, unk: 0 };
-    for (const x of list) {
-      const tot = x.total || 0;
-      const q = x.q;
+    const revSplit = (arr) => {
+      const kRev = { flexo: 0, offset: 0, other: 0, unk: 0 };
+      for (const x of arr) {
+        const tot = x.total || 0;
+        const q = x.q;
       const kt = kindTotalsOf(q);
       const ks = kt && kt.flexo + kt.offset + kt.other > 0 ? kt : q?.kindShare && Object.values(q.kindShare).some((v) => v > 0) ? q.kindShare : null;
       if (ks) {
@@ -6334,7 +6335,12 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
       const kinds = q?.kinds || (q?.offset ? ['offset'] : []);
       if (kinds.length === 1 && kRev[kinds[0]] != null) kRev[kinds[0]] += tot;
       else kRev.unk += tot;
-    }
+      }
+      return kRev;
+    };
+    const kRev = revSplit(list);
+    // tháng: cùng cách tách, báo giá lấy theo mã BG của đơn
+    const mRevK = revSplit(mList.map((o) => ({ total: o.total || 0, q: o.bg ? byCode[o.bg] : null })));
     const revSub = (() => {
       const it = [['F', kRev.flexo, '#2563eb'], ['O', kRev.offset, '#9333ea'], ['Khác', kRev.other, '#64748b'], ['Chưa rõ', kRev.unk, '#94a3b8']].filter((x, i) => i < 2 || x[1] >= 1);
       return `<span style="display:flex;gap:8px;flex-wrap:wrap;font-size:11.5px;font-weight:800;white-space:nowrap">${it.map(([n, v, c]) => `<span style="color:${c}">${n} ${big(Math.round(v))}</span>`).join('')}</span>`;
@@ -6423,8 +6429,16 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
         const crm = crmSaleSum(ymd(1), ymd(mvn.getUTCDate()));
         const rev = crm ?? mRev;
         const fc = done ? (rev / done) * total : 0;
-        return `<div title="${esc(`Doanh thu tháng ${mo + 1}: ${money(rev)} ${crm != null ? '(theo CRM – biểu đồ Doanh số tháng này)' : `(tạm tính từ ${mList.length} đơn đọc được – đang lấy số của CRM)`}, tới ${kd === 0 ? 'hôm nay' : 'ngày đang xem'}\nDự kiến cả tháng = ${money(rev)} ÷ ${done} ngày công đã qua × ${total} ngày công (trừ Chủ nhật) = ${money(Math.round(fc))}`)}" style="display:grid;gap:0;min-width:90px;padding:4px 10px;border-radius:12px;background:#f0fdf4;border:1.5px solid #86efac;box-shadow:0 2px 8px rgba(15,23,42,.06);line-height:1.25">
+        const avg = done ? rev / done : 0;
+        // F / O: tách theo báo giá của các đơn trong tháng; số CRM khác Σ đơn → chia theo cùng tỷ lệ cho khớp tổng
+        const kSum = mRevK.flexo + mRevK.offset + mRevK.other + mRevK.unk;
+        const sc = kSum > 0 ? rev / kSum : 0;
+        const fo = [['F', mRevK.flexo * sc, '#2563eb', 'Flexo'], ['O', mRevK.offset * sc, '#9333ea', 'Offset'], ['Khác', mRevK.other * sc, '#64748b', 'Khác'], ['Chưa rõ', mRevK.unk * sc, '#94a3b8', 'Chưa rõ loại']].filter((x, i) => i < 2 || x[1] >= 1);
+        const foTip = fo.map(([, v, , l]) => `• ${l}: ${money(Math.round(v))}${rev ? ` (${Math.round((v / rev) * 100)}%)` : ''} · TB ${money(Math.round(done ? v / done : 0))}/ngày`).join('\n');
+        return `<div title="${esc(`Doanh thu tháng ${mo + 1}: ${money(rev)} ${crm != null ? '(theo CRM – biểu đồ Doanh số tháng này)' : `(tạm tính từ ${mList.length} đơn đọc được – đang lấy số của CRM)`}, tới ${kd === 0 ? 'hôm nay' : 'ngày đang xem'}\n${foTip}\nBình quân 1 ngày công = ${money(rev)} ÷ ${done} ngày = ${money(Math.round(avg))}\nDự kiến cả tháng = ${money(rev)} ÷ ${done} ngày công đã qua × ${total} ngày công (trừ Chủ nhật) = ${money(Math.round(fc))}`)}" style="display:grid;gap:0;min-width:90px;padding:4px 10px;border-radius:12px;background:#f0fdf4;border:1.5px solid #86efac;box-shadow:0 2px 8px rgba(15,23,42,.06);line-height:1.25">
           <span style="font-size:11px;font-weight:700;color:#64748b;white-space:nowrap">💵 Doanh thu T${mo + 1}</span><b style="font-size:18px;font-weight:900;color:#15803d;white-space:nowrap;font-variant-numeric:tabular-nums">${big(rev)}${crm == null ? '<span style="font-size:11px;color:#94a3b8"> ≈</span>' : ''}</b>
+          <span style="display:flex;gap:8px;flex-wrap:wrap;font-size:11.5px;font-weight:800;white-space:nowrap">${fo.map(([n, v, c]) => `<span style="color:${c}">${n} ${big(Math.round(v))}</span>`).join('')}</span>
+          <span style="font-size:10.5px;font-weight:700;color:#334155;white-space:nowrap">⌀ ${big(Math.round(avg))}/ngày <span style="color:#94a3b8;font-weight:600">(${fo.slice(0, 2).map(([n, v]) => `${n} ${big(Math.round(done ? v / done : 0))}`).join(' · ')})</span></span>
           <span style="font-size:10.5px;font-weight:700;color:#0e7490;white-space:nowrap">→ dự kiến ${big(fc)} <span style="color:#94a3b8;font-weight:600">(${done}/${total} ngày công)</span></span></div>`;
       })() +
       // Dự báo cả tháng: chênh lệch hiện tại ÷ ngày làm việc đã qua × ngày làm việc của tháng (trừ Chủ nhật)
