@@ -6707,7 +6707,19 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
   }
   // Người nhận Zalo của bảo trì (kv maintCfg) giữ sẵn trong bộ nhớ: phải hỏi tên (prompt) TRƯỚC khi mở tab Zalo –
   // mở tab trước thì trang CRM thành tab nền, Chrome chặn prompt (trả rỗng) → tab Zalo bị đóng ngay
-  if (IS_TOP) kvGet('maintCfg').then((c) => (state.mtTo = c.main?.to || '')).catch(() => {});
+  // 01/12/2026: gửi vào nhóm "BÁO CÁO BẢO TRÌ MMTB HÀNG NGÀY" + tag Lợi Dương (đổi 1 lần trên cloud – sau đó ai đổi người nhận trong ⚙️ thì theo người đó)
+  const MT_GROUP = 'BÁO CÁO BẢO TRÌ MMTB HÀNG NGÀY';
+  const MT_TAG = 'Lợi Dương'; // tag @ trong tin (đúng tên hiển thị trong nhóm Zalo)
+  if (IS_TOP)
+    kvGet('maintCfg')
+      .then((c) => {
+        state.mtTo = c.main?.to || '';
+        if (c.main?.grp !== 1) {
+          state.mtTo = MT_GROUP;
+          return kvMerge('maintCfg', { main: { ...(c.main || {}), to: MT_GROUP, grp: 1, at: Date.now(), by: meName } });
+        }
+      })
+      .catch(() => {});
   if (IS_TOP) setInterval(() => kvGet('zaloAlive').then((z) => (state.zaloAliveAt = /chat\.zalo\.me/.test(z.url || '') ? z.at || 0 : 0)).catch(() => {}), 2000);
   const MT_TEST_TO = 'My Documents'; // 🧪 Gửi test: gửi vào chat Zalo "My Documents" của mình để xem trước tin
   function mtOpenZalo(test) {
@@ -6716,7 +6728,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
       to = (prompt('Tên nhóm / người nhận Zalo của bảo trì (đúng như trên Zalo):', '') || '').trim();
       if (!to) return null;
       state.mtTo = to;
-      kvMerge('maintCfg', { main: { to, at: Date.now(), by: meName } }).catch(() => {});
+      kvMerge('maintCfg', { main: { grp: 1, to, at: Date.now(), by: meName } }).catch(() => {});
     }
     let w = null;
     try {
@@ -6749,7 +6761,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
     const [names, old] = await Promise.all([kvGet('zaloNames'), kvGet('zaloJobs')]);
     const keep = Object.fromEntries(Object.entries(old).filter(([, j]) => Date.now() - (j?.at || 0) < 86400e3));
     const jobId = `${Date.now()}-maint`;
-    keep[jobId] = { draft: false, to, zaloName: names[norm(to)]?.name || to, text, html, images, status: 'pending', at: Date.now(), maint: r.id };
+    keep[jobId] = { draft: false, to, zaloName: names[norm(to)]?.name || to, text, html, images, status: 'pending', at: Date.now(), maint: r.id, ...(norm(to).replace(/\s+/g, ' ') === norm(MT_GROUP) ? { mention: MT_TAG } : {}) };
     await call({ type: 'kv.set', key: 'zaloJobs', value: keep });
     mtLog(run, `đã xếp việc ${jobId} (zaloName=${keep[jobId].zaloName})`);
     // theo dõi trạng thái việc gửi bên tab Zalo → hiện ngay trên khung / nút
@@ -6976,7 +6988,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
         const to = box.querySelector('[data-to]').value.trim();
         if (k === 'send' && to && to !== state.mtTo) {
           state.mtTo = to;
-          kvMerge('maintCfg', { main: { to, at: Date.now(), by: meName } }).catch(() => {});
+          kvMerge('maintCfg', { main: { grp: 1, to, at: Date.now(), by: meName } }).catch(() => {});
         }
         const pre = mtOpenZalo(k === 'test'); // mở tab Zalo ngay lúc bấm
         if (!pre) return;
@@ -7245,7 +7257,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
         QB.mtAsk = { lines, at: Date.now(), by: meName };
         await kvMerge('qbank', { mtAsk: QB.mtAsk });
         if (to) state.mtTo = to;
-        if (to && to !== cfg.to) await kvMerge('maintCfg', { main: { to, at: Date.now(), by: meName } });
+        if (to && to !== cfg.to) await kvMerge('maintCfg', { main: { grp: 1, to, at: Date.now(), by: meName } });
         box.remove();
         const card = document.querySelector('[data-dg-mtcard]');
         if (card && MT.r && !MT.edited) {
@@ -7316,7 +7328,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
           const v = prompt('Tên nhóm / người nhận Zalo của bảo trì:', cur);
           if (v != null && v.trim()) {
             state.mtTo = v.trim();
-            await kvMerge('maintCfg', { main: { to: v.trim(), at: Date.now(), by: meName } });
+            await kvMerge('maintCfg', { main: { grp: 1, to: v.trim(), at: Date.now(), by: meName } });
           }
           return;
         }
@@ -8773,7 +8785,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
           const v = prompt('Tên nhóm / người nhận Zalo của bảo trì:', cur);
           if (v != null && v.trim()) {
             state.mtTo = v.trim();
-            await kvMerge('maintCfg', { main: { to: v.trim(), at: Date.now(), by: meName } });
+            await kvMerge('maintCfg', { main: { grp: 1, to: v.trim(), at: Date.now(), by: meName } });
           }
           return;
         }
