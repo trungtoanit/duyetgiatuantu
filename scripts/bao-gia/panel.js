@@ -23908,11 +23908,11 @@ ${done && x.logs?.length ? `<div style="margin-top:6px;border-top:1px dashed #bb
 <textarea name="note" rows="2" placeholder="Ghi chú: đang mua offset gì, của ai, hướng thúc…"></textarea>
 <div style="display:flex;gap:6px;justify-content:flex-end"><button type="button" data-op="add" class="op-b">Huỷ</button><button class="op-b" style="background:#7c3aed;border-color:#7c3aed;color:#fff">➕ Thêm</button></div>
 <div style="font-size:11px;color:#64748b">Dán nhiều dòng vào ô tên (mỗi dòng 1 công ty) để thêm hàng loạt.</div></form>` : '';
-      const row = (x) => {
+      const row = (x, i) => {
         const late = Date.now() - (x.lastAt || 0) >= OP_HOUR;
         const d = phoneD(x.phone);
         return `<div class="op-row" style="padding:7px 10px;border-top:1px solid #f1f5f9;${late ? 'background:#fff7ed' : ''}">
-<div style="display:flex;gap:6px;align-items:flex-start"><b style="flex:1;min-width:0">${esc(x.name)}${x.code ? ` <span style="color:#2563eb;font-size:11px">${esc(x.code)}</span>` : ''}</b>
+<div style="display:flex;gap:6px;align-items:flex-start"><span style="flex:none;min-width:20px;height:20px;padding:0 4px;box-sizing:border-box;border-radius:999px;background:${late ? '#ffedd5' : '#dcfce7'};color:${late ? '#c2410c' : '#15803d'};font-size:11px;font-weight:900;display:inline-grid;place-items:center">${i + 1}</span><b style="flex:1;min-width:0">${esc(x.name)}${x.code ? ` <span style="color:#2563eb;font-size:11px">${esc(x.code)}</span>` : ''}</b>
 <span style="font-size:11px;font-weight:800;white-space:nowrap;color:${late ? '#c2410c' : '#15803d'}">${late ? '⏰ ' : '✓ '}${esc(opAgo(x.lastAt))}</span></div>
 ${x.custId ? `<div style="font-size:11.5px;color:#334155">✅ ERP: <a href="/khach-hang/view/${esc(x.custId)}" target="_blank" data-op-go="${esc(x.custId)}" title="Mở trang khách – tab Cơ hội" style="color:#2563eb;font-weight:800">${esc(x.code || '')}</a> ${esc(x.erpName || '')}${x.staff ? ` · 👤 ${esc(x.staff)}` : ''}${x.linkHow === 'auto' ? ' <span style="color:#94a3b8">(tự khớp)</span>' : ''} <a href="#" data-op="link" data-id="${esc(x.id)}" style="font-size:11px">đổi</a></div>` : `<div style="font-size:11.5px"><a href="#" data-op="link" data-id="${esc(x.id)}" style="color:#b45309;font-weight:800">🔗 Kết nối ERP${x.cands ? ` (${x.cands} gợi ý)` : ''}</a></div>`}
 ${op.link === x.id ? opLinkBox(x) : ''}${op.act?.id === x.id ? opActBox(x) : ''}
