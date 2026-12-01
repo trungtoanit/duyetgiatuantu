@@ -23891,7 +23891,7 @@ ${done && x.logs?.length ? `<div style="margin-top:6px;border-top:1px dashed #bb
     function opDraw() {
       const hideTo = lsJ('dgOpHide', 0);
       const el = document.getElementById('dg-op');
-      if (hideTo > Date.now()) {
+      if (hideTo > Date.now() || /^\/login/.test(location.pathname)) {
         el?.remove();
         document.documentElement.classList.remove('dg-op-dock');
         return;
