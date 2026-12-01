@@ -6196,6 +6196,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
   // mục tiêu chênh lệch mỗi tháng: mặc định 4,5 tỷ; tháng riêng ghi trong DIFF_GOAL_BY ('YYYY-MM')
   const DIFF_GOAL_BY = { '2026-12': 5.5e9 };
   const diffGoal = (y, mo) => DIFF_GOAL_BY[`${y}-${String(mo + 1).padStart(2, '0')}`] || 4.5e9;
+  const KPI_MAX_D = 92; // xem lùi tối đa ~3 tháng
   function crmKpiTiles(wrap, k) {
     const nav = [...document.querySelectorAll('.ant-tabs-nav')].find((x) => /Tất cả/.test(x.innerText) && /Thành công|Chờ xin giá/.test(x.innerText));
     if (!nav) return;
@@ -6227,13 +6228,25 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
         e.preventDefault();
         e.stopPropagation();
         const d = Number(b.dataset.dgKd);
-        state.kpiDay = d === 0 ? 0 : Math.max(0, Math.min(60, (state.kpiDay || 0) + d));
+        state.kpiDay = d === 0 ? 0 : Math.max(0, Math.min(KPI_MAX_D, (state.kpiDay || 0) + d));
+        kpiGo();
+      });
+      // 🗓 chọn tháng: nhảy tới ngày cuối của tháng đó (tháng này → hôm nay) – các ô tháng tính trọn tháng
+      box.addEventListener('change', (e) => {
+        const sel = e.target.closest('[data-dg-km]');
+        if (!sel) return;
+        e.stopPropagation();
+        state.kpiDay = Math.max(0, Math.min(KPI_MAX_D, Number(sel.value) || 0));
+        kpiGo();
+      });
+      box.addEventListener('mousedown', (e) => e.target.closest('[data-dg-km]') && e.stopPropagation(), true);
+      function kpiGo() {
         crmKpiTiles(null, {});
         // ngày cũ chưa có đơn nào trong dữ liệu → đọc thêm trang Danh sách đơn tới ngày đó
         const [a0, a1] = kpiDayRange();
         if (!Object.values(state.dayOrders || {}).some((o) => o.at >= a0 && o.at < a1)) refreshDayOrders(true).then(() => crmKpiTiles(null, {})).catch(() => {});
         fillDayDiffs().catch(() => {});
-      });
+      }
     }
     // Đơn lên HÔM NAY (giờ VN): theo trang "Danh sách đơn" của CRM (đọc ngầm, lưu kv dayOrders)
     const [vn0, vn1] = kpiDayRange();
@@ -6364,7 +6377,23 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
     const zero = (x) => x.q && !(Number(x.q.amount) > 0); // BG 0đ → không tính, không đếm
     const missing = list.filter((x) => !zero(x)).length - k.dn;
     const html =
-      `<div style="display:flex;align-items:center;gap:6px">${nb(1, kd >= 60, 'Ngày trước')}<div style="display:grid;text-align:center;min-width:78px;line-height:1.2"><b style="font-size:13px;color:#0f172a">${esc(dLab)}</b>${kd ? `<a data-dg-kd="0" style="font-size:11px;color:#2563eb;cursor:pointer">↩ hôm nay</a>` : '<span style="font-size:11px;color:#94a3b8">ngày lên đơn</span>'}</div>${nb(-1, kd <= 0, 'Ngày sau')}</div>` +
+      `<div style="display:flex;align-items:center;gap:6px">${nb(1, kd >= KPI_MAX_D, 'Ngày trước')}<div style="display:grid;text-align:center;min-width:78px;line-height:1.2"><b style="font-size:13px;color:#0f172a">${esc(dLab)}</b>${kd ? `<a data-dg-kd="0" style="font-size:11px;color:#2563eb;cursor:pointer">↩ hôm nay</a>` : '<span style="font-size:11px;color:#94a3b8">ngày lên đơn</span>'}</div>${nb(-1, kd <= 0, 'Ngày sau')}${(() => {
+        // các tháng xem được (trong KPI_MAX_D ngày): giá trị = số ngày lùi tới ngày cuối tháng đó
+        const t0 = new Date(Date.now() + 7 * 3600e3);
+        const today = Date.UTC(t0.getUTCFullYear(), t0.getUTCMonth(), t0.getUTCDate());
+        const cur = new Date(vn0 + 7 * 3600e3);
+        const opts = [];
+        for (let i = 0; i < 4; i++) {
+          const y = t0.getUTCFullYear();
+          const m = t0.getUTCMonth() - i;
+          const last = i === 0 ? today : Date.UTC(y, m + 1, 0);
+          const off = Math.round((today - last) / 86400e3);
+          if (off > KPI_MAX_D) break;
+          const dm = new Date(Date.UTC(y, m, 1));
+          opts.push([off, `T${dm.getUTCMonth() + 1}/${dm.getUTCFullYear()}`, dm.getUTCMonth() === cur.getUTCMonth() && dm.getUTCFullYear() === cur.getUTCFullYear()]);
+        }
+        return `<select data-dg-km title="Chọn tháng – xem số liệu tới ngày cuối tháng (tháng này: tới hôm nay)" style="margin-left:4px;font:inherit;font-size:12px;font-weight:800;color:#1e3a8a;padding:3px 4px;border-radius:8px;border:1px solid #bfdbfe;background:#eff6ff;cursor:pointer">${opts.map(([v, l, on]) => `<option value="${v}" ${on ? 'selected' : ''}>🗓 ${l}</option>`).join('')}</select>`;
+      })()}</div>` +
       tile('📄', kd === 0 ? 'Đơn hôm nay' : 'Số đơn', (k.n || 0).toLocaleString('vi-VN'), '#1d4ed8', '#eff6ff', '#bfdbfe', `Số đơn hàng lên hôm nay${names ? `:\n${names}` : ''}`) +
       tile('💰', 'Doanh thu', big(k.sum || 0), '#047857', '#ecfdf5', '#a7f3d0', `Doanh thu các đơn lên hôm nay (cột Tổng tiền – Danh sách đơn): ${money(k.sum || 0)}\n• Flexo: ${money(Math.round(kRev.flexo))}\n• Offset: ${money(Math.round(kRev.offset))}${kRev.other >= 1 ? `\n• Khác: ${money(Math.round(kRev.other))}` : ''}${kRev.unk >= 1 ? `\n• Chưa rõ loại (chưa đọc được báo giá): ${money(Math.round(kRev.unk))}` : ''}\n(đơn có cả Flexo lẫn Offset: chia theo tỷ lệ tiền từng dòng trong báo giá)${crmDay != null ? `\nDoanh số theo CRM (Dashboard): ${money(crmDay)}${Math.abs(crmDay - (k.sum || 0)) > Math.max(1e5, Math.abs(crmDay) * 0.005) ? ' – đang lệch, extension tự đọc lại Danh sách đơn' : ' – khớp'}` : ''}`, revSub) +
       // Tổng chênh lệch ngày + còn thiếu so với mục tiêu ngày (4,5 tỷ chênh lệch/tháng ÷ số ngày công của tháng, trừ Chủ nhật)
