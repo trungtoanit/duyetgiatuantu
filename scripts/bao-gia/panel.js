@@ -23743,7 +23743,7 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
     // danh sách nhập sẵn (1 lần, đánh dấu _seed1 trên cloud – xoá / ra đơn rồi không tự thêm lại)
     const OP_SEEDS = [];
     const OP_SEED1 = ['SSG', 'TopGlove', 'Fnv', 'Lâm Đại Thành', 'Tân Thời', 'Nghĩa Sơn', 'Lc Food', 'Leo Battery', 'Topgia', 'Song Nam Long', 'Ntpm khăn giấy'];
-    OP_SEEDS.push(['_seed1', OP_SEED1], ['_seed2', ['Tribeco', 'OCC', 'Châu Giang', 'Găng Việt', 'Lai Phú', 'Thành Phát Đạt']]);
+    OP_SEEDS.push(['_seed1', OP_SEED1], ['_seed2', ['Tribeco', 'OCC', 'Châu Giang', 'Găng Việt', 'Lai Phú', 'Thành Phát Đạt']], ['_seed3', ['Nanoco', 'Tâm Việt', 'Tùng Lâm']]);
     async function opLoad() {
       const got = await kvGet(OP_KEY).catch(() => null);
       op.items = got || op.items;
