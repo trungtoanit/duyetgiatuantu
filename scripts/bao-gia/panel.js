@@ -7771,6 +7771,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
       const selD = lsGet('dgCrmD') || '';
       const selP = PROD_TAGS_ON ? lsGet('dgCrmP') || '' : '';
       const pCounts = {};
+      const ttTop = []; // Đại Dương: dòng báo giá có link Tuấn Tú (hàng Offset) → đưa lên đầu bảng
       let total = 0;
       for (const tr of wrap.querySelectorAll('tbody tr')) {
         if (tr.classList.contains('ant-table-measure-row') || tr.classList.contains('ant-table-placeholder')) continue;
@@ -7785,6 +7786,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
         }
         const q = code && byCode[code];
         const c = q && renderCtx.comments?.[q.id];
+        if (q && PROD_TAGS_ON && tr.matches('tr.ant-table-row') && ttLinksQ(q).length) ttTop.push(tr);
         const hot = q && renderCtx.hotSet?.has(q.id) && !CLOSED.has(q.quoteStatus) && !hasOrderFull(q, c) && !cancelInfo(c);
         const html = q ? `${hot ? '<span class="dl-hotbadge sm">🔥 Ưu tiên</span>' : ''}${kindTag(q)}${noSheetTag(q)}${bossOkTag(q, c)}${targetTag(c)}${buyerTag(q, c)}${tmaiTag(q, c)}${noBuyerTag(q, c)}${noReplyTag(q, c)}${connectTag(q, c)}${highPriceTag(c)}${creditTag(c)}${promiseTag(q, c)}${contractTag(c)}${sampleTag(q, c)}${noDepositTag(c)}` : '';
         if (td.dataset.k !== `${code}|${html.length}`) {
@@ -7844,6 +7846,21 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
         if (match && lv) dCounts[lv] = (dCounts[lv] || 0) + 1;
         if (selD && lv !== selD) match = false;
         tr.style.display = match ? '' : 'none';
+      }
+      // Đưa các dòng có link Tuấn Tú lên đầu (giữ thứ tự CRM trong từng nhóm; dòng mở rộng đi kèm dòng của nó)
+      if (ttTop.length) {
+        const tb = ttTop[0].parentElement;
+        const rows = [...tb.children].filter((x) => x.matches('tr.ant-table-row'));
+        const want = [...ttTop, ...rows.filter((x) => !ttTop.includes(x))];
+        if (want.some((x, i) => rows[i] !== x)) {
+          const first = rows.find((x) => !ttTop.includes(x));
+          if (first)
+            for (const tr of ttTop) {
+              const ex = tr.nextElementSibling?.classList.contains('ant-table-expanded-row') ? tr.nextElementSibling : null;
+              first.before(tr);
+              if (ex) first.before(ex);
+            }
+        }
       }
       // Bộ lọc (giữ qua F5 / qua tab) ẩn hết các dòng → hiện 1 dòng báo kèm nút Bỏ lọc, không để bảng trống trơn
       {
