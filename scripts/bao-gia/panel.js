@@ -24058,7 +24058,9 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
       return `<form data-op-act style="margin:6px 0 2px;padding:8px;border:1.5px solid ${done ? '#86efac' : '#c4b5fd'};border-radius:10px;background:${done ? '#f0fdf4' : '#faf5ff'};box-shadow:0 4px 12px rgba(15,23,42,.08)">
 <div style="font-weight:800;font-size:12px;margin-bottom:5px;color:${done ? '#166534' : '#5b21b6'}">${done ? '✅ Kết quả liên hệ' : '✏️ Sửa thông tin'}</div>
 ${done ? `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:5px">${OP_CHIPS.map((t) => `<button type="button" data-op="chip" data-t="${esc(t)}" style="border:1px solid #cbd5e1;background:#fff;border-radius:999px;padding:1px 8px;font-size:11.5px;font-weight:700">${esc(t)}</button>`).join('')}</div>
-<textarea name="note" rows="2" placeholder="Trao đổi gì? (để trống cũng được)"></textarea>` : `<input name="phone" value="${esc(x.phone || '')}" placeholder="SĐT / người liên hệ" style="margin-bottom:5px">
+<textarea name="note" rows="2" placeholder="Trao đổi gì? (để trống cũng được)"></textarea>` : `<input name="name" value="${esc(x.name || '')}" placeholder="Tên công ty" style="margin-bottom:5px">
+<div style="display:flex;gap:5px;align-items:center;margin-bottom:5px"><input name="code" value="${esc(x.code || '')}" placeholder="Mã KH trên ERP (vd. SSG) – để trống = bỏ kết nối" style="text-transform:uppercase"></div>
+<input name="phone" value="${esc(x.phone || '')}" placeholder="SĐT / người liên hệ" style="margin-bottom:5px">
 <input name="val" value="${esc(x.val || '')}" placeholder="Sản lượng / giá trị dự kiến" style="margin-bottom:5px">
 <textarea name="note" rows="2" placeholder="Ghi chú">${esc(x.note || '')}</textarea>`}
 <div style="display:flex;gap:6px;justify-content:flex-end;margin-top:6px"><button type="button" data-op="actx" class="op-b">Huỷ</button><button class="op-b" style="background:${done ? '#16a34a' : '#7c3aed'};border-color:${done ? '#16a34a' : '#7c3aed'};color:#fff">${done ? '💾 Lưu' : '💾 Lưu'}</button></div>
@@ -24324,7 +24326,25 @@ ${head}${form}<div style="padding:6px 10px;border-bottom:1px solid #f1f5f9"><inp
           const note = fv('note');
           await opSave(id, { lastAt: at, lastBy: meName, lastNote: note, logs: [...(x.logs || []), { at, by: meName, note }].slice(-50) });
           if (!opDue().length) op.ring = false;
-        } else await opSave(id, { phone: fv('phone'), val: fv('val'), note: fv('note') });
+        } else {
+          const patch = { phone: fv('phone'), val: fv('val'), note: fv('note') };
+          if (fv('name')) patch.name = fv('name');
+          // đổi mã KH → kết nối đúng khách ERP có mã đó (trống = bỏ kết nối)
+          const code = fv('code').toUpperCase();
+          if (code !== String(x.code || '').toUpperCase()) {
+            if (!code) Object.assign(patch, { custId: null, code: '', erpName: '', staff: '', linkHow: '' });
+            else {
+              if (!op.custs?.length) await opCusts();
+              const c = op.custs.find((y) => String(y.code || '').toUpperCase() === code);
+              if (!c) {
+                op.msg = `Không thấy khách ERP có mã "${code}" – kiểm tra lại mã (hoặc mở trang Khách hàng để đồng bộ danh sách).`;
+                return opDraw();
+              }
+              Object.assign(patch, opLinkPatch(c, 'manual', { phone: patch.phone }));
+            }
+          }
+          await opSave(id, patch);
+        }
         op.act = null;
         return opDraw();
       }
