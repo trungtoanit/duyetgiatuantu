@@ -18775,6 +18775,132 @@ ${(() => {
     };
   }
   async function vdPng(list, msg) {
+    const r = await vdRender(list, msg);
+    const c = document.createElement('canvas');
+    c.width = r.W * 2;
+    c.height = r.h * 2;
+    const x = c.getContext('2d');
+    x.scale(2, 2);
+    x.fillStyle = '#0b1023';
+    x.fillRect(0, 0, r.W, r.h);
+    x.drawImage(r.img, 0, 0);
+    return new Promise((res) => c.toBlob(res, 'image/png'));
+  }
+  // 🎞 GIF động của bảng vinh danh: pháo giấy rơi trên bục, vòng sáng + sao lấp lánh quanh #1, vệt sáng quét tiêu đề,
+  // khung đỏ người cuối bảng nhấp nháy. Ảnh nền vẽ 1 lần (1x), hiệu ứng vẽ chồng từng khung → gifEncode.
+  async function vdGif(list, msg) {
+    const { img, W, h, marks } = await vdRender(list, msg);
+    const N = 20;
+    const c = document.createElement('canvas');
+    c.width = W;
+    c.height = h;
+    const x = c.getContext('2d', { willReadFrequently: true });
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const pod = marks.pod || { x: 0, y: 0, w: W, h: Math.min(h, 520) };
+    const area = pod.y + pod.h;
+    const COLS = ['#facc15', '#f472b6', '#60a5fa', '#34d399', '#f97316', '#a78bfa', '#fff'];
+    const conf = [...Array(70)].map(() => ({ x: rnd() * W, y: rnd() * area, w: 5 + rnd() * 5, hh: 8 + rnd() * 7, a: rnd() * 6.28, sp: (rnd() < 0.5 ? -1 : 1) * (1 + Math.floor(rnd() * 2)), sw: 6 + rnd() * 14, ph: rnd() * 6.28, col: COLS[Math.floor(rnd() * COLS.length)] }));
+    const star = (cx, cy, r, a) => {
+      x.save();
+      x.globalAlpha = a;
+      x.fillStyle = '#fff7c2';
+      x.shadowColor = '#facc15';
+      x.shadowBlur = 10;
+      x.beginPath();
+      for (let k = 0; k < 8; k++) {
+        const rr = k % 2 ? r * 0.28 : r;
+        const an = (k * Math.PI) / 4 - Math.PI / 2;
+        x.lineTo(cx + Math.cos(an) * rr, cy + Math.sin(an) * rr);
+      }
+      x.closePath();
+      x.fill();
+      x.restore();
+    };
+    const frames = [];
+    for (let f = 0; f < N; f++) {
+      const t = f / N;
+      x.globalAlpha = 1;
+      x.fillStyle = '#0b1023';
+      x.fillRect(0, 0, W, h);
+      x.drawImage(img, 0, 0);
+      // vệt sáng quét qua tiêu đề
+      if (marks.title) {
+        const T = marks.title;
+        const sx = T.x - 160 + t * (T.w + 320);
+        x.save();
+        x.beginPath();
+        x.rect(T.x, T.y, T.w, T.h);
+        x.clip();
+        const g = x.createLinearGradient(sx - 60, 0, sx + 60, 0);
+        g.addColorStop(0, 'rgba(255,255,255,0)');
+        g.addColorStop(0.5, 'rgba(255,255,255,.45)');
+        g.addColorStop(1, 'rgba(255,255,255,0)');
+        x.globalCompositeOperation = 'lighter';
+        x.fillStyle = g;
+        x.fillRect(sx - 60, T.y, 120, T.h);
+        x.restore();
+      }
+      // vòng sáng lan ra + sao quanh ảnh #1
+      if (marks.topav) {
+        const A = marks.topav;
+        const cx = A.x + A.w / 2;
+        const cy = A.y + A.h / 2;
+        const r0 = A.w / 2;
+        for (const k of [0, 0.5]) {
+          const p = (t + k) % 1;
+          x.save();
+          x.globalAlpha = (1 - p) * 0.9;
+          x.strokeStyle = '#facc15';
+          x.lineWidth = 4;
+          x.shadowColor = '#f59e0b';
+          x.shadowBlur = 14;
+          x.beginPath();
+          x.arc(cx, cy, r0 + 2 + p * 34, 0, Math.PI * 2);
+          x.stroke();
+          x.restore();
+        }
+        for (let k = 0; k < 6; k++) {
+          const an = (k / 6) * Math.PI * 2 + 0.4;
+          const tw = Math.abs(Math.sin(Math.PI * 2 * (t + k / 6)));
+          star(cx + Math.cos(an) * (r0 + 30), cy + Math.sin(an) * (r0 + 26), 4 + tw * 8, 0.25 + tw * 0.75);
+        }
+      }
+      // pháo giấy rơi trên khu bục (lặp tròn vòng)
+      for (const p of conf) {
+        const y = ((p.y + t * area) % area) - 10;
+        const xx = p.x + Math.sin(p.ph + t * Math.PI * 2) * p.sw;
+        x.save();
+        x.translate(xx, y);
+        x.rotate(p.a + t * Math.PI * 2 * p.sp);
+        x.scale(1, Math.cos(p.ph + t * Math.PI * 4) * 0.8 + 0.2);
+        x.fillStyle = p.col;
+        x.globalAlpha = 0.9;
+        x.fillRect(-p.w / 2, -p.hh / 2, p.w, p.hh);
+        x.restore();
+      }
+      // khung đỏ người cuối bảng nhấp nháy
+      if (marks.last) {
+        const Lr = marks.last;
+        const a = 0.25 + 0.75 * Math.abs(Math.sin(Math.PI * 2 * t));
+        x.save();
+        x.globalAlpha = a;
+        x.strokeStyle = '#ef4444';
+        x.lineWidth = 4;
+        x.shadowColor = '#ef4444';
+        x.shadowBlur = 20;
+        x.beginPath();
+        x.roundRect(Lr.x - 2, Lr.y - 2, Lr.w + 4, Lr.h + 4, 18);
+        x.stroke();
+        x.restore();
+      }
+      frames.push(x.getImageData(0, 0, W, h));
+      await sleep(0);
+    }
+    return gifEncode(frames, 7);
+  }
+  // Vẽ bảng vinh danh (HTML → SVG foreignObject → ảnh), kèm toạ độ các vùng để vẽ hiệu ứng GIF
+  async function vdRender(list, msg) {
     // Ảnh kiểu bảng xếp hạng game: nền tối, bục vinh quang vàng / bạc / đồng, thanh "EXP" theo doanh số so với #1, người cuối khung đỏ
     const imgs = await Promise.all(list.map((x) => (x.img ? Promise.race([rawCall({ type: 'http.dataUrl', url: x.img }).then((u) => (/^data:image\/(png|jpe?g|webp|gif)/i.test(u || '') && u.length > 400 ? u : '')).catch(() => ''), sleep(6000).then(() => '')]) : '')));
     const ini = (n) => esc(n.split(' ').slice(-1)[0].slice(0, 1).toUpperCase());
@@ -18798,7 +18924,7 @@ ${(() => {
       const x = list[i];
       return `<div style="width:${i ? 200 : 230}px;display:flex;flex-direction:column;align-items:center">
   ${i === 0 ? '<div style="font-size:40px;line-height:1;margin-bottom:-6px">👑</div>' : ''}
-  ${av(i, m.sz, m.c, i ? 14 : 28)}
+  ${i === 0 ? `<div data-m="topav" style="line-height:0;border-radius:50%">${av(i, m.sz, m.c, 28)}</div>` : av(i, m.sz, m.c, 14)}
   <div style="margin-top:8px;font-size:${i ? 17 : 21}px;font-weight:900;color:#fff;text-align:center;line-height:1.2">${esc(x.name)}</div>
   <div style="margin:2px 0 8px;font-size:${i ? 18 : 24}px;font-weight:900;color:${m.c};text-shadow:0 0 12px ${m.c}">${esc(x.amt)}</div>
   <div style="width:100%;height:${m.h}px;border-radius:12px 12px 0 0;background:${m.g};box-shadow:inset 0 2px 0 rgba(255,255,255,.6),0 0 24px ${m.c}55;display:flex;align-items:flex-start;justify-content:center;padding-top:10px;box-sizing:border-box">
@@ -18810,7 +18936,7 @@ ${(() => {
   ${av(k + 3, 48, '#818cf8', 6)}
   <div style="flex:1;min-width:0"><div style="display:flex;justify-content:space-between;gap:8px"><b style="font-size:17px;color:#fff">${esc(x.name)}</b><b style="font-size:17px;color:#4ade80;text-shadow:0 0 8px #22c55e">${esc(x.amt)}</b></div>${bar(x, 'linear-gradient(90deg,#22d3ee,#4ade80)')}</div></div>`).join('');
     const L = list[n - 1];
-    const last = n > 3 ? `<div style="margin-top:6px;padding:14px 16px;border-radius:16px;background:linear-gradient(90deg,rgba(220,38,38,.35),rgba(69,10,10,.6));border:2px solid #ef4444;box-shadow:0 0 22px rgba(239,68,68,.45)">
+    const last = n > 3 ? `<div data-m="last" style="margin-top:6px;padding:14px 16px;border-radius:16px;background:linear-gradient(90deg,rgba(220,38,38,.35),rgba(69,10,10,.6));border:2px solid #ef4444;box-shadow:0 0 22px rgba(239,68,68,.45)">
   <div style="display:flex;align-items:center;gap:14px">
     <div style="width:40px;height:40px;flex:none;border-radius:10px;background:#7f1d1d;border:2px solid #f87171;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:900;color:#fecaca">${n}</div>
     <div style="filter:grayscale(.7)">${av(n - 1, 56, '#ef4444', 12)}</div>
@@ -18822,29 +18948,28 @@ ${(() => {
     box.setAttribute('style', `position:fixed;left:-20000px;top:0;${base}`);
     box.innerHTML = `<div style="text-align:center;padding:22px 20px 6px">
   <div style="display:inline-block;padding:3px 14px;border-radius:99px;border:1px solid #a78bfa;color:#c4b5fd;font-size:12px;font-weight:800;letter-spacing:3px">SEASON ${today.getMonth() + 1}/${today.getFullYear()} · ${String(SITE.name).toLocaleUpperCase('vi-VN')}</div>
-  <div style="margin-top:8px;font-size:34px;font-weight:900;letter-spacing:1px;color:#fde047;text-shadow:0 0 18px rgba(250,204,21,.7),0 3px 0 #b45309">🏆 THÀNH TÍCH HIỆN TẠI</div>
+  <div data-m="title" style="margin-top:8px;font-size:34px;font-weight:900;letter-spacing:1px;color:#fde047;text-shadow:0 0 18px rgba(250,204,21,.7),0 3px 0 #b45309">🏆 THÀNH TÍCH HIỆN TẠI</div>
   <div style="font-size:12px;color:#a5b4fc">BẢNG XẾP HẠNG DOANH SỐ · cập nhật ${today.toLocaleDateString('vi-VN')}</div></div>
-<div style="display:flex;justify-content:center;align-items:flex-end;gap:10px;padding:14px 30px 0">${pod(1)}${pod(0)}${pod(2)}</div>
+<div data-m="pod" style="display:flex;justify-content:center;align-items:flex-end;gap:10px;padding:14px 30px 0">${pod(1)}${pod(0)}${pod(2)}</div>
 <div style="margin:0 30px;height:6px;border-radius:0 0 6px 6px;background:linear-gradient(90deg,#6d28d9,#db2777)"></div>
 ${msg.khen ? `<div style="margin:16px 30px 0;padding:12px 16px;border-radius:14px;background:linear-gradient(90deg,rgba(250,204,21,.18),rgba(245,158,11,.08));border:1px solid #facc15"><div style="font-size:12px;font-weight:900;letter-spacing:2px;color:#fde047">🎉 MVP · ${esc(list[0].name).toUpperCase()}</div><div style="margin-top:4px;font-size:14px;line-height:1.5;color:#fef9c3">${esc(msg.khen)}</div></div>` : ''}
 <div style="margin:16px 30px 0">${mid}${last}</div>`;
     document.body.append(box);
     const h = Math.ceil(box.scrollHeight);
+    box.setAttribute('style', `position:fixed;left:-20000px;top:0;${base}height:${h}px`);
+    const b0 = box.getBoundingClientRect();
+    const marks = {};
+    for (const el of box.querySelectorAll('[data-m]')) {
+      const r = el.getBoundingClientRect();
+      marks[el.dataset.m] = { x: r.left - b0.left, y: r.top - b0.top, w: r.width, h: r.height };
+    }
     box.setAttribute('style', `${base}height:${h}px`);
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${h}"><foreignObject width="100%" height="100%">${new XMLSerializer().serializeToString(box)}</foreignObject></svg>`;
     box.remove();
     const img = new Image();
     img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
     await img.decode();
-    const c = document.createElement('canvas');
-    c.width = W * 2;
-    c.height = h * 2;
-    const x = c.getContext('2d');
-    x.scale(2, 2);
-    x.fillStyle = '#0b1023';
-    x.fillRect(0, 0, W, h);
-    x.drawImage(img, 0, 0);
-    return new Promise((res) => c.toBlob(res, 'image/png'));
+    return { img, W, h, marks };
   }
   async function vdOpen(btn) {
     const card = vdCard();
@@ -18870,6 +18995,7 @@ ${msg.khen ? `<div style="margin:16px 30px 0;padding:12px 16px;border-radius:14p
       <button data-ai style="${bt};background:#ede9fe;color:#6d28d9">✨ AI viết lại</button>
       <button data-copy style="${bt};background:linear-gradient(90deg,#2563eb,#7c3aed);color:#fff">📋 Chép ảnh</button>
       <button data-dl style="${bt};background:#dcfce7;color:#15803d">⬇️ Tải ảnh</button>
+      <button data-gif style="${bt};background:linear-gradient(90deg,#f59e0b,#db2777);color:#fff" title="Xuất GIF động (pháo giấy, #1 phát sáng, người cuối nhấp nháy) → tải về máy, kéo / đính kèm file vào Zalo">🎞 Tải GIF động</button>
       <button data-x style="${bt};background:#fff;border:1px solid #cbd5e1">Đóng</button>
     </div>
     <div data-st style="font-size:12px;color:#64748b"></div>
@@ -18906,6 +19032,26 @@ ${msg.khen ? `<div style="margin:16px 30px 0;padding:12px 16px;border-radius:14p
         st('✓ Đã chép ảnh – Ctrl+V để dán vào Zalo');
       } catch (e) {
         st(`⚠️ Không chép được: ${e.message}`);
+      }
+    };
+    $('[data-gif]').onclick = async () => {
+      const gb = $('[data-gif]');
+      if (gb.disabled) return;
+      gb.disabled = true;
+      st('⏳ Đang tạo GIF động (vài giây)…');
+      try {
+        const gif = await vdGif(list, { khen: $('[data-k]').value.trim(), che: $('[data-c]').value.trim() });
+        const u = URL.createObjectURL(gif);
+        $('[data-pv]').innerHTML = `<img src="${u}" style="max-width:100%;border:1px solid #e2e8f0;border-radius:8px">`;
+        const a = document.createElement('a');
+        a.href = u;
+        a.download = `vinh-danh-top-sale-${new Date().toISOString().slice(0, 10)}.gif`;
+        a.click();
+        st(`✓ Đã tải GIF (${(gif.size / 1048576).toFixed(1)} MB) – trong Zalo bấm 📎 đính kèm file (hoặc kéo file vào khung chat) để gửi ảnh động`);
+      } catch (e) {
+        st(`⚠️ Không tạo được GIF: ${e.message}`);
+      } finally {
+        gb.disabled = false;
       }
     };
     $('[data-dl]').onclick = () => {
