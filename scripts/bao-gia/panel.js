@@ -23738,11 +23738,25 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
       const m = d.getUTCHours() * 60 + d.getUTCMinutes();
       return d.getUTCDay() !== 0 && m >= 450 && m <= 1050;
     };
-    const opList = () => Object.values(op.items || {}).filter((x) => x && !x.del && !x.won).sort((a, b) => (a.lastAt || 0) - (b.lastAt || 0) || (a.addedAt || 0) - (b.addedAt || 0));
+    const opList = () => Object.values(op.items || {}).filter((x) => x?.name && !x.del && !x.won).sort((a, b) => (a.lastAt || 0) - (b.lastAt || 0) || (a.addedAt || 0) - (b.addedAt || 0));
     const opDue = () => opList().filter((x) => Date.now() - (x.lastAt || 0) >= OP_HOUR);
+    // danh sách nhập sẵn (1 lần, đánh dấu _seed1 trên cloud – xoá / ra đơn rồi không tự thêm lại)
+    const OP_SEED1 = ['SSG', 'TopGlove', 'Fnv', 'Lâm Đại Thành', 'Tân Thời', 'Nghĩa Sơn', 'Lc Food', 'Leo Battery', 'Topgia', 'Song Nam Long', 'Ntpm khăn giấy'];
     async function opLoad() {
       op.items = (await kvGet(OP_KEY).catch(() => null)) || op.items;
       op.loadedAt = Date.now();
+      if (op.items && !op.items._seed1 && Object.keys(op.items).length >= 0 && op.loadedAt) {
+        const have = new Set(Object.values(op.items).map((x) => norm(x?.name)));
+        const t = Date.now();
+        const patch = { _seed1: { at: t, by: meName } };
+        OP_SEED1.forEach((nm, i) => {
+          if (have.has(norm(nm))) return;
+          const id = `op${(t + i).toString(36)}s${i}`;
+          patch[id] = { id, name: nm, code: '', custId: null, phone: '', val: '', note: '', addedAt: t + i, addedBy: meName, lastAt: 0 };
+        });
+        Object.assign(op.items, patch);
+        await kvMerge(OP_KEY, patch).catch(() => {});
+      }
     }
     const opSave = (id, patch) => {
       op.items[id] = { ...(op.items[id] || {}), ...patch };
