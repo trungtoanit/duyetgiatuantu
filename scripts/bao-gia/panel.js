@@ -23741,17 +23741,21 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
     const opList = () => Object.values(op.items || {}).filter((x) => x?.name && !x.del && !x.won).sort((a, b) => (a.lastAt || 0) - (b.lastAt || 0) || (a.addedAt || 0) - (b.addedAt || 0));
     const opDue = () => opList().filter((x) => Date.now() - (x.lastAt || 0) >= OP_HOUR);
     // danh sách nhập sẵn (1 lần, đánh dấu _seed1 trên cloud – xoá / ra đơn rồi không tự thêm lại)
+    const OP_SEEDS = [];
     const OP_SEED1 = ['SSG', 'TopGlove', 'Fnv', 'Lâm Đại Thành', 'Tân Thời', 'Nghĩa Sơn', 'Lc Food', 'Leo Battery', 'Topgia', 'Song Nam Long', 'Ntpm khăn giấy'];
+    OP_SEEDS.push(['_seed1', OP_SEED1], ['_seed2', ['Tribeco', 'OCC', 'Châu Giang', 'Găng Việt', 'Lai Phú', 'Thành Phát Đạt']]);
     async function opLoad() {
-      op.items = (await kvGet(OP_KEY).catch(() => null)) || op.items;
+      const got = await kvGet(OP_KEY).catch(() => null);
+      op.items = got || op.items;
       op.loadedAt = Date.now();
-      if (op.items && !op.items._seed1 && Object.keys(op.items).length >= 0 && op.loadedAt) {
+      for (const [flag, names] of OP_SEEDS) {
+        if (!got || op.items[flag]) continue; // chưa đọc được cloud → không nhập (tránh trùng)
         const have = new Set(Object.values(op.items).map((x) => norm(x?.name)));
         const t = Date.now();
-        const patch = { _seed1: { at: t, by: meName } };
-        OP_SEED1.forEach((nm, i) => {
+        const patch = { [flag]: { at: t, by: meName } };
+        names.forEach((nm, i) => {
           if (have.has(norm(nm))) return;
-          const id = `op${(t + i).toString(36)}s${i}`;
+          const id = `op${(t + i).toString(36)}${flag.slice(1)}${i}`;
           patch[id] = { id, name: nm, code: '', custId: null, phone: '', val: '', note: '', addedAt: t + i, addedBy: meName, lastAt: 0 };
         });
         Object.assign(op.items, patch);
