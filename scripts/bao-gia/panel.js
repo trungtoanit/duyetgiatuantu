@@ -23745,6 +23745,7 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
     const OP_SEED1 = ['SSG', 'TopGlove', 'Fnv', 'Lâm Đại Thành', 'Tân Thời', 'Nghĩa Sơn', 'Lc Food', 'Leo Battery', 'Topgia', 'Song Nam Long', 'Ntpm khăn giấy'];
     OP_SEEDS.push(['_seed1', OP_SEED1], ['_seed2', ['Tribeco', 'OCC', 'Châu Giang', 'Găng Việt', 'Lai Phú', 'Thành Phát Đạt']], ['_seed3', ['Nanoco', 'Tâm Việt', 'Tùng Lâm']], ['_seed4', ['Sunshine', 'Tín Kim - Tín An - Tiền Phong', 'Tropical', 'Việt Hoa Vina', 'Zhong Fa', 'Quang Minh', 'Glamor (Elly)', 'Hoàng Nam', 'HTC', 'Stella', 'Aquarius', 'Chautfifth']]);
     async function opLoad() {
+      kvGet('hotViewed').then((v) => (op.viewed = { ...(v || {}), ...Object.fromEntries(Object.entries(op.viewed || {}).filter(([k, x]) => x.at > (v?.[k]?.at || 0))) })).catch(() => {});
       const got = await kvGet(OP_KEY).catch(() => null);
       op.items = got || op.items;
       op.loadedAt = Date.now();
@@ -23909,10 +23910,13 @@ ${done && x.logs?.length ? `<div style="margin-top:6px;border-top:1px dashed #bb
       const all = opList().filter((x) => !qn || opUn(`${x.name} ${x.erpName || ''} ${x.code || ''} ${x.phone || ''} ${x.note || ''} ${x.staff || ''}`).includes(qn));
       const hot = all.filter((x) => x.hot);
       // 📋 Gợi ý chốt đơn (cùng danh sách băng đầu trang CRM – state.teamItems)
-      const sug = (state.teamItems || []).filter(({ q }) => q && (!qn || opUn(`${q.code} ${q.customer?.name || ''} ${q.customer?.code || ''} ${q.name || ''} ${staffOf(q, renderCtx.comments?.[q.id])}`).includes(qn)));
+      // bấm xem 1 báo giá → ghi giờ xem (kv 'hotViewed', đồng bộ) → xuống cuối danh sách (xem lâu nhất / chưa xem ở trên)
+      const vw = op.viewed || {};
+      const sug = (state.teamItems || []).map((r, i) => ({ ...r, rank: i })).filter(({ q }) => q && (!qn || opUn(`${q.code} ${q.customer?.name || ''} ${q.customer?.code || ''} ${q.name || ''} ${staffOf(q, renderCtx.comments?.[q.id])}`).includes(qn)));
+      sug.sort((a, b) => (vw[a.q.id]?.at || 0) - (vw[b.q.id]?.at || 0) || a.rank - b.rank);
       const sugSum = sug.reduce((t, { q }) => t + (Number(q.amount) || 0), 0);
       op.sugSig = (state.teamItems || []).map(({ q }) => q?.id).join(',');
-      const sugRow = ({ x, q }, i) => `<a href="/bao-gia/update/${q.id}" class="op-r" title="${esc(`${q.customer?.name || ''} · ${q.name || ''}`)}" style="display:flex;gap:6px;align-items:center;padding:4px 10px;border-top:1px solid #dcfce7;text-decoration:none;color:#0f172a;font-size:12px"><span style="flex:none;min-width:20px;height:18px;padding:0 4px;box-sizing:border-box;border-radius:999px;background:#dcfce7;color:#15803d;font-size:10.5px;font-weight:900;display:inline-grid;place-items:center">${x.pinned ? '📌' : i + 1}</span><b style="flex:none;color:#2563eb">${esc(q.code)}</b><span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(shortCompany(q.customer?.name || q.customer?.code || ''))}<span style="color:#94a3b8"> · ${esc(staffOf(q, renderCtx.comments?.[q.id]) || '')}</span></span><b style="flex:none;color:#15803d">${q.amount ? esc(moneyShortG(q.amount)) : '0đ'}</b></a>`;
+      const sugRow = ({ x, q, rank }) => `<a href="/bao-gia/update/${q.id}" data-op-view="${q.id}" class="op-r" title="${esc(`${q.customer?.name || ''} · ${q.name || ''}`)}" style="display:flex;gap:6px;align-items:center;padding:4px 10px;border-top:1px solid #dcfce7;text-decoration:none;color:#0f172a;font-size:12px"><span style="flex:none;min-width:20px;height:18px;padding:0 4px;box-sizing:border-box;border-radius:999px;background:#dcfce7;color:#15803d;font-size:10.5px;font-weight:900;display:inline-grid;place-items:center">${x.pinned ? '📌' : rank + 1}</span><b style="flex:none;color:#2563eb">${esc(q.code)}</b><span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(shortCompany(q.customer?.name || q.customer?.code || ''))}<span style="color:#94a3b8"> · ${esc(staffOf(q, renderCtx.comments?.[q.id]) || '')}</span></span><span style="flex:none;text-align:right;line-height:1.15"><b style="color:#15803d">${q.amount ? esc(moneyShortG(q.amount)) : '0đ'}</b>${vw[q.id]?.at ? `<br><small style="color:#94a3b8;font-size:10px" title="Xem lần cuối${vw[q.id].by ? ` – ${esc(vw[q.id].by)}` : ''}">👁 ${esc(opAgo(vw[q.id].at))}</small>` : ''}</span></a>`;
       const list = all.filter((x) => !x.hot);
       const due = opDue();
       const next = lsJ('dgOpNext', 0);
@@ -24060,6 +24064,13 @@ ${x.lastNote ? `<div style="font-size:11.5px;color:#64748b">💬 ${esc(x.lastBy 
       opDraw();
       if (n) opAutoLink().then(opDraw).catch(() => {});
     }
+    document.addEventListener('click', (e) => {
+      const a = e.target.closest?.('#dg-op [data-op-view]');
+      if (!a) return;
+      const v = { at: Date.now(), by: meName };
+      op.viewed = { ...(op.viewed || {}), [a.dataset.opView]: v };
+      kvMerge('hotViewed', { [a.dataset.opView]: v }).catch(() => {});
+    }, true);
     // bấm mã KH → mở trang khách và tự chọn tab "Cơ hội" (cờ dgGoTab trong localStorage, tab mới đọc rồi xoá)
     document.addEventListener('click', (e) => {
       const a = e.target.closest?.('#dg-op [data-op-go]');
