@@ -5827,6 +5827,21 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
     if (!t) return null;
     const hs = [...t.querySelectorAll('thead th')].map((th) => th.innerText.trim());
     const ti = hs.indexOf('Tổng tiền');
+    // ô Tổng tiền của 1 dòng: theo vị trí cột tiêu đề (bảng có cột cố định / tiêu đề tách bảng → số thứ tự ô có thể lệch), không được thì theo thứ tự
+    const thT = [...t.querySelectorAll('thead th')].filter((th) => th.innerText.trim() === 'Tổng tiền').map((th) => th.getBoundingClientRect()).find((r) => r.width > 0);
+    const moneyOf = (td) => Number(String(td?.innerText || '').replace(/[^\d]/g, '')) || 0;
+    const totalOf = (tr) => {
+      if (thT) {
+        const cx = thT.left + thT.width / 2;
+        const td = [...tr.cells].find((c) => {
+          const r = c.getBoundingClientRect();
+          return r.width > 0 && r.left <= cx && r.right >= cx;
+        });
+        const v = moneyOf(td);
+        if (v) return v;
+      }
+      return moneyOf(tr.cells[ti]);
+    };
     const out = {};
     for (const tr of t.querySelectorAll('tbody tr')) {
       const txt = tr.innerText || '';
@@ -5834,7 +5849,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
       const tm = txt.match(/(\d{1,2}):(\d{2}),\s*(\d{1,2})\/(\d{1,2})\/(\d{4})/);
       if (!dh || !tm || tr.cells.length < hs.length) continue; // chỉ hàng đầu của mỗi đơn (đủ ô)
       const at = Date.UTC(+tm[5], +tm[4] - 1, +tm[3], +tm[1], +tm[2]) - 7 * 3600e3;
-      const total = Number(String(tr.cells[ti]?.innerText || '').replace(/[^\d]/g, '')) || 0;
+      const total = totalOf(tr);
       const qid = Number([...tr.querySelectorAll('a[href]')].map((a) => a.getAttribute('href').match(/\/(?:bao-gia|co-hoi)\/(?:update|view)\/(\d+)/)?.[1]).find(Boolean)) || null;
       out[dh] = { dh, at, bg: txt.match(/BG\d{3,}/)?.[0] || '', qid, total, cancel: /Hủy|Huỷ/.test(tr.cells[0]?.innerText || '') };
     }
@@ -5850,6 +5865,8 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
     dayOrdersSig = sig;
     const keepFrom = Date.now() - 62 * 86400e3; // giữ 2 tháng để xem lại các ngày trước
     const old = await kvGet('dayOrders');
+    // đọc ra 0đ mà bản cũ có tiền (đọc lỗi cột) → giữ tiền cũ
+    for (const [k2, o] of Object.entries(got)) if (!o.total && old[k2]?.total > 0) o.total = old[k2].total;
     const patch = { ...Object.fromEntries(Object.entries(got).filter(([, o]) => o.at >= keepFrom)), _src: { path, at: Date.now() } };
     for (const [k2, o] of Object.entries(old)) if (k2 !== '_src' && (!(o?.at >= keepFrom) || !DH_RE.test(k2))) patch[k2] = null;
     await kvMerge('dayOrders', patch).catch(() => {});
@@ -5927,6 +5944,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
       }
       if (Object.keys(got).length) {
         const keepFrom = Date.now() - 62 * 86400e3;
+        for (const [k2, o] of Object.entries(got)) if (!o.total && all[k2]?.total > 0) o.total = all[k2].total; // đọc ra 0đ → giữ tiền cũ
         const patch = { ...Object.fromEntries(Object.entries(got).filter(([, o]) => o.at >= keepFrom)), _src: { path: '/misa-order/list', at: Date.now() } };
         for (const [k2, o] of Object.entries(all)) if (k2 !== '_src' && o && (!(o.at >= keepFrom) || !DH_RE.test(k2))) patch[k2] = null;
         await kvMerge('dayOrders', patch).catch(() => {});
