@@ -23816,6 +23816,18 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
 <div data-op-lres style="max-height:200px;overflow:auto">${opLinkRes(x, cs)}</div>
 <div style="display:flex;gap:6px;margin-top:4px;font-size:11px">${x.custId ? `<a href="#" data-op="unlink" data-id="${esc(x.id)}" style="color:#b91c1c">bỏ kết nối</a>` : ''}<a href="#" data-op="noerp" data-id="${esc(x.id)}" style="color:#64748b">chưa có trên ERP</a><span style="flex:1"></span><a href="#" data-op="link" data-id="${esc(x.id)}" style="font-weight:800">Đóng</a></div></div>`;
     }
+    const OP_CHIPS = ['📵 Không nghe máy', '⏰ Hẹn gọi lại', '👍 Đang có nhu cầu', '📄 Gửi báo giá', '📦 Gửi mẫu', '🏭 Đang mua nơi khác', '👎 Chưa có nhu cầu'];
+    function opActBox(x) {
+      const done = op.act.kind === 'done';
+      return `<form data-op-act style="margin:6px 0 2px;padding:8px;border:1.5px solid ${done ? '#86efac' : '#c4b5fd'};border-radius:10px;background:${done ? '#f0fdf4' : '#faf5ff'};box-shadow:0 4px 12px rgba(15,23,42,.08)">
+<div style="font-weight:800;font-size:12px;margin-bottom:5px;color:${done ? '#166534' : '#5b21b6'}">${done ? '✅ Kết quả liên hệ' : '✏️ Sửa thông tin'}</div>
+${done ? `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:5px">${OP_CHIPS.map((t) => `<button type="button" data-op="chip" data-t="${esc(t)}" style="border:1px solid #cbd5e1;background:#fff;border-radius:999px;padding:1px 8px;font-size:11.5px;font-weight:700">${esc(t)}</button>`).join('')}</div>
+<textarea name="note" rows="2" placeholder="Trao đổi gì? (để trống cũng được)"></textarea>` : `<input name="phone" value="${esc(x.phone || '')}" placeholder="SĐT / người liên hệ" style="margin-bottom:5px">
+<input name="val" value="${esc(x.val || '')}" placeholder="Sản lượng / giá trị dự kiến" style="margin-bottom:5px">
+<textarea name="note" rows="2" placeholder="Ghi chú">${esc(x.note || '')}</textarea>`}
+<div style="display:flex;gap:6px;justify-content:flex-end;margin-top:6px"><button type="button" data-op="actx" class="op-b">Huỷ</button><button class="op-b" style="background:${done ? '#16a34a' : '#7c3aed'};border-color:${done ? '#16a34a' : '#7c3aed'};color:#fff">${done ? '💾 Lưu' : '💾 Lưu'}</button></div>
+${done && x.logs?.length ? `<div style="margin-top:6px;border-top:1px dashed #bbf7d0;padding-top:4px;max-height:110px;overflow:auto;font-size:11px;color:#475569">${[...x.logs].reverse().slice(0, 8).map((l) => `<div>🕘 ${esc(opAgo(l.at))} · ${esc(l.by || '')}${l.note ? `: ${esc(l.note)}` : ''}</div>`).join('')}</div>` : ''}</form>`;
+    }
     function opLinkRes(x, cs) {
       if (!op.custs) return '<div style="color:#94a3b8;font-size:12px">⏳ Đang tải danh sách khách ERP…</div>';
       if (!op.custs.length) return '<div style="color:#94a3b8;font-size:12px">Chưa có dữ liệu khách ERP – mở trang Khách hàng để đồng bộ.</div>';
@@ -23903,7 +23915,7 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
 <div style="display:flex;gap:6px;align-items:flex-start"><b style="flex:1;min-width:0">${esc(x.name)}${x.code ? ` <span style="color:#2563eb;font-size:11px">${esc(x.code)}</span>` : ''}</b>
 <span style="font-size:11px;font-weight:800;white-space:nowrap;color:${late ? '#c2410c' : '#15803d'}">${late ? '⏰ ' : '✓ '}${esc(opAgo(x.lastAt))}</span></div>
 ${x.custId ? `<div style="font-size:11.5px;color:#334155">✅ ERP: <a href="/khach-hang/view/${esc(x.custId)}?t=order" target="_blank" style="color:#2563eb;font-weight:800">${esc(x.code || '')}</a> ${esc(x.erpName || '')}${x.staff ? ` · 👤 ${esc(x.staff)}` : ''}${x.linkHow === 'auto' ? ' <span style="color:#94a3b8">(tự khớp)</span>' : ''} <a href="#" data-op="link" data-id="${esc(x.id)}" style="font-size:11px">đổi</a></div>` : `<div style="font-size:11.5px"><a href="#" data-op="link" data-id="${esc(x.id)}" style="color:#b45309;font-weight:800">🔗 Kết nối ERP${x.cands ? ` (${x.cands} gợi ý)` : ''}</a></div>`}
-${op.link === x.id ? opLinkBox(x) : ''}
+${op.link === x.id ? opLinkBox(x) : ''}${op.act?.id === x.id ? opActBox(x) : ''}
 ${x.phone || x.val ? `<div style="font-size:12px;color:#334155">${x.phone ? `📞 ${d.length >= 9 ? `<a href="tel:${d}" style="color:#0f766e;font-weight:800">${esc(x.phone)}</a> <a href="https://zalo.me/${d}" target="_blank" rel="noopener" style="font-size:11px">Zalo</a>` : esc(x.phone)}` : ''}${x.val ? ` · 💰 ${esc(x.val)}` : ''}</div>` : ''}
 ${x.note ? `<div style="font-size:12px;color:#475569;white-space:pre-wrap">📝 ${esc(x.note)}</div>` : ''}
 ${x.lastNote ? `<div style="font-size:11.5px;color:#64748b">💬 ${esc(x.lastBy || '')}: ${esc(x.lastNote)}</div>` : ''}
@@ -23943,12 +23955,22 @@ ${x.lastNote ? `<div style="font-size:11.5px;color:#64748b">💬 ${esc(x.lastBy 
         op.add = !op.add;
         op.open = true;
         if (op.add) setTimeout(() => document.querySelector('#dg-op [data-op-name]')?.focus(), 50);
-      } else if (k === 'done' && x) {
-        const note = prompt(`Kết quả liên hệ ${x.name} (để trống cũng được):`, '');
-        if (note === null) return;
-        const at = Date.now();
-        await opSave(id, { lastAt: at, lastBy: meName, lastNote: note.trim(), logs: [...(x.logs || []), { at, by: meName, note: note.trim() }].slice(-50) });
-        if (!opDue().length) op.ring = false;
+      } else if ((k === 'done' || k === 'edit') && x) {
+        // mở khung nhỏ ngay dưới dòng (bấm lại thì đóng)
+        op.act = op.act?.id === id && op.act.kind === k ? null : { id, kind: k };
+        op.link = null;
+        opDraw();
+        setTimeout(() => document.querySelector('#dg-op [data-op-act] textarea, #dg-op [data-op-act] input')?.focus(), 30);
+        return;
+      } else if (k === 'actx') {
+        op.act = null;
+      } else if (k === 'chip') {
+        const ta = document.querySelector('#dg-op [data-op-act] textarea');
+        if (ta) {
+          ta.value = ta.value.trim() ? `${ta.value.trim()} · ${b.dataset.t}` : b.dataset.t;
+          ta.focus();
+        }
+        return;
       } else if (k === 'link' && x) {
         op.link = op.link === id ? null : id;
         op.lq = '';
@@ -23968,16 +23990,26 @@ ${x.lastNote ? `<div style="font-size:11.5px;color:#64748b">💬 ${esc(x.lastBy 
       } else if (k === 'del' && x) {
         if (!confirm(`Bỏ ${x.name} khỏi danh sách?`)) return;
         await opSave(id, { del: Date.now(), delBy: meName });
-      } else if (k === 'edit' && x) {
-        const note = prompt(`Ghi chú cho ${x.name}:`, x.note || '');
-        if (note === null) return;
-        const phone = prompt('SĐT / người liên hệ:', x.phone || '');
-        if (phone === null) return;
-        await opSave(id, { note: note.trim(), phone: phone.trim() });
       }
       opDraw();
     }
     async function opSubmit(e) {
+      if (e.target.matches('[data-op-act]')) {
+        e.preventDefault();
+        const f = e.target;
+        const fv = (n) => String(f.elements.namedItem(n)?.value || '').trim();
+        const id = op.act?.id;
+        const x = op.items[id];
+        if (!x) return;
+        if (op.act.kind === 'done') {
+          const at = Date.now();
+          const note = fv('note');
+          await opSave(id, { lastAt: at, lastBy: meName, lastNote: note, logs: [...(x.logs || []), { at, by: meName, note }].slice(-50) });
+          if (!opDue().length) op.ring = false;
+        } else await opSave(id, { phone: fv('phone'), val: fv('val'), note: fv('note') });
+        op.act = null;
+        return opDraw();
+      }
       if (!e.target.matches('[data-op-form]')) return;
       e.preventDefault();
       const f = e.target;
@@ -24045,7 +24077,7 @@ ${x.lastNote ? `<div style="font-size:11.5px;color:#64748b">💬 ${esc(x.lastBy 
           } catch {}
         }
       } else if (Date.now() >= next) lsW('dgOpNext', Date.now() + OP_HOUR);
-      if (!op.add && !op.link && !document.querySelector('#dg-op input:focus, #dg-op textarea:focus')) opDraw();
+      if (!op.add && !op.link && !op.act && !document.querySelector('#dg-op input:focus, #dg-op textarea:focus')) opDraw();
     };
     const opStart = () => {
       opLoad().then(opDraw).then(() => opAutoLink()).then(opDraw).catch(() => {});
