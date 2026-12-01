@@ -23826,6 +23826,14 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
       }).catch(() => {});
       const got = await kvGet(OP_KEY).catch(() => null);
       op.items = got || op.items;
+      // lịch sử đơn (kv orders) → doanh thu tháng này / tháng trước của từng khách ERP (tải lại tối đa 5 phút / lần)
+      if (!op.ordAt || Date.now() - op.ordAt > 5 * 60e3) {
+        op.ordAt = Date.now();
+        kvGet('orders').then((v) => {
+          op.orders = v || {};
+          opDraw();
+        }).catch(() => {});
+      }
       // bản trên máy (F5 hiện ngay) – cloud khác thì cập nhật bản máy, panel vẽ lại theo cloud
       if (got && JSON.stringify(got) !== JSON.stringify(lsJ('dgOpItems', {}))) lsW('dgOpItems', got);
       op.loadedAt = Date.now();
@@ -24028,6 +24036,37 @@ ${done && x.logs?.length ? `<div style="margin-top:6px;border-top:1px dashed #bb
 <div style="font-size:11px;color:#64748b">Dán nhiều dòng vào ô tên (mỗi dòng 1 công ty) để thêm hàng loạt.</div></form>` : '';
       // mỗi khách 1–2 dòng gọn: số · tên (mã KH) · lần liên hệ · nút nhỏ (✅ luôn hiện, còn lại rê chuột mới hiện)
       const ib = (k, x, ic, tip, c, always) => `<button data-op="${k}" data-id="${esc(x.id)}" class="op-i${always ? '' : ' op-ed'}" title="${esc(tip)}" style="color:${c}">${ic}</button>`;
+      // 📊 doanh thu (sau VAT) tháng này so với tháng trước của khách ERP – theo lịch sử đơn đã thu thập (kv orders)
+      const vnNow = new Date(Date.now() + 7 * 3600e3);
+      const mA = Date.UTC(vnNow.getUTCFullYear(), vnNow.getUTCMonth(), 1) / 1000 - 7 * 3600;
+      const mP = Date.UTC(vnNow.getUTCFullYear(), vnNow.getUTCMonth() - 1, 1) / 1000 - 7 * 3600;
+      const mNo = vnNow.getUTCMonth() + 1;
+      const pNo = mNo === 1 ? 12 : mNo - 1;
+      const trS = (v) => `${(v / 1e6).toLocaleString('vi-VN', { maximumFractionDigits: v >= 1e8 ? 0 : 1 })} tr`;
+      const revCmp = (x) => {
+        if (!x.custId || !op.orders) return '';
+        const od = op.orders[x.custId];
+        let cur = 0;
+        let prev = 0;
+        let nc = 0;
+        let np = 0;
+        for (const o of od?.orders || []) {
+          if (/hủy|huỷ|cancel/i.test(String(o.status || ''))) continue;
+          const at = o.at > 1e11 ? o.at / 1000 : typeof o.at === 'string' ? Date.parse(o.at) / 1000 : o.at;
+          if (!at) continue;
+          if (at >= mA) {
+            cur += orderAfterVat(o);
+            nc++;
+          } else if (at >= mP) {
+            prev += orderAfterVat(o);
+            np++;
+          }
+        }
+        if (!cur && !prev) return `<span title="Chưa có đơn trong T${pNo} và T${mNo} (theo lịch sử đơn đã thu thập)" style="color:#94a3b8">📊 T${mNo} 0 · T${pNo} 0</span>`;
+        const d = cur - prev;
+        const tip = `Doanh thu sau VAT (theo lịch sử đơn đã thu thập):\nT${mNo} (tới nay): ${money(Math.round(cur))} – ${nc} đơn\nT${pNo}: ${money(Math.round(prev))} – ${np} đơn\n${d >= 0 ? 'Tăng' : 'Giảm'} ${money(Math.round(Math.abs(d)))}`;
+        return `<span title="${esc(tip)}" style="white-space:nowrap">📊 T${mNo} <b style="color:#0f172a">${trS(cur)}</b> <b style="color:${d >= 0 ? '#15803d' : '#dc2626'}">${d >= 0 ? '▲' : '▼'} ${trS(Math.abs(d))}</b> <span style="color:#94a3b8">so T${pNo}</span></span>`;
+      };
       const row = (x, i) => {
         const late = Date.now() - (x.lastAt || 0) >= OP_HOUR;
         const d = phoneD(x.phone);
@@ -24037,12 +24076,14 @@ ${done && x.logs?.length ? `<div style="margin-top:6px;border-top:1px dashed #bb
           x.phone ? (d.length >= 9 ? `<a href="tel:${d}" style="color:#0f766e;font-weight:700;text-decoration:none">${esc(x.phone)}</a> <a href="https://zalo.me/${d}" target="_blank" rel="noopener" style="text-decoration:none">Zalo</a>` : esc(x.phone)) : '',
           x.val ? `💰 ${esc(x.val)}` : '',
         ].filter(Boolean).join(' · ');
+        const rv = revCmp(x);
         const note = x.lastNote || x.note;
         return `<div class="op-row" style="padding:4px 8px 4px 6px;border-top:1px solid ${x.hot ? '#bbf7d0' : '#f1f5f9'};${x.hot ? 'background:#f0fdf4' : late ? 'background:#fffaf5' : ''}">
 <div style="display:flex;gap:5px;align-items:center;min-width:0"><span style="flex:none;min-width:18px;height:18px;padding:0 3px;box-sizing:border-box;border-radius:999px;background:${late ? '#ffedd5' : '#dcfce7'};color:${late ? '#c2410c' : '#15803d'};font-size:10.5px;font-weight:900;display:inline-grid;place-items:center">${i + 1}</span><b style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12.5px" title="${esc(x.erpName || x.name)}">${esc(x.name)}</b>
 <span class="op-ago" title="${x.lastAt ? `Liên hệ lần cuối: ${esc(new Date(x.lastAt).toLocaleString('vi-VN'))}${x.lastBy ? ` – ${esc(x.lastBy)}` : ''}` : 'Chưa liên hệ'}" style="flex:none;font-size:10.5px;font-weight:800;white-space:nowrap;color:${late ? '#c2410c' : '#15803d'}">${x.lastAt ? esc(opAgo(x.lastAt)) : '⏰ chưa'}</span>
 <span style="flex:none;display:flex;gap:2px">${ib('done', x, '✅', 'Vừa liên hệ – ghi kết quả', '#15803d', true)}${x.hot ? ib('unhot', x, '↓', 'Bỏ khỏi danh sách có thể chốt', '#64748b') : ib('hot', x, '🔥', 'Có thể chốt – đưa lên khung trên', '#c2410c')}${ib('won', x, '🎉', 'Ra đơn – rời danh sách', '#7c3aed')}${ib('edit', x, '✏️', 'Sửa SĐT / ghi chú', '#475569')}</span></div>
 ${sub || note ? `<div style="margin:1px 0 0 23px;font-size:11px;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc(note || '')}">${sub}${note ? `${sub ? ' · ' : ''}<span style="color:#94a3b8">💬 ${esc(note)}</span>` : ''}</div>` : ''}
+${rv ? `<div style="margin:1px 0 0 23px;font-size:11px;color:#64748b">${rv}</div>` : ''}
 ${op.link === x.id ? opLinkBox(x) : ''}${op.act?.id === x.id ? opActBox(x) : ''}</div>`;
       };
       const won = Object.values(op.items || {}).filter((x) => x?.won && !x.del).length;
