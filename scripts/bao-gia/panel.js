@@ -6171,7 +6171,20 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
           const j = await r.json();
           const arr = Array.isArray(j?.data) ? j.data : [];
           if (!r.ok || !arr.length && j?.status === false) throw new Error('api');
-          crmSale[key] = { total: arr.reduce((a, x) => a + (Number(x.totalSale) || 0), 0), at: Date.now() };
+          // API có lúc trả số của THÁNG HIỆN TẠI dù hỏi tháng khác → chỉ cộng các ngày nằm trong khoảng hỏi (nếu dòng có ngày)
+          const dOf = (x) => {
+            const v = x?.date ?? x?.day ?? x?.saleDate ?? x?.createdDate ?? x?.createdAt ?? x?.time ?? x?.label ?? '';
+            const t = String(v);
+            let m = t.match(/(\d{4})-(\d{2})-(\d{2})/);
+            if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+            m = t.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+            if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+            if (typeof v === 'number' && v > 1e11) return new Date(v + 7 * 3600e3).toISOString().slice(0, 10);
+            return '';
+          };
+          const dated = arr.filter((x) => dOf(x));
+          const use = dated.length === arr.length && arr.length ? arr.filter((x) => dOf(x) >= from && dOf(x) <= to) : arr;
+          crmSale[key] = { total: use.reduce((a, x) => a + (Number(x.totalSale) || 0), 0), at: Date.now(), dated: dated.length === arr.length && arr.length > 0 };
         } catch {
           crmSale[key] = { ...(crmSale[key] || {}), busy: false, at: Date.now() - 4 * 60e3 }; // thử lại sau ~1 phút
         }
@@ -6426,7 +6439,9 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
         }
         // số của CRM (biểu đồ Doanh số tháng này); chưa lấy được thì tạm dùng Σ Tổng tiền các đơn đọc được
         const ymd = (d) => `${y}-${String(mo + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-        const crm = crmSaleSum(ymd(1), ymd(mvn.getUTCDate()));
+        const crm0 = crmSaleSum(ymd(1), ymd(mvn.getUTCDate()));
+        // số CRM lệch quá 25% so với Σ các đơn đã đọc của tháng (vd. API trả nhầm tháng hiện tại khi xem ngày của tháng trước) → dùng Σ đơn
+        const crm = crm0 != null && !(mRev > 0 && Math.abs(crm0 - mRev) > mRev * 0.25) ? crm0 : null;
         const rev = crm ?? mRev;
         const fc = done ? (rev / done) * total : 0;
         const avg = done ? rev / done : 0;
@@ -6435,7 +6450,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
         const sc = kSum > 0 ? rev / kSum : 0;
         const fo = [['F', mRevK.flexo * sc, '#2563eb', 'Flexo'], ['O', mRevK.offset * sc, '#9333ea', 'Offset'], ['Khác', mRevK.other * sc, '#64748b', 'Khác'], ['Chưa rõ', mRevK.unk * sc, '#94a3b8', 'Chưa rõ loại']].filter((x, i) => i < 2 || x[1] >= 1);
         const foTip = fo.map(([, v, , l]) => `• ${l}: ${money(Math.round(v))}${rev ? ` (${Math.round((v / rev) * 100)}%)` : ''} · TB ${money(Math.round(done ? v / done : 0))}/ngày`).join('\n');
-        return `<div title="${esc(`Doanh thu tháng ${mo + 1}: ${money(rev)} ${crm != null ? '(theo CRM – biểu đồ Doanh số tháng này)' : `(tạm tính từ ${mList.length} đơn đọc được – đang lấy số của CRM)`}, tới ${kd === 0 ? 'hôm nay' : 'ngày đang xem'}\n${foTip}\nBình quân 1 ngày công = ${money(rev)} ÷ ${done} ngày = ${money(Math.round(avg))}\nDự kiến cả tháng = ${money(rev)} ÷ ${done} ngày công đã qua × ${total} ngày công (trừ Chủ nhật) = ${money(Math.round(fc))}`)}" style="display:grid;gap:0;min-width:90px;padding:4px 10px;border-radius:12px;background:#f0fdf4;border:1.5px solid #86efac;box-shadow:0 2px 8px rgba(15,23,42,.06);line-height:1.25">
+        return `<div title="${esc(`Doanh thu tháng ${mo + 1}: ${money(rev)} ${crm != null ? '(theo CRM – biểu đồ Doanh số tháng này)' : `(tính từ ${mList.length} đơn đọc được – ${crm0 != null ? `số CRM ${money(crm0)} lệch quá xa nên không dùng` : 'đang lấy số của CRM'})`}, tới ${kd === 0 ? 'hôm nay' : 'ngày đang xem'}\n${foTip}\nBình quân 1 ngày công = ${money(rev)} ÷ ${done} ngày = ${money(Math.round(avg))}\nDự kiến cả tháng = ${money(rev)} ÷ ${done} ngày công đã qua × ${total} ngày công (trừ Chủ nhật) = ${money(Math.round(fc))}`)}" style="display:grid;gap:0;min-width:90px;padding:4px 10px;border-radius:12px;background:#f0fdf4;border:1.5px solid #86efac;box-shadow:0 2px 8px rgba(15,23,42,.06);line-height:1.25">
           <span style="font-size:11px;font-weight:700;color:#64748b;white-space:nowrap">💵 Doanh thu T${mo + 1}</span><b style="font-size:18px;font-weight:900;color:#15803d;white-space:nowrap;font-variant-numeric:tabular-nums">${big(rev)}${crm == null ? '<span style="font-size:11px;color:#94a3b8"> ≈</span>' : ''}</b>
           <span style="display:flex;gap:8px;flex-wrap:wrap;font-size:11.5px;font-weight:800;white-space:nowrap">${fo.map(([n, v, c]) => `<span style="color:${c}">${n} ${big(Math.round(v))}</span>`).join('')}</span>
           <span style="font-size:10.5px;font-weight:700;color:#334155;white-space:nowrap">⌀ ${big(Math.round(avg))}/ngày <span style="color:#94a3b8;font-weight:600">(${fo.slice(0, 2).map(([n, v]) => `${n} ${big(Math.round(done ? v / done : 0))}`).join(' · ')})</span></span>
