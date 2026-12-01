@@ -5578,19 +5578,35 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
     ['bubble', '🫧', 'Xốp hơi', '#0369a1'],
   ];
   const PROD_TAGS_ON = SITE.key === 'daiduong';
-  const hasProdKind = (q, k) => (q?.pkinds || []).includes(k);
+  // Đại Dương: bình luận báo giá có link sale.tuantu.com.vn = hàng Offset (Tuấn Tú làm) → tính là Offset + hiện link
+  const TT_LINK_RE = /https?:\/\/sale\.tuantu\.com\.vn\/[^\s"'<>)\]]+/gi;
+  const ttLinkCache = new WeakMap();
+  const ttLinksOf = (c) => {
+    if (!c || typeof c !== 'object') return [];
+    if (ttLinkCache.has(c)) return ttLinkCache.get(c);
+    const out = [];
+    const walk = (ts) => { for (const t of ts || []) { out.push(...(String(t?.text || '').match(TT_LINK_RE) || []).map((u) => u.replace(/[.,;]+$/, ''))); walk(t?.children); } };
+    walk(c.threads);
+    const r = [...new Set(out)];
+    ttLinkCache.set(c, r);
+    return r;
+  };
+  const ttLinksQ = (q) => (PROD_TAGS_ON && q?.id ? ttLinksOf(renderCtx.comments?.[q.id]) : []);
+  const ttShort = (u) => { const m = String(u).match(/\/(co-hoi|bao-gia|khach-hang)\/(?:update|view)\/(\d+)/); return m ? `${{ 'co-hoi': 'Cơ hội', 'bao-gia': 'Báo giá', 'khach-hang': 'Khách' }[m[1]]} #${m[2]}` : String(u).replace(/^https?:\/\/sale\.tuantu\.com\.vn/, ''); };
+  const hasProdKind = (q, k) => (q?.pkinds || []).includes(k) || (k === 'offset' && ttLinksQ(q).length > 0);
   const prodTags = (q) =>
     PROD_TAGS_ON
       ? PROD_KINDS.filter(([k]) => hasProdKind(q, k))
           .map(([, ic, label, col]) => ` <span class="pkd" style="color:${col};border-color:${col}55;background:${col}12" title="${label}">${ic} ${label}</span>`)
-          .join('')
+          .join('') +
+        ((ls) => ls.slice(0, 3).map((u) => ` <a class="pkd" href="${esc(u)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" style="color:#dc2626;border-color:#dc262655;background:#dc262612;text-decoration:none" title="Link Tuấn Tú trong bình luận: ${esc(u)}">🟥 TT ${esc(ttShort(u))}</a>`).join('') + (ls.length > 3 ? ` <span class="pkd" style="color:#dc2626;border-color:#dc262655" title="${esc(ls.slice(3).join('\n'))}">+${ls.length - 3} TT</span>` : ''))(ttLinksQ(q))
       : '';
   const CRM_F = [
     // 🆕 Mới tạo: báo giá tạo trong 7 ngày gần nhất (giống nhãn NEW ở cột Ngày tạo)
     ['fresh', '🆕', 'Mới tạo 7 ngày', '#0891b2', (q) => !!q.createdAt && hoursSince(q.createdAt) < 7 * 24],
     ['prio', '🔥', 'Ưu tiên', '#ea580c', (q, c) => renderCtx.hotSet?.has(q.id) && !CLOSED.has(q.quoteStatus) && !hasOrderFull(q, c) && !cancelInfo(c)],
     ['flexo', '', 'F', '#2563eb', (q) => (q.kinds || []).includes('flexo')],
-    ['offset', '', 'O', '#9333ea', (q) => (q.kinds || (q.offset ? ['offset'] : [])).includes('offset')],
+    ['offset', '', 'O', '#9333ea', (q) => (q.kinds || (q.offset ? ['offset'] : [])).includes('offset') || ttLinksQ(q).length > 0],
     ['bossok', '<span style="display:inline-block;animation:dgLuckySpin 2.4s ease-in-out infinite">⭐</span>', 'Lấy đơn', '#16a34a', (q, c) => bossOkInfo(q, c)],
     ['tgt', '💲', 'Khách cho giá', '#059669', (q, c) => targetPriceInfo(c)],
     ['buyer', '🤝', 'Thu mua %', '#a21caf', (q, c) => buyerInfo(q, c)],
@@ -18817,6 +18833,56 @@ ${msg.khen ? `<div style="margin:16px 30px 0;padding:12px 16px;border-radius:14p
     card.append(b);
   }
   if (IS_TOP) setInterval(vdMount, 2000);
+  // ---------- 🔗 Đại Dương: báo giá / cơ hội có bình luận chứa link sale.tuantu.com.vn → gom các link lên đầu trang ----------
+  // Khung ngay dưới tiêu đề "#BG…": mỗi link 1 dòng (mới nhất trước) kèm dòng mô tả của bình luận, người gửi, thời gian; 💬 cuộn tới bình luận.
+  function ttLinksMount() {
+    if (SITE.key !== 'daiduong' || !/^\/(co-hoi|bao-gia)\/update\/\d+/.test(location.pathname)) return;
+    const head = document.querySelector('.ant-page-header');
+    if (!head) return;
+    const seen = new Map();
+    for (const c of document.querySelectorAll('.ant-comment')) {
+      const content = c.querySelector(':scope > .ant-comment-inner > .ant-comment-content');
+      const det = content?.querySelector(':scope > .ant-comment-content-detail');
+      if (!det) continue;
+      const urls = [...new Set([...[...det.querySelectorAll('a[href]')].map((a) => a.href).filter((h) => /^https?:\/\/sale\.tuantu\.com\.vn\//i.test(h)), ...((det.innerText || '').match(TT_LINK_RE) || [])].map((u) => u.replace(/[.,;]+$/, '')))];
+      if (!urls.length) continue;
+      // dòng chữ (không phải link) của bình luận: link thứ k ↔ dòng thứ k (vd. 2 link rồi 2 dòng tên sản phẩm), thiếu thì lấy dòng đầu
+      const lines = (det.innerText || '').split('\n').map((t) => t.replace(TT_LINK_RE, '').trim()).filter((t) => t.length > 3 && !/^image\.\w+$|\.(png|jpe?g|pdf)$/i.test(t));
+      const nameRaw = content.querySelector('.ant-comment-content-author-name')?.innerText.replace(/\s+/g, ' ').trim() || '';
+      const bg = (nameRaw.match(/#?(BG\d+)\s*$/) || [])[1] || '';
+      const who = nameRaw.replace(/\s*#?BG\d+\s*$/, '');
+      const when = content.querySelector('.ant-comment-content-author-time')?.innerText.trim() || '';
+      urls.forEach((u, k) => { if (!seen.has(u)) seen.set(u, { u, desc: lines[lines.length >= urls.length ? k : 0] || '', who: bg ? `${who} · ${bg}` : who, when, c }); });
+    }
+    let box = document.getElementById('dg-ttlinks');
+    const list = [...seen.values()];
+    const sig = list.map((x) => `${x.u}|${x.desc}|${x.who}|${x.when}`).join('\n');
+    if (!list.length) return box?.remove();
+    if (box && box.dataset.sig === sig && head.nextElementSibling === box) return;
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'dg-ttlinks';
+      box.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-tt-go]');
+        if (!b) return;
+        e.preventDefault();
+        const it = box._items?.[Number(b.dataset.ttGo)];
+        if (!it?.c?.isConnected) return;
+        it.c.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        const inner = it.c.querySelector(':scope > .ant-comment-inner');
+        if (inner) { inner.style.transition = 'background .3s'; inner.style.background = '#fef9c3'; setTimeout(() => (inner.style.background = ''), 1800); }
+      });
+    }
+    box._items = list;
+    box.dataset.sig = sig;
+    box.setAttribute('style', 'margin:6px 0 10px;padding:8px 12px;border:1px solid #fca5a5;border-left:4px solid #dc2626;border-radius:8px;background:#fff7f7;font-size:13px');
+    box.innerHTML = `<div style="font-weight:800;color:#b91c1c;margin-bottom:4px">🔗 Hàng Offset – link Tuấn Tú trong bình luận (${list.length})</div>${list
+      .map((x, i) => `<div style="display:flex;gap:8px;align-items:baseline;padding:2px 0;flex-wrap:wrap"><a href="${esc(x.u)}" target="_blank" rel="noopener" style="font-weight:800;color:#dc2626;white-space:nowrap">🟥 ${esc(ttShort(x.u))} ↗</a><span style="color:#334155;flex:1;min-width:200px">${esc(x.desc.slice(0, 140))}</span><span style="color:#94a3b8;font-size:12px;white-space:nowrap">${esc(x.who)}${x.when ? ` · ${esc(x.when)}` : ''}</span><a href="#" data-tt-go="${i}" title="Cuộn tới bình luận" style="text-decoration:none">💬</a></div>`)
+      .join('')}`;
+    if (head.nextElementSibling !== box) head.after(box);
+  }
+  if (IS_TOP && SITE.key === 'daiduong') setInterval(() => { try { ttLinksMount(); } catch (e) { console.warn('[DG] link Tuấn Tú:', e.message); } }, 1500);
+
   // ---------- 🤝 Bàn giao khách cho Liên / Phương (Tuấn Tú) ----------
   // Trang cơ hội / báo giá: nút cạnh tên NVKD ở tiêu đề "(Đoàn Thị Hương)" → bấm tên (CRM mở hộp "Bàn giao khách hàng")
   // → chọn nhân viên NV0440 → bấm "Bàn giao". Hỏi xác nhận trước khi làm.
