@@ -3661,7 +3661,7 @@ Chỉ trả về JSON array, không giải thích, không markdown. Mẫu: [{"nh
     if (!document.getElementById('dg-hard-css')) {
       const st = document.createElement('style');
       st.id = 'dg-hard-css';
-      st.textContent = 'td[data-dg-hard]::after{content:attr(data-dg-hard);display:block;width:max-content;max-width:100%;margin-top:4px;padding:2px 8px;border-radius:6px;background:#fef2f2;border:1px solid #fca5a5;color:#b91c1c;font-weight:700;font-size:12px;white-space:normal;transform-origin:left center;animation:dgHardShake 2.4s ease-in-out infinite,dgHardGlow 1.2s ease-in-out infinite alternate}@keyframes dgHardShake{0%,70%,100%{transform:none}74%{transform:rotate(-2deg) scale(1.04)}78%{transform:rotate(2deg) scale(1.06)}82%{transform:rotate(-2deg) scale(1.04)}86%{transform:rotate(1deg)}90%{transform:none}}@keyframes dgHardGlow{from{box-shadow:0 0 0 0 rgba(239,68,68,.0);background:#fef2f2}to{box-shadow:0 0 0 4px rgba(239,68,68,.25);background:#fee2e2}}@media (prefers-reduced-motion:reduce){td[data-dg-hard]::after{animation:none}}';
+      st.textContent = 'td[data-dg-hard]::after{content:attr(data-dg-hard);display:block;width:max-content;max-width:100%;margin-top:4px;padding:2px 8px;border-radius:6px;background:#fef2f2;border:1px solid #fca5a5;color:#b91c1c;font-weight:700;font-size:12px;white-space:pre-line;transform-origin:left center;animation:dgHardShake 2.4s ease-in-out infinite,dgHardGlow 1.2s ease-in-out infinite alternate}@keyframes dgHardShake{0%,70%,100%{transform:none}74%{transform:rotate(-2deg) scale(1.04)}78%{transform:rotate(2deg) scale(1.06)}82%{transform:rotate(-2deg) scale(1.04)}86%{transform:rotate(1deg)}90%{transform:none}}@keyframes dgHardGlow{from{box-shadow:0 0 0 0 rgba(239,68,68,.0);background:#fef2f2}to{box-shadow:0 0 0 4px rgba(239,68,68,.25);background:#fee2e2}}@media (prefers-reduced-motion:reduce){td[data-dg-hard]::after{animation:none}}';
       document.head.append(st);
     }
     for (const tr of document.querySelectorAll('.ant-table-tbody > tr:not(.ant-table-measure-row)')) {
@@ -3678,7 +3678,12 @@ Chỉ trả về JSON array, không giải thích, không markdown. Mẫu: [{"nh
       const ply5 = /\b5\s*lớp|\b5\s*L\b/i.test(hit.td.textContent || '') || /\b5\s*lớp|\b5\s*L\b/i.test(tr.textContent || '');
       if (ply5 && hit.r <= 90) why.push(`5 lớp mà Rộng = ${hit.r}mm (≤ 90mm)`);
       if (hit.c > 0 && hit.c <= 40) why.push(`Cao = ${hit.c}mm (≤ 40mm)`);
-      const label = why.length ? `😡 Sản phẩm khó sản xuất: ${why.join(' · ')}` : null;
+      // Kiểu A1 + Rộng + Cao ≤ 330mm + in 4 màu → không in được (khổ in quá nhỏ cho 4 màu)
+      const rowTxt = tr.textContent || '';
+      const a1 = /Kiểu\s*A1\b/i.test(rowTxt);
+      const c4 = /\bin\s*4\s*màu/i.test(rowTxt);
+      const noPrint = a1 && c4 && hit.r + hit.c <= 330 ? `🚫 Không thể in: Kiểu A1, Rộng + Cao = ${hit.r}+${hit.c} = ${hit.r + hit.c}mm (≤ 330mm) mà in 4 màu` : '';
+      const label = [noPrint, why.length ? `😡 Sản phẩm khó sản xuất: ${why.join(' · ')}` : ''].filter(Boolean).join('\n') || null;
       if (label) { if (hit.td.dataset.dgHard !== label) hit.td.dataset.dgHard = label; }
       else if (hit.td.hasAttribute('data-dg-hard')) hit.td.removeAttribute('data-dg-hard');
     }
