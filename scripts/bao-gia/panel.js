@@ -18917,9 +18917,49 @@ ${msg.khen ? `<div style="margin:16px 30px 0;padding:12px 16px;border-radius:14p
     };
     draw();
   }
+  // 🕺 người #1 trên bục nhảy múa (lắc lư + nhún, ảnh viền vàng phát sáng, pháo giấy)
+  function vdDance(card) {
+    if (!document.getElementById('dg-vd-dance')) {
+      const st = document.createElement('style');
+      st.id = 'dg-vd-dance';
+      st.textContent = `@keyframes dgDance{0%,100%{transform:translateY(0) rotate(0)}12%{transform:translateY(-12px) rotate(-7deg)}25%{transform:translateY(0) rotate(0) scale(1.04,.96)}37%{transform:translateY(-12px) rotate(7deg)}50%{transform:translateY(0) rotate(0) scale(1.04,.96)}62%{transform:translateY(-8px) rotate(-5deg)}75%{transform:translateY(0) rotate(4deg)}87%{transform:translateY(-4px) rotate(-2deg)}}
+@keyframes dgDanceGlow{0%,100%{box-shadow:0 0 0 3px #facc15,0 0 12px 2px rgba(250,204,21,.6)}50%{box-shadow:0 0 0 4px #f97316,0 0 26px 8px rgba(249,115,22,.55)}}
+@keyframes dgConfetti{0%{transform:translateY(0) rotate(0);opacity:1}100%{transform:translateY(60px) rotate(360deg);opacity:0}}
+[data-dg-top1]{animation:dgDance 1.4s ease-in-out infinite;transform-origin:50% 100%;position:relative}
+[data-dg-top1] img[data-dg-top1img]{border-radius:50%;animation:dgDanceGlow 1.4s ease-in-out infinite}
+[data-dg-top1] .dg-cf{position:absolute;top:-6px;font-size:14px;pointer-events:none;animation:dgConfetti 1.8s linear infinite}`;
+      document.head.append(st);
+    }
+    const top = vdRead(card)[0];
+    if (!top) return;
+    const cur = card.querySelector('[data-dg-top1]');
+    if (cur?.dataset.dgTop1 === top.name) return;
+    if (cur) {
+      cur.removeAttribute('data-dg-top1');
+      cur.querySelectorAll('.dg-cf').forEach((e) => e.remove());
+      cur.querySelector('[data-dg-top1img]')?.removeAttribute('data-dg-top1img');
+    }
+    // ô tên của #1 trên bục (lần xuất hiện đầu) → leo lên khối có ảnh đại diện
+    const leaf = [...card.querySelectorAll('*')].find((e) => !e.children.length && e.textContent.replace(/\s+/g, ' ').trim() === top.name && !e.closest('.dg-vd'));
+    let col = leaf?.parentElement;
+    const avatar = (b) => [...b.querySelectorAll('img')].find((i) => !/crown|vuong|king/i.test(i.src) && !(i.naturalWidth && i.naturalWidth < 24));
+    for (let k = 0; col && col !== card && k < 5 && !avatar(col); k++) col = col.parentElement;
+    if (!col || col === card || vdAmts(col).length > 1) return;
+    col.setAttribute('data-dg-top1', top.name);
+    avatar(col)?.setAttribute('data-dg-top1img', '1');
+    ['🎉', '✨', '🎊', '⭐'].forEach((e, i) => {
+      const sp = document.createElement('span');
+      sp.className = 'dg-cf';
+      sp.textContent = e;
+      sp.style.left = `${[-14, 18, 78, 104][i]}%`;
+      sp.style.animationDelay = `${i * 0.45}s`;
+      col.append(sp);
+    });
+  }
   function vdMount() {
     if (location.pathname !== '/dashboard') return;
     const card = vdCard();
+    if (card) try { vdDance(card); } catch {}
     if (!card || card.querySelector('.dg-vd')) return;
     const b = document.createElement('button');
     b.type = 'button';
