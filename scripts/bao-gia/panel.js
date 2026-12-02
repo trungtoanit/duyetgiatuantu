@@ -5162,14 +5162,54 @@ Chỉ trả về JSON array, không giải thích, không markdown. Mẫu: [{"nh
   const pidOf = (cell) => pidLink(cell)?.textContent.trim() || ((cell?.innerText || '').replace(/[❓✅①]/g, '').match(/(\d+)\s*\|/) || [])[1] || ''; // icon ❓/😡 (svg có chữ) chèn sau số ID → đọc thẳng ô số ID
   const pidLink = (cell) => cell && ([...cell.querySelectorAll('a')].find((a) => /^\d+$/.test(a.textContent.trim()))
     || [...cell.querySelectorAll('*')].find((e) => !e.children.length && /^\d+$/.test(e.textContent.trim())));
-  const pidSetInput = (inp, v) => {
-    inp.focus();
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(inp, v);
-    inp.dispatchEvent(new Event('input', { bubbles: true }));
-    inp.dispatchEvent(new Event('change', { bubbles: true }));
+  // nhập ID: đặt value + phát sự kiện input (antd lọc ngay); ô chưa nhận thì gõ kiểu insertText; force = nhập lại dù ô đã đúng số
+  const pidSetInput = async (inp, v, force = false) => {
+    for (let k = 0; k < 3 && (force || inp.value !== v); k++) {
+      force = false;
+      inp.focus();
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+      if (k > 0) {
+        set.call(inp, '');
+        inp.dispatchEvent(new Event('input', { bubbles: true }));
+        await sleep(150);
+      }
+      set.call(inp, v);
+      inp.dispatchEvent(new Event('input', { bubbles: true }));
+      inp.dispatchEvent(new Event('change', { bubbles: true }));
+      await sleep(300);
+      if (inp.value !== v) {
+        inp.select?.();
+        document.execCommand('insertText', false, v);
+        await sleep(300);
+      }
+    }
+    return inp.value === v;
+  };
+  // lỗi đổi giấy hiện nổi trên cùng (chữ ở tiêu đề cột bị hộp CRM che)
+  const pidErr = (msg) => {
+    document.getElementById('dg-pid-err')?.remove();
+    const d = document.createElement('div');
+    d.id = 'dg-pid-err';
+    d.setAttribute('style', 'position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:2147483647;max-width:620px;padding:10px 38px 10px 14px;border-radius:12px;background:#fef2f2;border:2px solid #fca5a5;color:#b91c1c;font:700 13px/1.45 system-ui,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.25)');
+    d.textContent = `⚠️ Đổi ID giấy: ${msg}`;
+    const x = document.createElement('span');
+    x.textContent = '✕';
+    x.setAttribute('style', 'position:absolute;right:12px;top:8px;cursor:pointer;color:#64748b');
+    x.onclick = () => d.remove();
+    d.append(x);
+    document.body.append(d);
+    setTimeout(() => d.remove(), 30000);
   };
   // Đổi giấy tấm của 1 dòng: bấm ID giấy → tab Danh sách giấy tấm → nhập ID → chọn đúng giấy → Chọn (dùng chung cho Đổi ID hàng loạt và nút Áp dụng ở popup ❓)
   async function pidSwap(cell, id, pre = '') {
+    try {
+      await pidSwap0(cell, id, pre);
+    } catch (err) {
+      pidErr(err.message || String(err));
+      throw err;
+    }
+  }
+  async function pidSwap0(cell, id, pre = '') {
       if (pidModal()) throw new Error('Đang có hộp Chọn giấy tấm mở – đóng hộp đó rồi thử lại.');
       // Đại Dương: số ID giấy không bấm được – CRM chọn giấy trong hộp "Tính giá carton" (bấm ô Số lượng) → nút "Chọn giấy tấm" → … → Lưu
       const DD = SITE.key === 'daiduong';
@@ -5205,10 +5245,16 @@ Chỉ trả về JSON array, không giải thích, không markdown. Mẫu: [{"nh
       const inpOf = () => [...pane().querySelectorAll('input')].find((x) => /Tìm theo ID/i.test(x.placeholder || '') && x.offsetParent && !x.closest('.ant-tabs-tabpane-hidden'));
       const inp = await waitFor(inpOf, 6000, 150);
       if (!inp) throw new Error(`${pre}không thấy ô Tìm ID ở tab Danh sách giấy tấm.`);
-      pidSetInput(inp, id);
+      if (!(await pidSetInput(inp, id))) throw new Error(`${pre}không nhập được ID ${id} vào ô Tìm ID – hộp để nguyên để anh xem.`);
       const re = new RegExp(`(^|\\s)${id}\\s*\\|`);
       const rowOf = () => [...pane().querySelectorAll('tbody tr')].find((tr) => tr.offsetParent && !tr.closest('.ant-tabs-tabpane-hidden') && re.test(tr.innerText || '') && tr.querySelector('input[type="radio"], input[type="checkbox"], .ant-radio, .ant-checkbox'));
-      const row = await waitFor(rowOf, 12000, 250);
+      let row = await waitFor(rowOf, 5000, 250);
+      if (!row) {
+        // chưa lọc: nhập lại (xóa → nhập) rồi nhấn Enter
+        await pidSetInput(inp, id, true);
+        for (const t of ['keydown', 'keypress', 'keyup']) inp.dispatchEvent(new KeyboardEvent(t, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
+        row = await waitFor(rowOf, 10000, 250);
+      }
       if (!row) throw new Error(`${pre}không tìm thấy giấy tấm ID ${id} – hộp để nguyên để anh xem.`);
       await sleep(300);
       const r2 = rowOf() || row;
