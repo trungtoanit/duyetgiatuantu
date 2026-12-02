@@ -206,17 +206,12 @@
     const proto = inp instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
     const set = Object.getOwnPropertyDescriptor(proto, 'value').set;
     inp.focus();
-    set.call(inp, '');
-    inp.dispatchEvent(new Event('input', { bubbles: true }));
+    // KHÔNG xóa ô trước: mỗi lần đổi chữ CRM gọi API tìm ngay, lượt tìm rỗng (tất cả giấy) về sau sẽ ghi đè kết quả.
+    // Cùng giá trị cũ thì báo React là đã đổi (tracker) để vẫn chạy onChange → gọi lại đúng 1 lượt tìm.
+    inp._valueTracker?.setValue?.('');
     set.call(inp, String(value ?? ''));
     inp.dispatchEvent(new Event('input', { bubbles: true }));
     inp.dispatchEvent(new Event('change', { bubbles: true }));
-    // CRM chỉ lọc khi rời ô (Tab sang ô khác) → Tab + blur
-    setTimeout(() => {
-      for (const t of ['keydown', 'keyup']) inp.dispatchEvent(new KeyboardEvent(t, { key: 'Tab', code: 'Tab', keyCode: 9, which: 9, bubbles: true }));
-      inp.blur();
-      inp.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
-    }, 150);
   });
 
   // Trang đăng nhập: Chrome giấu mật khẩu tự điền tới khi người dùng chạm trang → lấy tài khoản đã lưu qua

@@ -5175,11 +5175,6 @@ Chỉ trả về JSON array, không giải thích, không markdown. Mẫu: [{"nh
       force = false;
       inp.focus();
       const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
-      if (k > 0) {
-        set.call(inp, '');
-        inp.dispatchEvent(new Event('input', { bubbles: true }));
-        await sleep(150);
-      }
       set.call(inp, v);
       inp.dispatchEvent(new Event('input', { bubbles: true }));
       inp.dispatchEvent(new Event('change', { bubbles: true }));
@@ -5258,7 +5253,7 @@ Chỉ trả về JSON array, không giải thích, không markdown. Mẫu: [{"nh
       const rowOf = () => [...pane().querySelectorAll('tbody tr')].find((tr) => tr.offsetParent && !tr.closest('.ant-tabs-tabpane-hidden') && re.test(tr.innerText || '') && tr.querySelector('input[type="radio"], input[type="checkbox"], .ant-radio, .ant-checkbox'));
       let row = await waitFor(rowOf, 5000, 250);
       if (!row) {
-        // chưa lọc: nhập lại (xóa → nhập) rồi nhấn Enter
+        // chưa lọc: nhập lại đúng 1 lượt (không xóa ô – lượt tìm rỗng về sau sẽ ghi đè) rồi nhấn Enter
         await pidSetInput(inp, id, true);
         for (const t of ['keydown', 'keypress', 'keyup']) inp.dispatchEvent(new KeyboardEvent(t, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
         row = await waitFor(rowOf, 10000, 250);
