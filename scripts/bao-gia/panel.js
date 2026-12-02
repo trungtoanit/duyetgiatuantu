@@ -19311,7 +19311,7 @@ ${msg.khen ? `<div style="margin:16px 30px 0;padding:12px 16px;border-radius:14p
     return { code, full, phone: field(/^Số điện thoại\s*:\s*/i, 80), addr: field(/^Địa chỉ\s*:\s*/i, 400) };
   }
   function ciMount() {
-    if (SITE.key !== 'tuantu' || !/^\/(co-hoi|bao-gia)\/update\/\d+/.test(location.pathname)) return document.querySelector('[data-dg-ci]')?.remove();
+    if (!/^\/(co-hoi|bao-gia)\/update\/\d+/.test(location.pathname)) return document.querySelector('[data-dg-ci]')?.remove(); // cả Tuấn Tú lẫn Đại Dương
     const item = [...document.querySelectorAll('.ant-form-item')].find((x) => !x.closest('#dg-root') && /^\*?\s*Khách hàng\b/.test((x.querySelector('label')?.textContent || '').trim()));
     const lbl = item?.querySelector('label');
     if (!lbl || lbl.querySelector('[data-dg-ci]')) return;
