@@ -18921,13 +18921,13 @@ ${(() => {
   }
   // 🎞 GIF động của bảng vinh danh: pháo giấy rơi trên bục, vòng sáng + sao lấp lánh quanh #1, vệt sáng quét tiêu đề,
   // khung đỏ người cuối bảng nhấp nháy. Ảnh nền vẽ 1 lần (1x), hiệu ứng vẽ chồng từng khung → gifEncode.
-  async function vdGif(list, msg) {
+  // vid = true: khung chẵn (H.264 cần cạnh chẵn) cho MP4
+  async function vdAnim(list, msg, vid) {
     const { img, W, h, marks } = await vdRender(list, msg);
-    const N = 20;
     const c = document.createElement('canvas');
-    c.width = W;
-    c.height = h;
-    const x = c.getContext('2d', { willReadFrequently: true });
+    c.width = vid ? W + (W % 2) : W;
+    c.height = vid ? h + (h % 2) : h;
+    const x = c.getContext('2d', { willReadFrequently: !vid });
     let seed = 7;
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
     const pod = marks.pod || { x: 0, y: 0, w: W, h: Math.min(h, 520) };
@@ -18950,12 +18950,10 @@ ${(() => {
       x.fill();
       x.restore();
     };
-    const frames = [];
-    for (let f = 0; f < N; f++) {
-      const t = f / N;
+    const draw = (t) => {
       x.globalAlpha = 1;
       x.fillStyle = '#0b1023';
-      x.fillRect(0, 0, W, h);
+      x.fillRect(0, 0, c.width, c.height);
       x.drawImage(img, 0, 0);
       // vệt sáng quét qua tiêu đề
       if (marks.title) {
@@ -19027,10 +19025,54 @@ ${(() => {
         x.stroke();
         x.restore();
       }
+    };
+    return { c, x, W, h, draw };
+  }
+  async function vdGif(list, msg) {
+    const { x, W, h, draw } = await vdAnim(list, msg);
+    const N = 20;
+    const frames = [];
+    for (let f = 0; f < N; f++) {
+      draw(f / N);
       frames.push(x.getImageData(0, 0, W, h));
       await sleep(0);
     }
     return gifEncode(frames, 7);
+  }
+  // 🎬 MP4 (H.264) cùng hiệu ứng với GIF nhưng mượt 30 khung/giây, 8 giây (vòng hiệu ứng 2 giây) – quay canvas bằng MediaRecorder
+  async function vdMp4(list, msg, onP) {
+    if (typeof MediaRecorder === 'undefined') throw new Error('trình duyệt không hỗ trợ quay video');
+    const mime = ['video/mp4;codecs=avc1.640028', 'video/mp4;codecs=avc1.42E01E', 'video/mp4;codecs=avc1', 'video/mp4'].find((m) => MediaRecorder.isTypeSupported(m));
+    if (!mime) throw new Error('Chrome này chưa hỗ trợ xuất MP4 – cập nhật Chrome bản mới rồi thử lại');
+    const { c, draw } = await vdAnim(list, msg, true);
+    const SEC = 8;
+    const LOOP = 2000;
+    const FPS = 30;
+    draw(0);
+    const stream = c.captureStream(FPS);
+    const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 6e6 });
+    const chunks = [];
+    rec.ondataavailable = (e) => { if (e.data?.size) chunks.push(e.data); };
+    const done = new Promise((res, rej) => {
+      rec.onstop = res;
+      rec.onerror = (e) => rej(e.error || new Error('lỗi khi quay video'));
+    });
+    rec.start(500);
+    const t0 = performance.now();
+    await new Promise((res) => {
+      const step = () => {
+        const el = performance.now() - t0;
+        draw((el % LOOP) / LOOP);
+        onP?.(Math.min(1, el / (SEC * 1000)));
+        if (el >= SEC * 1000) return res();
+        window.setTimeout(step, 1000 / FPS);
+      };
+      step();
+    });
+    rec.stop();
+    await done;
+    stream.getTracks().forEach((t) => t.stop());
+    return new Blob(chunks, { type: 'video/mp4' });
   }
   // Vẽ bảng vinh danh (HTML → SVG foreignObject → ảnh), kèm toạ độ các vùng để vẽ hiệu ứng GIF
   async function vdRender(list, msg) {
@@ -19129,6 +19171,7 @@ ${msg.khen ? `<div style="margin:16px 30px 0;padding:12px 16px;border-radius:14p
       <button data-copy style="${bt};background:linear-gradient(90deg,#2563eb,#7c3aed);color:#fff">📋 Chép ảnh</button>
       <button data-dl style="${bt};background:#dcfce7;color:#15803d">⬇️ Tải ảnh</button>
       <button data-gif style="${bt};background:linear-gradient(90deg,#f59e0b,#db2777);color:#fff" title="Xuất GIF động (pháo giấy, #1 phát sáng, người cuối nhấp nháy) → tải về máy, kéo / đính kèm file vào Zalo">🎞 Tải GIF động</button>
+      <button data-mp4 style="${bt};background:linear-gradient(90deg,#7c3aed,#2563eb);color:#fff" title="Xuất video MP4 (mượt 30 khung/giây, 8 giây: pháo giấy, #1 phát sáng, người cuối nhấp nháy) → tải về máy, gửi Zalo dạng video">🎬 Tải MP4</button>
       <button data-x style="${bt};background:#fff;border:1px solid #cbd5e1">Đóng</button>
     </div>
     <div data-st style="font-size:12px;color:#64748b"></div>
@@ -19185,6 +19228,26 @@ ${msg.khen ? `<div style="margin:16px 30px 0;padding:12px 16px;border-radius:14p
         st(`⚠️ Không tạo được GIF: ${e.message}`);
       } finally {
         gb.disabled = false;
+      }
+    };
+    $('[data-mp4]').onclick = async () => {
+      const vb = $('[data-mp4]');
+      if (vb.disabled) return;
+      vb.disabled = true;
+      st('⏳ Đang quay video MP4 (khoảng 10 giây, giữ nguyên tab này)…');
+      try {
+        const mp4 = await vdMp4(list, { khen: $('[data-k]').value.trim(), che: $('[data-c]').value.trim() }, (p) => st(`⏳ Đang quay video MP4… ${Math.round(p * 100)}% (giữ nguyên tab này)`));
+        const u = URL.createObjectURL(mp4);
+        $('[data-pv]').innerHTML = `<video src="${u}" autoplay loop muted playsinline controls style="max-width:100%;border:1px solid #e2e8f0;border-radius:8px"></video>`;
+        const a = document.createElement('a');
+        a.href = u;
+        a.download = `vinh-danh-top-sale-${new Date().toISOString().slice(0, 10)}.mp4`;
+        a.click();
+        st(`✓ Đã tải MP4 (${(mp4.size / 1048576).toFixed(1)} MB) – trong Zalo bấm 📎 đính kèm file (hoặc kéo file vào khung chat) để gửi video`);
+      } catch (e) {
+        st(`⚠️ Không tạo được MP4: ${e.message}`);
+      } finally {
+        vb.disabled = false;
       }
     };
     $('[data-dl]').onclick = () => {
