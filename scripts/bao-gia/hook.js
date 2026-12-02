@@ -190,6 +190,29 @@
     window.dispatchEvent(new PopStateEvent('popstate', { state: history.state }));
   });
 
+  // panel.js nhờ nhập chữ vào ô input của CRM (React/antd): sự kiện phát từ world tách biệt không làm CRM lọc,
+  // phải đặt value + phát input ở world MAIN. Ô cần nhập được đánh dấu data-dg-setv="<mã>".
+  document.addEventListener('dg:setInput', (e) => {
+    let d = e.detail;
+    try {
+      if (typeof d === 'string') d = JSON.parse(d); // detail gửi dạng chuỗi JSON (qua được ranh giới world)
+    } catch {
+      d = null;
+    }
+    const { tok, value } = d || {};
+    const inp = tok && document.querySelector(`[data-dg-setv="${String(tok).replace(/[^\w-]/g, '')}"]`);
+    if (!inp) return;
+    inp.removeAttribute('data-dg-setv');
+    const proto = inp instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    const set = Object.getOwnPropertyDescriptor(proto, 'value').set;
+    inp.focus();
+    set.call(inp, '');
+    inp.dispatchEvent(new Event('input', { bubbles: true }));
+    set.call(inp, String(value ?? ''));
+    inp.dispatchEvent(new Event('input', { bubbles: true }));
+    inp.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+
   // Trang đăng nhập: Chrome giấu mật khẩu tự điền tới khi người dùng chạm trang → lấy tài khoản đã lưu qua
   // API đăng nhập của Chrome (Credential Management) rồi điền vào chính form này. Không lưu / gửi đi nơi khác.
   document.addEventListener('dg:credFill', async () => {

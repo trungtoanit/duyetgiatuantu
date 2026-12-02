@@ -5164,6 +5164,13 @@ Chỉ trả về JSON array, không giải thích, không markdown. Mẫu: [{"nh
     || [...cell.querySelectorAll('*')].find((e) => !e.children.length && /^\d+$/.test(e.textContent.trim())));
   // nhập ID: đặt value + phát sự kiện input (antd lọc ngay); ô chưa nhận thì gõ kiểu insertText; force = nhập lại dù ô đã đúng số
   const pidSetInput = async (inp, v, force = false) => {
+    // cách chính: nhờ hook.js (world MAIN) nhập – CRM chỉ lọc khi sự kiện phát từ world của trang
+    const tok = `p${Date.now()}${Math.random().toString(36).slice(2, 7)}`;
+    inp.setAttribute('data-dg-setv', tok);
+    document.dispatchEvent(new CustomEvent('dg:setInput', { detail: JSON.stringify({ tok, value: v }) }));
+    await sleep(400);
+    inp.removeAttribute('data-dg-setv');
+    if (inp.value === v) return true;
     for (let k = 0; k < 3 && (force || inp.value !== v); k++) {
       force = false;
       inp.focus();
