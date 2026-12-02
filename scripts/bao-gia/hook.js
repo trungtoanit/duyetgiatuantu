@@ -211,6 +211,12 @@
     set.call(inp, String(value ?? ''));
     inp.dispatchEvent(new Event('input', { bubbles: true }));
     inp.dispatchEvent(new Event('change', { bubbles: true }));
+    // CRM chỉ lọc khi rời ô (Tab sang ô khác) → Tab + blur
+    setTimeout(() => {
+      for (const t of ['keydown', 'keyup']) inp.dispatchEvent(new KeyboardEvent(t, { key: 'Tab', code: 'Tab', keyCode: 9, which: 9, bubbles: true }));
+      inp.blur();
+      inp.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    }, 150);
   });
 
   // Trang đăng nhập: Chrome giấu mật khẩu tự điền tới khi người dùng chạm trang → lấy tài khoản đã lưu qua

@@ -5168,7 +5168,7 @@ Chỉ trả về JSON array, không giải thích, không markdown. Mẫu: [{"nh
     const tok = `p${Date.now()}${Math.random().toString(36).slice(2, 7)}`;
     inp.setAttribute('data-dg-setv', tok);
     document.dispatchEvent(new CustomEvent('dg:setInput', { detail: JSON.stringify({ tok, value: v }) }));
-    await sleep(400);
+    await sleep(500);
     inp.removeAttribute('data-dg-setv');
     if (inp.value === v) return true;
     for (let k = 0; k < 3 && (force || inp.value !== v); k++) {
@@ -5316,7 +5316,9 @@ Chỉ trả về JSON array, không giải thích, không markdown. Mẫu: [{"nh
       e.preventDefault();
       e.stopPropagation();
       if (b.dataset.busy) return;
-      const v = prompt('ID giấy tấm mới cho TẤT CẢ các dòng sản phẩm (vd. 2014):', '');
+      const auto = b.dataset.autoId; // gỡ lỗi: đặt sẵn data-auto-id thì không hỏi
+      delete b.dataset.autoId;
+      const v = auto || prompt('ID giấy tấm mới cho TẤT CẢ các dòng sản phẩm (vd. 2014):', '');
       if (v == null) return;
       const id = String(v).replace(/[^\d]/g, '');
       if (!id) return alert('ID không hợp lệ.');
