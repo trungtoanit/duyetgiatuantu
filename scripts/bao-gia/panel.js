@@ -24630,12 +24630,70 @@ ${head}${form}<div style="padding:6px 10px;border-bottom:1px solid #f1f5f9"><inp
         if (dl && !dl.children.length) dl.innerHTML = op.custs.slice(0, 20000).map((c) => `<option value="${esc(c.name)}">${esc([c.code, c.phone, c.staff].filter(Boolean).join(' · '))}</option>`).join('');
       }
     }
+    // 🔴 Bấm 1 việc quá hạn → hộp nhỏ ngay cạnh dòng: ✅ Hoàn thành (người giao / quản trị / việc tự giao) hoặc 📤 Nộp kết quả
+    // (người được giao – chờ duyệt), kèm ghi chú; "Chi tiết" mở form việc đầy đủ
+    function opTaskPop(a) {
+      document.getElementById('dg-op-tkpop')?.remove();
+      const id = a.dataset.opTask;
+      const t = op.tasks?.[id];
+      if (!t) return tkDetail(id);
+      const direct = tkCanManage(t) || tkPersonal(t);
+      const canSub = !direct && tkMine(t);
+      const r = a.getBoundingClientRect();
+      const pop = document.createElement('div');
+      pop.id = 'dg-op-tkpop';
+      const W = 300;
+      const left = Math.max(8, Math.min(window.innerWidth - W - 8, r.left - W - 8 > 8 ? r.left - W - 8 : r.left));
+      pop.setAttribute('style', `position:fixed;z-index:2147483647;left:${left}px;top:${Math.max(8, Math.min(window.innerHeight - 230, r.top - 10))}px;width:${W}px;background:#fff;border:1.5px solid #fca5a5;border-radius:12px;box-shadow:0 14px 36px rgba(15,23,42,.3);padding:10px 12px;font:13px/1.45 -apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#0f172a`);
+      const bt = 'cursor:pointer;border-radius:8px;padding:4px 10px;font:inherit;font-size:12.5px;font-weight:800';
+      pop.innerHTML = `<div style="display:flex;gap:6px;align-items:flex-start"><b style="flex:1">${tkKind(t)[0]} ${esc(t.title || '')}</b><button data-p="x" style="all:unset;cursor:pointer;color:#64748b;font-size:16px;line-height:1">×</button></div>
+<div style="font-size:11.5px;color:#64748b;margin:2px 0 6px">👤 ${esc(t.to || '')} · hạn ${esc(tkTime(t.due))} · <b style="color:#dc2626">${esc(tkLeft(t))}</b></div>
+${direct || canSub ? `<textarea data-p-note rows="2" placeholder="Ghi chú kết quả (không bắt buộc)" style="width:100%;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:8px;padding:5px 8px;font:inherit;font-size:12.5px;resize:vertical"></textarea>` : '<div style="font-size:12px;color:#94a3b8">Việc của người khác – chỉ người giao / quản trị đánh dấu hoàn thành.</div>'}
+<div data-p-msg style="font-size:11.5px;font-weight:700;color:#b91c1c"></div>
+<div style="display:flex;gap:6px;justify-content:flex-end;margin-top:6px"><button data-p="detail" style="${bt};border:1px solid #cbd5e1;background:#fff;color:#334155">Chi tiết…</button>${direct ? `<button data-p="done" style="${bt};border:0;background:#059669;color:#fff">✅ Hoàn thành</button>` : canSub ? `<button data-p="submit" style="${bt};border:0;background:#4f46e5;color:#fff">📤 Nộp kết quả</button>` : ''}</div>`;
+      document.documentElement.append(pop);
+      setTimeout(() => pop.querySelector('textarea')?.focus(), 30);
+      const off = (ev) => {
+        if (!pop.contains(ev.target)) close();
+      };
+      const close = () => {
+        pop.remove();
+        document.removeEventListener('pointerdown', off, true);
+      };
+      setTimeout(() => document.addEventListener('pointerdown', off, true), 0);
+      pop.addEventListener('click', async (ev) => {
+        const k = ev.target.closest('[data-p]')?.dataset.p;
+        if (!k) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (k === 'x') return close();
+        if (k === 'detail') {
+          close();
+          return tkDetail(id);
+        }
+        const note = pop.querySelector('textarea')?.value.trim() || '';
+        const b = ev.target.closest('button');
+        b.disabled = true;
+        b.textContent = '⏳…';
+        try {
+          if (k === 'done') await tkDo(id, { status: 'done', progress: 100, doneAt: Date.now(), ext: null }, 'Hoàn thành', note);
+          else await tkDo(id, { status: 'submit', progress: 100, subAt: Date.now(), subNote: note }, 'Nộp kết quả', note);
+          op.tasks[id] = { ...t, status: k === 'done' ? 'done' : 'submit' };
+          close();
+          opDraw();
+        } catch (err) {
+          pop.querySelector('[data-p-msg]').textContent = `⚠️ ${err.message}`;
+          b.disabled = false;
+          b.textContent = k === 'done' ? '✅ Hoàn thành' : '📤 Nộp kết quả';
+        }
+      });
+    }
     async function opClick(e) {
       const tk = e.target.closest('[data-op-task]');
       if (tk) {
         e.preventDefault();
         e.stopPropagation();
-        return tkDetail(tk.dataset.opTask);
+        return opTaskPop(tk);
       }
       const b = e.target.closest('[data-op]');
       if (!b) return;
