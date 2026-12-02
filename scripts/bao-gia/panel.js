@@ -19436,13 +19436,14 @@ ${msg.khen ? `<div style="margin:16px 30px 0;padding:12px 16px;border-radius:14p
   }
   // 🕺 người #1 trên bục nhảy múa (lắc lư + nhún, ảnh viền vàng phát sáng, pháo giấy)
   function vdDance(card) {
-    if (!document.getElementById('dg-vd-dance')) {
+    if (!document.getElementById('dg-vd-dance2')) {
+      document.getElementById('dg-vd-dance')?.remove();
       const st = document.createElement('style');
-      st.id = 'dg-vd-dance';
-      st.textContent = `@keyframes dgDance{0%,100%{transform:translateY(0) rotate(0)}12%{transform:translateY(-12px) rotate(-7deg)}25%{transform:translateY(0) rotate(0) scale(1.04,.96)}37%{transform:translateY(-12px) rotate(7deg)}50%{transform:translateY(0) rotate(0) scale(1.04,.96)}62%{transform:translateY(-8px) rotate(-5deg)}75%{transform:translateY(0) rotate(4deg)}87%{transform:translateY(-4px) rotate(-2deg)}}
+      st.id = 'dg-vd-dance2';
+      st.textContent = `@keyframes dgDance{0%,100%{translate:0 0;rotate:0deg;scale:1}12%{translate:0 -12px;rotate:-7deg;scale:1}25%{translate:0 0;rotate:0deg;scale:1.04 .96}37%{translate:0 -12px;rotate:7deg;scale:1}50%{translate:0 0;rotate:0deg;scale:1.04 .96}62%{translate:0 -8px;rotate:-5deg;scale:1}75%{translate:0 0;rotate:4deg;scale:1}87%{translate:0 -4px;rotate:-2deg;scale:1}}
 @keyframes dgDanceGlow{0%,100%{box-shadow:0 0 0 3px #facc15,0 0 12px 2px rgba(250,204,21,.6)}50%{box-shadow:0 0 0 4px #f97316,0 0 26px 8px rgba(249,115,22,.55)}}
 @keyframes dgConfetti{0%{transform:translateY(0) rotate(0);opacity:1}100%{transform:translateY(60px) rotate(360deg);opacity:0}}
-[data-dg-top1]{animation:dgDance 1.4s ease-in-out infinite;transform-origin:50% 100%;position:relative}
+[data-dg-top1]{animation:dgDance 1.4s ease-in-out infinite;transform-origin:50% 100%}
 [data-dg-top1] img[data-dg-top1img]{border-radius:50%;animation:dgDanceGlow 1.4s ease-in-out infinite}
 [data-dg-top1] .dg-cf{position:absolute;top:-6px;font-size:14px;pointer-events:none;animation:dgConfetti 1.8s linear infinite}`;
       document.head.append(st);
@@ -19463,6 +19464,8 @@ ${msg.khen ? `<div style="margin:16px 30px 0;padding:12px 16px;border-radius:14p
     for (let k = 0; col && col !== card && k < 5 && !avatar(col); k++) col = col.parentElement;
     if (!col || col === card || vdAmts(col).length > 1) return;
     col.setAttribute('data-dg-top1', top.name);
+    // không đổi position/transform của CRM (Đại Dương đặt #1 absolute + translateX(-50%) để căn giữa bục)
+    if (getComputedStyle(col).position === 'static') col.style.position = 'relative';
     avatar(col)?.setAttribute('data-dg-top1img', '1');
     ['🎉', '✨', '🎊', '⭐'].forEach((e, i) => {
       const sp = document.createElement('span');
