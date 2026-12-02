@@ -5203,6 +5203,24 @@ Chỉ trả về JSON array, không giải thích, không markdown. Mẫu: [{"nh
     setTimeout(() => d.remove(), 30000);
   };
   // Đổi giấy tấm của 1 dòng: bấm ID giấy → tab Danh sách giấy tấm → nhập ID → chọn đúng giấy → Chọn (dùng chung cho Đổi ID hàng loạt và nút Áp dụng ở popup ❓)
+  // Giữ Giá thực bán cũ sau khi đổi giấy (Đại Dương): bấm ô Giá thực bán → nhập giá cũ (qua hook.js) → rời ô để CRM lưu vào dòng
+  async function pidKeepPrice({ iP, ri, old, rowsOf }, pre = '') {
+    const digits = (t) => String(t || '').replace(/[^\d]/g, '');
+    const pcell = () => rowsOf()[ri]?.cells[iP];
+    await sleep(500);
+    const cur = (pcell()?.querySelector('.editable')?.textContent || '').trim();
+    if (digits(cur) === digits(old)) return;
+    const ed = pcell()?.querySelector('.editable');
+    if (!ed) throw new Error(`${pre}đổi giấy xong nhưng không thấy ô Giá thực bán để nhập lại giá cũ ${old}.`);
+    ed.click();
+    const inp = await waitFor(() => pcell()?.querySelector('input'), 4000, 100);
+    if (!inp) throw new Error(`${pre}bấm ô Giá thực bán không ra ô nhập – giá cũ là ${old}.`);
+    const tok = `k${Date.now()}${Math.random().toString(36).slice(2, 7)}`;
+    inp.setAttribute('data-dg-setv', tok);
+    document.dispatchEvent(new CustomEvent('dg:setInput', { detail: JSON.stringify({ tok, value: digits(old), blur: true }) }));
+    const ok = await waitFor(() => !pcell()?.querySelector('input') && digits(pcell()?.querySelector('.editable')?.textContent) === digits(old), 5000, 150);
+    if (!ok) throw new Error(`${pre}chưa nhập lại được Giá thực bán cũ ${old} – kiểm tra ô giá dòng này.`);
+  }
   async function pidSwap(cell, id, pre = '') {
     try {
       await pidSwap0(cell, id, pre);
@@ -5216,8 +5234,15 @@ Chỉ trả về JSON array, không giải thích, không markdown. Mẫu: [{"nh
       // Đại Dương: số ID giấy không bấm được – CRM chọn giấy trong hộp "Tính giá carton" (bấm ô Số lượng) → nút "Chọn giấy tấm" → … → Lưu
       const DD = SITE.key === 'daiduong';
       let calc = null;
+      let keep = null; // Đại Dương: Lưu hộp Tính giá ghi đè Giá thực bán bằng giá gợi ý mới → nhớ giá cũ để nhập lại
       if (DD) {
         const tr = cell.closest('tr');
+        const pt0 = productTable();
+        const iP = pt0 ? [...pt0.t.querySelectorAll('thead th')].findIndex((th) => th.innerText.trim().split('\n')[0].trim() === 'Giá thực bán') : -1;
+        const rowsOf = () => (pt0 ? [...pt0.t.querySelectorAll('tbody tr.ant-table-row')] : []);
+        const ri = rowsOf().indexOf(tr);
+        const old = iP >= 0 ? (tr?.cells[iP]?.querySelector('.editable')?.textContent || '').trim() : '';
+        if (ri >= 0 && /\d/.test(old)) keep = { iP, ri, old, rowsOf };
         // bảng có tiêu đề cố định: thead nằm ở bảng riêng → lấy chỉ số cột từ cả khung .ant-table (productTable)
         const qi = productTable()?.iQty ?? -1;
         const qb = (qi >= 0 ? tr?.cells[qi]?.querySelector('button') : null)
@@ -5276,6 +5301,7 @@ Chỉ trả về JSON array, không giải thích, không markdown. Mẫu: [{"nh
         save.click();
         const shut = await waitFor(() => !pidCalcModal(), 10000, 200);
         if (!shut) throw new Error(`${pre}CRM chưa đóng hộp Tính giá sau khi Lưu – xem thông báo trong hộp.`);
+        if (keep) await pidKeepPrice(keep, pre);
       }
   }
   async function pidRun(btn, id) {
@@ -5320,7 +5346,7 @@ Chỉ trả về JSON array, không giải thích, không markdown. Mẫu: [{"nh
       b.dataset.busy = '1';
       try {
         const r = await pidRun(b, id);
-        b.dataset.label = r.changed ? `✅ Đã đổi ${r.changed}/${r.n} dòng sang ID ${id} – kiểm tra giá rồi bấm Cập nhật` : `✅ Các dòng đã là ID ${id}`;
+        b.dataset.label = r.changed ? `✅ Đã đổi ${r.changed}/${r.n} dòng sang ID ${id}${SITE.key === 'daiduong' ? ' (giữ Giá thực bán cũ)' : ''} – kiểm tra giá rồi bấm Cập nhật` : `✅ Các dòng đã là ID ${id}`;
       } catch (err) {
         b.dataset.label = `⚠️ ${err.message}`;
       }

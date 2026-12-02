@@ -199,7 +199,7 @@
     } catch {
       d = null;
     }
-    const { tok, value } = d || {};
+    const { tok, value, blur } = d || {};
     const inp = tok && document.querySelector(`[data-dg-setv="${String(tok).replace(/[^\w-]/g, '')}"]`);
     if (!inp) return;
     inp.removeAttribute('data-dg-setv');
@@ -212,6 +212,7 @@
     set.call(inp, String(value ?? ''));
     inp.dispatchEvent(new Event('input', { bubbles: true }));
     inp.dispatchEvent(new Event('change', { bubbles: true }));
+    if (blur) setTimeout(() => inp.blur(), 200); // ô sửa tại chỗ của bảng (Giá thực bán…) lưu khi rời ô
   });
 
   // Trang đăng nhập: Chrome giấu mật khẩu tự điền tới khi người dùng chạm trang → lấy tài khoản đã lưu qua
