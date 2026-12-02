@@ -16640,7 +16640,7 @@ Quy tắc:
     const tb = (k, t) => `<button data-tab="${k}" style="cursor:pointer;border:1px solid #cbd5e1;border-bottom:0;border-radius:8px 8px 0 0;padding:4px 12px;font:inherit;font-size:12.5px;font-weight:800;background:#fff;color:#475569">${t}</button>`;
     pop.innerHTML = `<div style="display:flex;align-items:center;gap:6px;margin-bottom:6px"><b style="flex:1">${head}</b><span data-x style="cursor:pointer;color:#64748b;font-weight:800">✕</span></div>
 <div style="font-size:12px;margin-bottom:6px;padding:4px 8px;border-radius:6px;background:${state === 'q' ? '#fef2f2' : '#f0fdf4'}">Đang chọn: <b style="color:#2563eb">${me.id}</b> | ${esc(me.name)} · <b style="color:${state === 'q' ? '#dc2626' : '#15803d'}">${me.price.toLocaleString('vi-VN')} đ/m2</b> <span style="color:#64748b">· ${esc(me.prov?.name || '')}</span></div>
-<div style="display:flex;gap:4px;border-bottom:1px solid #cbd5e1;margin-bottom:6px">${tb('same', `✅ Cùng nhóm ${esc(code)} (${list.length + 1})`)}${tb('all', '📚 Nhóm giấy tấm')}</div>
+<div style="display:flex;gap:4px;border-bottom:1px solid #cbd5e1;margin-bottom:6px">${tb('same', `✅ Cùng nhóm ${esc(code)} (${list.length + 1})`)}${tb('all', '📚 Nhóm giấy tấm')}<span style="flex:1"></span><span data-gsync-at style="align-self:center;font-size:11px;color:#94a3b8"></span><button data-gsync title="Đọc lại toàn bộ danh sách giấy tấm đang Hiển thị trên CRM (mọi trang) → cập nhật giấy mới / giá mới cho mọi người" style="cursor:pointer;margin-bottom:3px;border:1px solid #93c5fd;border-radius:8px;padding:3px 10px;font:inherit;font-size:12px;font-weight:800;background:#eff6ff;color:#1d4ed8;white-space:nowrap">⟳ Đồng bộ giấy tấm mới</button></div>
 <div data-pane="same"><table style="width:100%;border-collapse:collapse;font-size:12.5px">${THEAD}
 <tbody>${list.length ? '' : '<tr><td colspan="6" style="padding:8px;color:#94a3b8;text-align:center">Không có giấy nào khác cùng nhóm (theo NCC đang lọc, giá 90 ngày)</td></tr>'}${list.map(row).join('')}</tbody></table>
 <div style="margin-top:6px;font-size:11px;color:#94a3b8">${gtQ.provs.size ? `Chỉ NCC đang lọc: ${esc([...gtQ.provs].join(', '))} · ` : ''}giá cập nhật trong ${GT_FRESH_D} ngày · đổi giấy: bấm ID giấy ở cột Kết cấu giấy</div>${(() => {
@@ -16693,6 +16693,46 @@ Quy tắc:
       pop.style.maxHeight = k === 'all' ? '540px' : '340px';
       if (k === 'all') drawAll();
     };
+    // ⟳ Đồng bộ giấy tấm mới: đọc đủ các trang giấy tấm trên CRM → kho extension → vẽ lại icon + mở lại popup với dữ liệu mới
+    kvGet(GT_KEY).then((v) => {
+      const el = pop.querySelector('[data-gsync-at]');
+      if (el && v?._allAt) el.textContent = `đồng bộ ${gtAgo(v._allAt)}${v._allBy ? ` · ${v._allBy}` : ''}`;
+    }).catch(() => {});
+    pop.querySelector('[data-gsync]').addEventListener('click', async (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const b = e.currentTarget;
+      if (b.disabled) return;
+      b.disabled = true;
+      const st = pop.querySelector('[data-st]');
+      st.style.color = '#2563eb';
+      st.textContent = '⏳ Đang đọc danh sách giấy tấm trên CRM…';
+      try {
+        const n = await gtSyncAll(true, (got, total) => { st.textContent = `⏳ Đang đọc giấy tấm trên CRM… ${got}/${total}`; });
+        if (n == null) throw new Error('đang có 1 lần đồng bộ khác chạy – đợi chút rồi bấm lại');
+        gtQ.at = 0;
+        await gtQLoad();
+        document.querySelectorAll('.dg-gtq').forEach((x) => x.remove());
+        await gtQMount();
+        const ic = document.querySelector(`.dg-gtq[data-id="${me.id}"]`);
+        const cur = gtQCheaper(me.id);
+        if (ic && cur) {
+          gtQPopup(ic, cur);
+          const s2 = document.querySelector('#dg-gtq-pop [data-st]');
+          if (s2) {
+            s2.style.color = '#15803d';
+            s2.textContent = `✅ Đã đồng bộ ${n} giấy tấm từ CRM`;
+          }
+        } else {
+          st.style.color = '#15803d';
+          st.textContent = `✅ Đã đồng bộ ${n} giấy tấm từ CRM`;
+        }
+      } catch (err) {
+        st.style.color = '#dc2626';
+        st.textContent = `⚠️ Không đồng bộ được: ${err.message}`;
+        b.disabled = false;
+      }
+    });
     pop.addEventListener('click', (e) => {
       const t = e.target.closest('[data-tab],[data-grp]');
       if (!t) return;
