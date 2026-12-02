@@ -5196,12 +5196,18 @@ Chỉ trả về JSON array, không giải thích, không markdown. Mẫu: [{"nh
       const tab = [...m.querySelectorAll('.ant-tabs-tab')].find((x) => x.innerText.trim() === 'Danh sách giấy tấm');
       if (!tab) throw new Error(`${pre}không thấy tab Danh sách giấy tấm.`);
       if (!tab.classList.contains('ant-tabs-tab-active')) (tab.querySelector('.ant-tabs-tab-btn') || tab).click();
-      const inpOf = () => [...m.querySelectorAll('input')].find((x) => /Tìm theo ID/i.test(x.placeholder || '') && x.offsetParent && !x.closest('.ant-tabs-tabpane-hidden'));
+      // chờ tab chuyển xong rồi chỉ tìm trong khung của tab Danh sách giấy tấm – tab "theo nhóm" cũng có ô Tìm ID,
+      // nhập sớm sẽ rơi vào ô của tab cũ (Đại Dương) và hộp đứng yên
+      await waitFor(() => tab.classList.contains('ant-tabs-tab-active'), 4000, 100);
+      await sleep(400);
+      const paneId = tab.querySelector('.ant-tabs-tab-btn')?.getAttribute('aria-controls');
+      const pane = () => (paneId && m.querySelector(`#${CSS.escape(paneId)}`)) || m;
+      const inpOf = () => [...pane().querySelectorAll('input')].find((x) => /Tìm theo ID/i.test(x.placeholder || '') && x.offsetParent && !x.closest('.ant-tabs-tabpane-hidden'));
       const inp = await waitFor(inpOf, 6000, 150);
       if (!inp) throw new Error(`${pre}không thấy ô Tìm ID ở tab Danh sách giấy tấm.`);
       pidSetInput(inp, id);
       const re = new RegExp(`(^|\\s)${id}\\s*\\|`);
-      const rowOf = () => [...m.querySelectorAll('tbody tr')].find((tr) => tr.offsetParent && !tr.closest('.ant-tabs-tabpane-hidden') && re.test(tr.innerText || '') && tr.querySelector('input[type="radio"], input[type="checkbox"], .ant-radio, .ant-checkbox'));
+      const rowOf = () => [...pane().querySelectorAll('tbody tr')].find((tr) => tr.offsetParent && !tr.closest('.ant-tabs-tabpane-hidden') && re.test(tr.innerText || '') && tr.querySelector('input[type="radio"], input[type="checkbox"], .ant-radio, .ant-checkbox'));
       const row = await waitFor(rowOf, 12000, 250);
       if (!row) throw new Error(`${pre}không tìm thấy giấy tấm ID ${id} – hộp để nguyên để anh xem.`);
       await sleep(300);
