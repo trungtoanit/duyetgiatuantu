@@ -5241,7 +5241,8 @@ Chỉ trả về JSON array, không giải thích, không markdown. Mẫu: [{"nh
       await waitFor(() => tab.classList.contains('ant-tabs-tab-active'), 4000, 100);
       await sleep(400);
       const paneId = tab.querySelector('.ant-tabs-tab-btn')?.getAttribute('aria-controls');
-      const pane = () => (paneId && m.querySelector(`#${CSS.escape(paneId)}`)) || m;
+      // (không dùng CSS.escape – môi trường user script không có)
+      const pane = () => (paneId && [...m.querySelectorAll('.ant-tabs-tabpane')].find((p) => p.id === paneId)) || m;
       const inpOf = () => [...pane().querySelectorAll('input')].find((x) => /Tìm theo ID/i.test(x.placeholder || '') && x.offsetParent && !x.closest('.ant-tabs-tabpane-hidden'));
       const inp = await waitFor(inpOf, 6000, 150);
       if (!inp) throw new Error(`${pre}không thấy ô Tìm ID ở tab Danh sách giấy tấm.`);
