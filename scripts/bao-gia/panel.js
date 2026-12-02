@@ -24241,20 +24241,21 @@ ${done && x.logs?.length ? `<div style="margin-top:6px;border-top:1px dashed #bb
       const row = (x, i) => {
         const late = Date.now() - (x.lastAt || 0) >= OP_HOUR;
         const d = phoneD(x.phone);
+        const codeA = x.custId ? `<a href="/khach-hang/view/${esc(x.custId)}" target="_blank" data-op-go="${esc(x.custId)}" title="${esc(`ERP: ${x.erpName || ''} – mở trang khách (tab Cơ hội)${x.linkHow === 'auto' ? ' · tự khớp' : ''}`)}" style="color:#2563eb;font-weight:800;text-decoration:none">${esc(x.code || 'ERP')}</a>` : `<a href="#" data-op="link" data-id="${esc(x.id)}" title="Kết nối khách ERP${x.cands ? ` – ${x.cands} gợi ý` : ''}" style="color:#b45309;font-weight:800;text-decoration:none">🔗${x.cands ? x.cands : ''}</a>`;
         const sub = [
-          x.custId ? `<a href="/khach-hang/view/${esc(x.custId)}" target="_blank" data-op-go="${esc(x.custId)}" title="${esc(`ERP: ${x.erpName || ''} – mở trang khách (tab Cơ hội)${x.linkHow === 'auto' ? ' · tự khớp' : ''}`)}" style="color:#2563eb;font-weight:800;text-decoration:none">${esc(x.code || 'ERP')}</a>` : `<a href="#" data-op="link" data-id="${esc(x.id)}" title="Kết nối khách ERP${x.cands ? ` – ${x.cands} gợi ý` : ''}" style="color:#b45309;font-weight:800;text-decoration:none">🔗${x.cands ? x.cands : ''}</a>`,
           x.staff ? `👤 ${esc(x.staff.split(' ').slice(-2).join(' '))}` : '',
           x.phone ? (d.length >= 9 ? `<a href="tel:${d}" style="color:#0f766e;font-weight:700;text-decoration:none">${esc(x.phone)}</a> <a href="https://zalo.me/${d}" target="_blank" rel="noopener" style="text-decoration:none">Zalo</a>` : esc(x.phone)) : '',
           x.val ? `💰 ${esc(x.val)}` : '',
         ].filter(Boolean).join(' · ');
         const rv = revCmp(x);
         const note = x.lastNote || x.note;
-        return `<div class="op-row" style="padding:4px 8px 4px 6px;border-top:1px solid ${x.hot ? '#bbf7d0' : '#f1f5f9'};${x.hot ? 'background:#f0fdf4' : late ? 'background:#fffaf5' : ''}">
-<div style="display:flex;gap:5px;align-items:center;min-width:0"><span style="flex:none;min-width:18px;height:18px;padding:0 3px;box-sizing:border-box;border-radius:999px;background:${late ? '#ffedd5' : '#dcfce7'};color:${late ? '#c2410c' : '#15803d'};font-size:10.5px;font-weight:900;display:inline-grid;place-items:center">${i + 1}</span><b style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12.5px" title="${esc(x.erpName || x.name)}">${esc(x.name)}</b>
+        // 1 dòng gọn: chi tiết (NVKD, SĐT, doanh thu, ghi chú) trong tooltip
+        const tipTxt = (h) => String(h || '').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').trim();
+        const rowTip = [x.erpName || x.name, tipTxt(sub), tipTxt(rv), note ? `💬 ${note}` : ''].filter(Boolean).join('\n');
+        return `<div class="op-row" title="${esc(rowTip)}" style=""padding:4px 8px 4px 6px;border-top:1px solid ${x.hot ? '#bbf7d0' : '#f1f5f9'};${x.hot ? 'background:#f0fdf4' : late ? 'background:#fffaf5' : ''}">
+<div style="display:flex;gap:5px;align-items:center;min-width:0"><span style="flex:none;min-width:18px;height:18px;padding:0 3px;box-sizing:border-box;border-radius:999px;background:${late ? '#ffedd5' : '#dcfce7'};color:${late ? '#c2410c' : '#15803d'};font-size:10.5px;font-weight:900;display:inline-grid;place-items:center">${i + 1}</span><b style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12.5px" title="${esc(rowTip)}">${esc(x.name)}</b><span style="flex:none;font-size:11px;white-space:nowrap">${codeA}</span>
 <span class="op-ago" title="${x.lastAt ? `Liên hệ lần cuối: ${esc(new Date(x.lastAt).toLocaleString('vi-VN'))}${x.lastBy ? ` – ${esc(x.lastBy)}` : ''}` : 'Chưa liên hệ'}" style="flex:none;font-size:10.5px;font-weight:800;white-space:nowrap;color:${late ? '#c2410c' : '#15803d'}">${x.lastAt ? esc(opAgo(x.lastAt)) : '⏰ chưa'}</span>
 <span style="flex:none;display:flex;gap:2px">${ib('done', x, '✅', 'Vừa liên hệ – ghi kết quả', '#15803d', true)}${x.hot ? ib('unhot', x, '↓', 'Bỏ khỏi danh sách có thể chốt', '#64748b') : ib('hot', x, '🔥', 'Có thể chốt – đưa lên khung trên', '#c2410c')}${ib('won', x, '🎉', 'Ra đơn – rời danh sách', '#7c3aed')}${ib('edit', x, '✏️', 'Sửa SĐT / ghi chú', '#475569')}</span></div>
-${sub || note ? `<div style="margin:1px 0 0 23px;font-size:11px;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc(note || '')}">${sub}${note ? `${sub ? ' · ' : ''}<span style="color:#94a3b8">💬 ${esc(note)}</span>` : ''}</div>` : ''}
-${rv ? `<div style="margin:1px 0 0 23px;font-size:11px;color:#64748b">${rv}</div>` : ''}
 ${op.link === x.id ? opLinkBox(x) : ''}${op.act?.id === x.id ? opActBox(x) : ''}</div>`;
       };
       const won = Object.values(op.items || {}).filter((x) => x?.won && !x.del).length;
