@@ -16635,17 +16635,84 @@ Quy tắc:
     const list = peers;
     const head = state === 'q' ? `❓ Có ${info.list.length} giấy rẻ hơn cùng nhóm ${esc(code)} · sóng ${esc(w)}` : state === 'ok' ? `✅ Giấy đang chọn rẻ nhất nhóm ${esc(code)} · sóng ${esc(w)}` : `① Chỉ có 1 giấy trong nhóm ${esc(code)} · sóng ${esc(w)} – nên hỏi thêm NCC khác`;
     const day = (t) => (t ? new Date(t * 1000).toLocaleDateString('vi-VN') : '');
+    const row = (x) => { const dd = x.price - me.price; const cheap = dd < 0; const gc = dd <= 0 ? '#15803d' : '#dc2626'; return `<tr style="border-top:1px solid #f1f5f9;${cheap ? 'background:#f0fdf4' : ''}${x.id === me.id ? 'background:#eff6ff' : ''}"><td style="padding:4px 6px"><b style="color:#2563eb">${x.id}</b> | ${esc(x.name)}</td><td title="${esc(x.prov?.name || '')}" style="font-weight:700">${esc(x.prov?.code || x.prov?.name || '')}</td><td style="text-align:right;font-weight:800;color:${gc}">${x.price.toLocaleString('vi-VN')}</td><td style="text-align:right;color:${gc};${dd === 0 ? 'font-weight:700' : ''}">${x.id === me.id ? '—' : dd === 0 ? '= bằng giá' : `${cheap ? 'rẻ hơn ' : 'đắt hơn '}${Math.abs(dd).toLocaleString('vi-VN')}đ (${Math.round((Math.abs(dd) / me.price) * 100)}%)`}</td><td style="padding-left:6px;color:#64748b">${day(x.updatedAt)}</td><td style="padding-left:6px">${x.id === me.id ? '<b style="color:#1d4ed8;font-size:11.5px;white-space:nowrap">đang chọn</b>' : `<button data-apply="${x.id}" title="Đổi giấy của dòng này sang ID ${x.id} (như Đổi ID hàng loạt nhưng chỉ dòng này)" style="cursor:pointer;border:0;border-radius:6px;padding:2px 8px;font:inherit;font-size:11.5px;font-weight:800;color:#fff;background:${cheap ? 'linear-gradient(90deg,#16a34a,#15803d)' : '#64748b'};white-space:nowrap">Áp dụng</button>`}</td></tr>`; };
+    const THEAD = '<thead><tr style="background:#f8fafc;text-align:left"><th style="padding:4px 6px">ID | Chất liệu giấy</th><th>NCC</th><th style="text-align:right">Đơn giá</th><th style="text-align:right">So với đang chọn</th><th style="padding-left:6px">Cập nhật</th><th></th></tr></thead>';
+    const tb = (k, t) => `<button data-tab="${k}" style="cursor:pointer;border:1px solid #cbd5e1;border-bottom:0;border-radius:8px 8px 0 0;padding:4px 12px;font:inherit;font-size:12.5px;font-weight:800;background:#fff;color:#475569">${t}</button>`;
     pop.innerHTML = `<div style="display:flex;align-items:center;gap:6px;margin-bottom:6px"><b style="flex:1">${head}</b><span data-x style="cursor:pointer;color:#64748b;font-weight:800">✕</span></div>
 <div style="font-size:12px;margin-bottom:6px;padding:4px 8px;border-radius:6px;background:${state === 'q' ? '#fef2f2' : '#f0fdf4'}">Đang chọn: <b style="color:#2563eb">${me.id}</b> | ${esc(me.name)} · <b style="color:${state === 'q' ? '#dc2626' : '#15803d'}">${me.price.toLocaleString('vi-VN')} đ/m2</b> <span style="color:#64748b">· ${esc(me.prov?.name || '')}</span></div>
-<table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead><tr style="background:#f8fafc;text-align:left"><th style="padding:4px 6px">ID | Chất liệu giấy</th><th>NCC</th><th style="text-align:right">Đơn giá</th><th style="text-align:right">So với đang chọn</th><th style="padding-left:6px">Cập nhật</th><th></th></tr></thead>
-<tbody>${list.length ? '' : '<tr><td colspan="6" style="padding:8px;color:#94a3b8;text-align:center">Không có giấy nào khác cùng nhóm (theo NCC đang lọc, giá 90 ngày)</td></tr>'}${list.map((x) => { const dd = x.price - me.price; const cheap = dd < 0; const gc = dd <= 0 ? '#15803d' : '#dc2626'; return `<tr style="border-top:1px solid #f1f5f9;${cheap ? 'background:#f0fdf4' : ''}"><td style="padding:4px 6px"><b style="color:#2563eb">${x.id}</b> | ${esc(x.name)}</td><td title="${esc(x.prov?.name || '')}" style="font-weight:700">${esc(x.prov?.code || x.prov?.name || '')}</td><td style="text-align:right;font-weight:800;color:${gc}">${x.price.toLocaleString('vi-VN')}</td><td style="text-align:right;color:${gc};${dd === 0 ? 'font-weight:700' : ''}">${dd === 0 ? '= bằng giá' : `${cheap ? 'rẻ hơn ' : 'đắt hơn '}${Math.abs(dd).toLocaleString('vi-VN')}đ (${Math.round((Math.abs(dd) / me.price) * 100)}%)`}</td><td style="padding-left:6px;color:#64748b">${day(x.updatedAt)}</td><td style="padding-left:6px"><button data-apply="${x.id}" title="Đổi giấy của dòng này sang ID ${x.id} (như Đổi ID hàng loạt nhưng chỉ dòng này)" style="cursor:pointer;border:0;border-radius:6px;padding:2px 8px;font:inherit;font-size:11.5px;font-weight:800;color:#fff;background:${cheap ? 'linear-gradient(90deg,#16a34a,#15803d)' : '#64748b'};white-space:nowrap">Áp dụng</button></td></tr>`; }).join('')}</tbody></table><div data-st style="margin-top:6px;font-size:12px;font-weight:700"></div>
+<div style="display:flex;gap:4px;border-bottom:1px solid #cbd5e1;margin-bottom:6px">${tb('same', `✅ Cùng nhóm ${esc(code)} (${list.length + 1})`)}${tb('all', '📚 Nhóm giấy tấm')}</div>
+<div data-pane="same"><table style="width:100%;border-collapse:collapse;font-size:12.5px">${THEAD}
+<tbody>${list.length ? '' : '<tr><td colspan="6" style="padding:8px;color:#94a3b8;text-align:center">Không có giấy nào khác cùng nhóm (theo NCC đang lọc, giá 90 ngày)</td></tr>'}${list.map(row).join('')}</tbody></table>
 <div style="margin-top:6px;font-size:11px;color:#94a3b8">${gtQ.provs.size ? `Chỉ NCC đang lọc: ${esc([...gtQ.provs].join(', '))} · ` : ''}giá cập nhật trong ${GT_FRESH_D} ngày · đổi giấy: bấm ID giấy ở cột Kết cấu giấy</div>${(() => {
       const best = state === 'q' ? [...info.list].sort((a, b) => a.price - b.price)[0] : null;
       if (!best) return '';
       const txt = `Đơn hàng này chuyển ${me.id} | ${me.name} thành ${best.id} | ${best.name} nhé em`;
       return `<div style="margin-top:8px;padding:8px 10px;border-radius:10px;background:#eff6ff;border:1px solid #bfdbfe;display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="flex:1;min-width:220px;font-size:12.5px;color:#1e3a8a">💬 <b data-cmt-txt>${esc(txt)}</b></span><button data-cmt="${esc(txt)}" title="Trả lời vào luồng bình luận đang có của báo giá này; chưa có bình luận nào thì đăng bình luận mới" style="cursor:pointer;border:0;border-radius:8px;padding:5px 12px;font:inherit;font-size:12.5px;font-weight:800;color:#fff;background:linear-gradient(90deg,#2563eb,#1d4ed8)">💬 Bình luận</button></div>`;
-    })()}`;
+    })()}</div><div data-pane="all" style="display:none"></div><div data-st style="margin-top:6px;font-size:12px;font-weight:700"></div>`;
     document.body.append(pop);
+    // 📚 Tab Nhóm giấy tấm: trái = các nhóm (mã lớp + sóng, NCC đang lọc, giá 90 ngày), phải = chi tiết giấy của nhóm → Áp dụng đổi luôn
+    const gNow = Date.now() / 1000;
+    const groups = new Map();
+    for (const x of Object.values(gtQ.items)) {
+      if (!x || x.visible === false || !(x.price >= 500) || gNow - (x.updatedAt || 0) >= GT_FRESH_D * 86400 && x.id !== me.id) continue;
+      if (gtQ.provs.size && !gtQ.provs.has(x.prov?.code || '') && x.id !== me.id) continue;
+      const c = gtCode(x.name);
+      if (!c) continue;
+      const k = `${c}|${gtWave(x.name)}`;
+      if (!groups.has(k)) groups.set(k, { k, code: c, w: gtWave(x.name), items: [] });
+      groups.get(k).items.push(x);
+    }
+    const myK = `${code}|${w}`;
+    const gList = [...groups.values()].map((g) => ((g.items.sort((a, b) => a.price - b.price)), (g.min = g.items[0].price), g)).sort((a, b) => (b.k === myK) - (a.k === myK) || (b.w === w) - (a.w === w) || String(a.w).localeCompare(String(b.w)) || a.code.localeCompare(b.code));
+    let gSel = myK;
+    let gQ = '';
+    const drawAll = () => {
+      const pane = pop.querySelector('[data-pane="all"]');
+      const q = gQ.trim().toUpperCase();
+      const shown = gList.filter((g) => !q || g.code.startsWith(q) || g.items.some((x) => String(x.id) === q || x.name.toUpperCase().includes(q)));
+      if (!shown.some((g) => g.k === gSel) && shown[0]) gSel = shown[0].k;
+      const g = groups.get(gSel);
+      const vn = (n) => n.toLocaleString('vi-VN');
+      pane.innerHTML = `<div style="display:flex;gap:10px;align-items:stretch">
+<div style="width:220px;flex:none;display:flex;flex-direction:column;gap:4px"><input data-gq value="${esc(gQ)}" placeholder="🔍 Mã nhóm / ID / tên giấy…" style="padding:4px 8px;border:1px solid #cbd5e1;border-radius:6px;font:inherit;font-size:12px;outline:none">
+<div style="max-height:380px;overflow:auto;border:1px solid #e2e8f0;border-radius:8px">${shown.map((x) => `<div data-grp="${esc(x.k)}" style="cursor:pointer;padding:4px 8px;border-bottom:1px solid #f1f5f9;display:flex;gap:6px;align-items:center;${x.k === gSel ? 'background:#dbeafe;' : ''}${x.k === myK ? 'border-left:3px solid #16a34a;' : ''}"><b style="color:#1d4ed8">${esc(x.code)}</b><span style="color:#64748b;font-size:11.5px">sóng ${esc(x.w || '?')}</span><span style="flex:1"></span><span style="font-size:11.5px;color:#475569">${x.items.length} giấy</span><b style="font-size:11.5px;color:${x.min < me.price ? '#15803d' : '#334155'}">${vn(x.min)}</b></div>`).join('') || '<div style="padding:8px;color:#94a3b8">Không tìm thấy nhóm</div>'}</div></div>
+<div style="flex:1;min-width:0">${g ? `<div style="font-weight:800;margin-bottom:4px">${g.k === myK ? '✅ ' : ''}Nhóm ${esc(g.code)} · sóng ${esc(g.w || '?')} <span style="font-weight:600;color:#64748b;font-size:12px">· ${g.items.length} giấy · ${vn(g.min)}–${vn(g.items[g.items.length - 1].price)} đ/m2</span></div><div style="max-height:370px;overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:12.5px">${THEAD}<tbody>${g.items.map(row).join('')}</tbody></table></div>` : ''}</div></div>
+<div style="margin-top:6px;font-size:11px;color:#94a3b8">Mã nhóm: mỗi chữ số = 1 lớp giấy (1 = 90–100 · 2 = 120–125 · 5 = 140–150 · 6 = 160–165 · 7 = 170–185 · 8 = giấy trắng · 9 = 230–235)${gtQ.provs.size ? ` · chỉ NCC đang lọc: ${esc([...gtQ.provs].join(', '))}` : ''} · giá ${GT_FRESH_D} ngày · Áp dụng = đổi giấy dòng này</div>`;
+    };
+    const setTab = (k) => {
+      lsSet('dgGtTab', k);
+      pop.querySelectorAll('[data-tab]').forEach((b) => {
+        const on = b.dataset.tab === k;
+        b.style.background = on ? '#2563eb' : '#fff';
+        b.style.color = on ? '#fff' : '#475569';
+        b.style.borderColor = on ? '#2563eb' : '#cbd5e1';
+      });
+      pop.querySelector('[data-pane="same"]').style.display = k === 'same' ? '' : 'none';
+      pop.querySelector('[data-pane="all"]').style.display = k === 'all' ? '' : 'none';
+      pop.style.width = k === 'all' ? `${Math.min(940, window.innerWidth - 16)}px` : '620px';
+      pop.style.maxHeight = k === 'all' ? '540px' : '340px';
+      if (k === 'all') drawAll();
+    };
+    pop.addEventListener('click', (e) => {
+      const t = e.target.closest('[data-tab],[data-grp]');
+      if (!t) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (t.dataset.tab) return setTab(t.dataset.tab);
+      gSel = t.dataset.grp;
+      drawAll();
+    });
+    pop.addEventListener('input', (e) => {
+      if (!e.target.matches('[data-gq]')) return;
+      gQ = e.target.value;
+      const pos = e.target.selectionStart;
+      drawAll();
+      const inp = pop.querySelector('[data-gq]');
+      inp.focus();
+      inp.setSelectionRange(pos, pos);
+    });
+    for (const ev of ['keydown', 'keyup', 'keypress']) pop.addEventListener(ev, (e) => { if (e.target.matches?.('[data-gq]')) e.stopPropagation(); });
+    setTab(lsGet('dgGtTab') === 'all' ? 'all' : 'same');
     // luôn bám ngay dưới icon (trang cuộn / đổi cỡ → đặt lại); không đủ chỗ phía dưới thì lật lên trên icon
     const iid = icon.dataset.id;
     const place = () => {
@@ -16689,8 +16756,9 @@ Quy tắc:
     });
     // Áp dụng: đổi giấy của đúng dòng này sang ID đã chọn (bấm ID giấy → Danh sách giấy tấm → nhập ID → chọn → Chọn). Không bấm Cập nhật báo giá.
     const cell = icon.closest('td');
-    pop.querySelectorAll('[data-apply]').forEach((b) =>
-      b.addEventListener('click', async (e) => {
+    pop.addEventListener('click', async (e) => {
+        const b = e.target.closest('[data-apply]');
+        if (!b) return;
         e.preventDefault();
         e.stopPropagation();
         if (pop.dataset.busy) return;
@@ -16714,8 +16782,7 @@ Quy tắc:
           pop.style.opacity = '1';
           delete pop.dataset.busy;
         }
-      }),
-    );
+      });
     setTimeout(() => {
       const off = (e) => {
         if (!pop.contains(e.target) && e.target !== icon) {
