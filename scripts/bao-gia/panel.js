@@ -16704,11 +16704,27 @@ Quy tắc:
       const b = e.currentTarget;
       if (b.disabled) return;
       b.disabled = true;
+      if (!document.getElementById('dg-gsync-css')) document.head.insertAdjacentHTML('beforeend', '<style id="dg-gsync-css">@keyframes dgGsSpin{to{transform:rotate(360deg)}}@keyframes dgGsBar{0%{background-position:0 0}100%{background-position:28px 0}}.dg-gs-spin{display:inline-block;width:12px;height:12px;border:2px solid #bfdbfe;border-top-color:#1d4ed8;border-radius:50%;animation:dgGsSpin .7s linear infinite;vertical-align:-2px;margin-right:6px}.dg-gs-bar{height:4px;border-radius:4px;background:#dbeafe;overflow:hidden;margin:2px 0 6px}.dg-gs-bar>i{display:block;height:100%;width:8%;border-radius:4px;transition:width .3s;background:repeating-linear-gradient(45deg,#2563eb 0 7px,#60a5fa 7px 14px);background-size:28px 100%;animation:dgGsBar .6s linear infinite}</style>');
+      const oldTxt = b.innerHTML;
+      b.style.cursor = 'progress';
+      b.style.background = '#dbeafe';
+      b.innerHTML = '<span class="dg-gs-spin"></span>Đang đồng bộ…';
+      const bar = document.createElement('div');
+      bar.className = 'dg-gs-bar';
+      bar.innerHTML = '<i></i>';
+      b.parentElement.after(bar);
       const st = pop.querySelector('[data-st]');
       st.style.color = '#2563eb';
       st.textContent = '⏳ Đang đọc danh sách giấy tấm trên CRM…';
       try {
-        const n = await gtSyncAll(true, (got, total) => { st.textContent = `⏳ Đang đọc giấy tấm trên CRM… ${got}/${total}`; });
+        const n = await gtSyncAll(true, (got, total) => {
+          const pc = total ? Math.min(100, Math.round((got / total) * 100)) : 0;
+          bar.firstChild.style.width = `${Math.max(8, pc)}%`;
+          b.innerHTML = `<span class="dg-gs-spin"></span>Đang đồng bộ… ${pc}%`;
+          st.textContent = `⏳ Đang đọc giấy tấm trên CRM… ${got}/${total}`;
+        });
+        bar.firstChild.style.width = '100%';
+        b.innerHTML = '<span class="dg-gs-spin"></span>Đang cập nhật…';
         if (n == null) throw new Error('đang có 1 lần đồng bộ khác chạy – đợi chút rồi bấm lại');
         gtQ.at = 0;
         await gtQLoad();
@@ -16731,6 +16747,10 @@ Quy tắc:
         st.style.color = '#dc2626';
         st.textContent = `⚠️ Không đồng bộ được: ${err.message}`;
         b.disabled = false;
+        b.innerHTML = oldTxt;
+        b.style.cursor = 'pointer';
+        b.style.background = '#eff6ff';
+        bar.remove();
       }
     });
     pop.addEventListener('click', (e) => {
