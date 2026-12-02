@@ -5157,8 +5157,9 @@ Chỉ trả về JSON array, không giải thích, không markdown. Mẫu: [{"nh
   if (IS_TOP) setInterval(bqMount, 1500);
   // ---------- 🔁 Đổi ID giấy hàng loạt (cột "Kết cấu giấy"): mỗi dòng bấm ID giấy → hộp "Chọn giấy tấm"
   // → tab "Danh sách giấy tấm" → nhập ID vào ô "Tìm ID" → chọn đúng dòng giấy có ID đó → bấm "Chọn". Không bấm "Cập nhật" của báo giá.
+  const pidCalcModal = () => visModalsTop().find((m) => /Tính giá/.test(m.querySelector('.ant-modal-title')?.textContent || '') && m.querySelector('.ant-modal')?.offsetParent);
   const pidModal = () => visModalsTop().find((m) => /Chọn giấy tấm/.test(m.querySelector('.ant-modal-title')?.textContent || '') && m.querySelector('.ant-modal')?.offsetParent);
-  const pidOf = (cell) => ((cell?.innerText || '').replace(/[❓✅①]/g, '').match(/(\d+)\s*\|/) || [])[1] || ''; // bỏ icon ❓ chèn sau số ID
+  const pidOf = (cell) => pidLink(cell)?.textContent.trim() || ((cell?.innerText || '').replace(/[❓✅①]/g, '').match(/(\d+)\s*\|/) || [])[1] || ''; // icon ❓/😡 (svg có chữ) chèn sau số ID → đọc thẳng ô số ID
   const pidLink = (cell) => cell && ([...cell.querySelectorAll('a')].find((a) => /^\d+$/.test(a.textContent.trim()))
     || [...cell.querySelectorAll('*')].find((e) => !e.children.length && /^\d+$/.test(e.textContent.trim())));
   const pidSetInput = (inp, v) => {
@@ -5170,9 +5171,26 @@ Chỉ trả về JSON array, không giải thích, không markdown. Mẫu: [{"nh
   // Đổi giấy tấm của 1 dòng: bấm ID giấy → tab Danh sách giấy tấm → nhập ID → chọn đúng giấy → Chọn (dùng chung cho Đổi ID hàng loạt và nút Áp dụng ở popup ❓)
   async function pidSwap(cell, id, pre = '') {
       if (pidModal()) throw new Error('Đang có hộp Chọn giấy tấm mở – đóng hộp đó rồi thử lại.');
-      pidLink(cell).click();
+      // Đại Dương: số ID giấy không bấm được – CRM chọn giấy trong hộp "Tính giá carton" (bấm ô Số lượng) → nút "Chọn giấy tấm" → … → Lưu
+      const DD = SITE.key === 'daiduong';
+      let calc = null;
+      if (DD) {
+        const tr = cell.closest('tr');
+        const ths = [...(tr?.closest('table')?.querySelectorAll('thead th') || cell.closest('.ant-table')?.querySelectorAll('thead th') || [])];
+        const qi = ths.findIndex((th) => th.innerText.trim().startsWith('Số lượng'));
+        const qb = qi >= 0 ? tr?.cells[qi]?.querySelector('button') : null;
+        if (!qb) throw new Error(`${pre}không thấy ô Số lượng để mở hộp Tính giá.`);
+        if (pidCalcModal()) throw new Error('Đang có hộp Tính giá mở – đóng hộp đó rồi thử lại.');
+        qb.click();
+        calc = await waitFor(pidCalcModal, 8000, 150);
+        if (!calc) throw new Error(`${pre}bấm Số lượng không mở được hộp Tính giá.`);
+        await sleep(500);
+        const cb = [...calc.querySelectorAll('button')].find((b) => b.innerText.trim() === 'Chọn giấy tấm' && b.offsetParent);
+        if (!cb) throw new Error(`${pre}hộp Tính giá không có nút Chọn giấy tấm.`);
+        cb.click();
+      } else pidLink(cell).click();
       const m = await waitFor(pidModal, 8000, 150);
-      if (!m) throw new Error(`${pre}bấm ID giấy không mở được hộp Chọn giấy tấm.`);
+      if (!m) throw new Error(DD ? `${pre}bấm Chọn giấy tấm không mở được hộp chọn giấy.` : `${pre}bấm ID giấy không mở được hộp Chọn giấy tấm.`);
       await sleep(400);
       const tab = [...m.querySelectorAll('.ant-tabs-tab')].find((x) => x.innerText.trim() === 'Danh sách giấy tấm');
       if (!tab) throw new Error(`${pre}không thấy tab Danh sách giấy tấm.`);
@@ -5195,6 +5213,14 @@ Chỉ trả về JSON array, không giải thích, không markdown. Mẫu: [{"nh
       ok.click();
       const closed = await waitFor(() => !pidModal(), 10000, 200);
       if (!closed) throw new Error(`${pre}CRM chưa đóng hộp sau khi bấm Chọn – xem thông báo trong hộp.`);
+      if (calc) {
+        await sleep(900); // CRM tính lại đơn giá theo giấy mới
+        const save = [...calc.querySelectorAll('.ant-modal-footer button, button')].find((b) => b.innerText.trim() === 'Lưu' && b.offsetParent);
+        if (!save) throw new Error(`${pre}không thấy nút Lưu của hộp Tính giá.`);
+        save.click();
+        const shut = await waitFor(() => !pidCalcModal(), 10000, 200);
+        if (!shut) throw new Error(`${pre}CRM chưa đóng hộp Tính giá sau khi Lưu – xem thông báo trong hộp.`);
+      }
   }
   async function pidRun(btn, id) {
     const pt = productTable();
@@ -6223,6 +6249,15 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
   function crmKpiTiles(wrap, k) {
     const nav = [...document.querySelectorAll('.ant-tabs-nav')].find((x) => /Tất cả/.test(x.innerText) && /Thành công|Chờ xin giá/.test(x.innerText));
     if (!nav) return;
+    // các tab trạng thái luôn hiện đủ (không bị khung KPI đẩy vào nút "…" che mất Duyệt lên đơn / Thành công):
+    // khung tab giữ đủ bề rộng của mình, thiếu chỗ thì khung KPI xuống dòng
+    const nwrap = nav.querySelector(':scope > .ant-tabs-nav-wrap');
+    if (nwrap && nwrap.style.flex !== 'none') {
+      nwrap.style.flex = 'none';
+      nwrap.style.paddingRight = '20px'; // chừa chỗ badge số đếm của tab cuối
+      nav.style.flexWrap = 'wrap';
+      nav.style.rowGap = '6px';
+    }
     let box = nav.querySelector(':scope > [data-dg-kpi]');
     if (!box) {
       box = document.createElement('div');
