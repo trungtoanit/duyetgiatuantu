@@ -16832,6 +16832,54 @@ Quy tắc:
     }
   }
   if (IS_TOP) setInterval(() => gtQMount().catch(() => {}), 2000);
+  // 🔀 Báo giá nhiều option: các dòng cùng sản phẩm (Diễn giải giống hệt + cùng giấy) chỉ khác số lượng → gắn nhãn "Option k/n"
+  // + vạch màu bên trái theo nhóm, để thấy đây là các lựa chọn cho khách (không phải đặt cùng lúc). Chỉ hiển thị, không đổi gì trên CRM.
+  const OPT_COL = ['#7c3aed', '#0891b2', '#db2777', '#ea580c', '#16a34a', '#2563eb'];
+  function optMount() {
+    if (!currentQuoteId()) return;
+    const pt = productTable();
+    if (!pt) return;
+    const rows = [...pt.t.querySelectorAll('tbody tr.ant-table-row')];
+    const info = rows.map((tr) => {
+      const dc = [...tr.cells].find((td) => /\d+\s*D\s*x\s*\d+\s*R/i.test(td.innerText || ''));
+      if (!dc) return null;
+      const txt = [...dc.childNodes].filter((n) => !(n.classList?.contains('dg-opt'))).map((n) => n.textContent || '').join(' ').normalize('NFC').replace(/\s+/g, ' ').trim();
+      const pid = pidOf(paperCell(tr, pt.iKc));
+      return { tr, dc, key: `${txt}#${pid}` };
+    });
+    const groups = new Map();
+    for (const x of info) if (x) groups.has(x.key) ? groups.get(x.key).push(x) : groups.set(x.key, [x]);
+    let gi = 0;
+    const keep = new Set();
+    for (const list of groups.values()) {
+      if (list.length < 2) continue;
+      const col = OPT_COL[gi % OPT_COL.length];
+      const ch = String.fromCharCode(65 + (gi % 26));
+      gi++;
+      list.forEach((x, i) => {
+        const lab = `🔀 Option ${i + 1}/${list.length} · nhóm ${ch}`;
+        let b = x.dc.querySelector(':scope > .dg-opt');
+        keep.add(x.tr);
+        if (b && b.textContent === lab) return;
+        b?.remove();
+        b = document.createElement('span');
+        b.className = 'dg-opt';
+        b.textContent = lab;
+        b.title = `Nhóm ${ch}: ${list.length} dòng cùng sản phẩm + cùng giấy, chỉ khác số lượng → các option báo cho khách chọn`;
+        b.setAttribute('style', `display:inline-block;margin:0 0 3px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:800;color:#fff;background:${col};white-space:nowrap`);
+        x.dc.prepend(b);
+        x.tr.style.boxShadow = `inset 4px 0 0 ${col}`;
+        x.tr.dataset.dgOpt = ch;
+      });
+    }
+    for (const tr of rows) {
+      if (keep.has(tr) || !tr.dataset.dgOpt) continue;
+      tr.querySelectorAll('.dg-opt').forEach((b) => b.remove());
+      tr.style.boxShadow = '';
+      delete tr.dataset.dgOpt;
+    }
+  }
+  if (IS_TOP) setInterval(() => { try { optMount(); } catch {} }, 2000);
 
   // ---------- Tab 📄 Giấy tấm: kho giấy tấm + nhóm do extension tự quản lý (cloud) ----------
   const GT_COLORS = ['#2563eb', '#16a34a', '#d97706', '#dc2626', '#7c3aed', '#0891b2', '#db2777', '#475569'];
