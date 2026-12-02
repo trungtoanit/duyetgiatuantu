@@ -5176,9 +5176,10 @@ Chỉ trả về JSON array, không giải thích, không markdown. Mẫu: [{"nh
       let calc = null;
       if (DD) {
         const tr = cell.closest('tr');
-        const ths = [...(tr?.closest('table')?.querySelectorAll('thead th') || cell.closest('.ant-table')?.querySelectorAll('thead th') || [])];
-        const qi = ths.findIndex((th) => th.innerText.trim().startsWith('Số lượng'));
-        const qb = qi >= 0 ? tr?.cells[qi]?.querySelector('button') : null;
+        // bảng có tiêu đề cố định: thead nằm ở bảng riêng → lấy chỉ số cột từ cả khung .ant-table (productTable)
+        const qi = productTable()?.iQty ?? -1;
+        const qb = (qi >= 0 ? tr?.cells[qi]?.querySelector('button') : null)
+          || [...(tr?.querySelectorAll('button.ant-btn-link') || [])].find((b) => /^[\d.,]+$/.test(b.innerText.trim()));
         if (!qb) throw new Error(`${pre}không thấy ô Số lượng để mở hộp Tính giá.`);
         if (pidCalcModal()) throw new Error('Đang có hộp Tính giá mở – đóng hộp đó rồi thử lại.');
         qb.click();
