@@ -23972,6 +23972,15 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
       }).catch(() => {});
       const got = await kvGet(OP_KEY).catch(() => null);
       op.items = got || op.items;
+      // 🔴 việc quá hạn (kv tasks) – hiện đầu panel
+      kvGet('tasks').then((v) => {
+        const sig = JSON.stringify(v || {}).length;
+        op.tasks = v || {};
+        if (sig !== op.tasksSig) {
+          op.tasksSig = sig;
+          opDraw();
+        }
+      }).catch(() => {});
       // lịch sử đơn (kv orders) → doanh thu tháng này / tháng trước của từng khách ERP (tải lại tối đa 5 phút / lần)
       if (!op.ordAt || Date.now() - op.ordAt > 5 * 60e3) {
         op.ordAt = Date.now();
@@ -24235,7 +24244,11 @@ ${rv ? `<div style="margin:1px 0 0 23px;font-size:11px;color:#64748b">${rv}</div
 ${op.link === x.id ? opLinkBox(x) : ''}${op.act?.id === x.id ? opActBox(x) : ''}</div>`;
       };
       const won = Object.values(op.items || {}).filter((x) => x?.won && !x.del).length;
-      box.innerHTML = `<div style="flex:none;padding:5px 10px;background:linear-gradient(90deg,#16a34a,#15803d);color:#fff;font-weight:900;font-size:12.5px;display:flex;gap:6px;align-items:center"><span style="flex:1">🔥 Có thể chốt đơn <span style="opacity:.85">(${hot.length + sug.length})</span></span>${sugSum ? `<span title="Tổng giá trị các báo giá Gợi ý chốt đơn" style="font-size:11.5px;background:rgba(255,255,255,.2);border-radius:999px;padding:0 7px">Σ ${esc(moneyShortG(sugSum))}</span>` : ''}</div>
+      // 🔴 Việc quá hạn (giao việc): người xem thấy việc của mình / mình giao; quản trị thấy tất cả. Bấm → mở chi tiết việc
+      const overT = Object.values(op.tasks || {}).filter((t) => t?.id && tkVisible(t) && tkOver(t)).filter((t) => !qn || opUn(`${t.title} ${t.to || ''}`).includes(qn)).sort((a, b) => a.due - b.due);
+      const overHtml = overT.length ? `<div style="flex:none;padding:5px 10px;background:linear-gradient(90deg,#dc2626,#b91c1c);color:#fff;font-weight:900;font-size:12.5px">🔴 Việc quá hạn <span style="opacity:.85">(${overT.length})</span></div>
+<div style="flex:0 1 auto;max-height:${op.dock ? '24vh' : '20vh'};overflow:auto;background:#fef2f2">${overT.map((t, i) => `<a href="#" data-op-task="${esc(t.id)}" class="op-r" title="${esc(`${t.title}\nGiao cho: ${t.to || ''}\nHạn: ${tkTime(t.due)}`)}" style="display:flex;gap:6px;align-items:center;padding:4px 10px;border-top:1px solid #fecaca;text-decoration:none;color:#0f172a;font-size:12px"><span style="flex:none;min-width:20px;height:18px;padding:0 4px;box-sizing:border-box;border-radius:999px;background:#fee2e2;color:#b91c1c;font-size:10.5px;font-weight:900;display:inline-grid;place-items:center">${i + 1}</span><span style="flex:none">${tkKind(t)[0]}</span><b style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(t.title || '')}</b><span style="flex:none;color:#64748b;font-size:11px">${esc(String(t.to || '').split(' ').slice(-2).join(' '))}</span><span style="flex:none;color:#dc2626;font-weight:800;font-size:11px;white-space:nowrap">${esc(tkLeft(t))}</span></a>`).join('')}</div>` : '';
+      box.innerHTML = `${overHtml}<div style="flex:none;padding:5px 10px;background:linear-gradient(90deg,#16a34a,#15803d);color:#fff;font-weight:900;font-size:12.5px;display:flex;gap:6px;align-items:center"><span style="flex:1">🔥 Có thể chốt đơn <span style="opacity:.85">(${hot.length + sug.length})</span></span>${sugSum ? `<span title="Tổng giá trị các báo giá Gợi ý chốt đơn" style="font-size:11.5px;background:rgba(255,255,255,.2);border-radius:999px;padding:0 7px">Σ ${esc(moneyShortG(sugSum))}</span>` : ''}</div>
 <div style="flex:0 1 auto;max-height:${op.dock ? '42vh' : '32vh'};overflow:auto;background:#f7fef9">${hot.map(row).join('')}${sug.length ? `<div style="padding:3px 10px;font-size:10.5px;font-weight:800;color:#15803d;background:#dcfce7">📋 Gợi ý chốt đơn (báo giá) · bấm để mở</div>${sug.map(sugRow).join('')}` : ''}${hot.length || sug.length ? '' : '<div style="padding:8px 10px;text-align:center;color:#94a3b8;font-size:12px">Bấm <b>🔥 Có thể chốt</b> ở khách bên dưới để đưa lên đây.</div>'}</div>
 ${head}${form}<div style="padding:6px 10px;border-bottom:1px solid #f1f5f9"><input data-op-q placeholder="🔍 Tìm trong danh sách (tên, mã KH, SĐT, ghi chú…)" value="${esc(op.q)}"></div>${op.ring && due.length ? `<div style="padding:6px 10px;background:#ffedd5;color:#9a3412;font-weight:800;font-size:12.5px">⏰ Đến giờ liên hệ: ${due.length} khách chưa liên hệ trong 1 giờ qua – bắt đầu từ <u>${esc(due[0].name)}</u></div>` : ''}${op.msg ? `<div style="padding:4px 10px;font-size:12px;font-weight:700;color:#b91c1c">${esc(op.msg)}</div>` : ''}
 <div style="flex:none;padding:5px 10px;background:linear-gradient(90deg,#7c3aed,#9333ea);color:#fff;font-weight:900;font-size:12.5px">📞 Cần thúc <span style="opacity:.85">(${list.length})</span> <span style="font-weight:600;font-size:10.5px;opacity:.85">· lâu chưa liên hệ ở trên cùng</span></div><div style="${op.dock ? 'flex:1 1 0;min-height:120px' : 'max-height:min(45vh,420px)'};overflow:auto">${list.map(row).join('') || `<div style="padding:16px;text-align:center;color:#94a3b8">Chưa có công ty nào. Bấm <b>＋</b> để thêm.</div>`}</div>
@@ -24246,6 +24259,12 @@ ${head}${form}<div style="padding:6px 10px;border-bottom:1px solid #f1f5f9"><inp
       }
     }
     async function opClick(e) {
+      const tk = e.target.closest('[data-op-task]');
+      if (tk) {
+        e.preventDefault();
+        e.stopPropagation();
+        return tkDetail(tk.dataset.opTask);
+      }
       const b = e.target.closest('[data-op]');
       if (!b) return;
       e.preventDefault();
