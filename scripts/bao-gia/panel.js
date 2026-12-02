@@ -6434,7 +6434,21 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
         return `<div data-dg-ddet title="${esc(`${tip}\nBấm để xem danh sách chênh lệch từng đơn trong ngày`)}" style="cursor:pointer;display:grid;gap:0;min-width:90px;padding:4px 10px;border-radius:12px;background:${neg ? '#fef2f2' : '#f5f3ff'};border:1.5px solid ${neg ? '#fecaca' : '#ddd6fe'};box-shadow:0 2px 8px rgba(15,23,42,.06);line-height:1.25">
           <span style="font-size:11px;font-weight:700;color:#64748b;white-space:nowrap">📈 ${lab}</span>
           <b style="font-size:18px;font-weight:900;color:${neg ? '#b91c1c' : '#7c3aed'};white-space:nowrap;font-variant-numeric:tabular-nums">${k.dn ? `${neg ? '−' : ''}${big(Math.abs(k.dsum))}` : '–'}${k.dn && k.sum > 0 ? `<span title="Tổng chênh lệch ÷ doanh thu ${kd === 0 ? 'hôm nay' : 'ngày đang xem'} (${money(k.sum)})" style="margin-left:6px;font-size:12px;font-weight:800;color:${neg ? '#b91c1c' : '#6d28d9'};background:${neg ? '#fee2e2' : '#ede9fe'};border-radius:999px;padding:1px 7px;vertical-align:3px">${((k.dsum / k.sum) * 100).toLocaleString('vi-VN', { maximumFractionDigits: 1 })}%</span>` : ''}</b>
-          <span style="font-size:11px;font-weight:700;white-space:nowrap;color:${gap > 0 ? '#b45309' : '#047857'}">${gap > 0 ? `→ còn thiếu ${big(gap)}` : `✓ vượt ${big(-gap)}`}</span></div>`;
+          <span style="font-size:11px;font-weight:700;white-space:nowrap;color:${gap > 0 ? '#b45309' : '#047857'}">${gap > 0 ? `→ còn thiếu ${big(gap)}` : `✓ vượt ${big(-gap)}`}</span>${(() => {
+            // 📊 thanh tiến độ ngày: % chênh lệch đã đạt so với mục tiêu ngày; vạch xám = % giờ làm việc đã qua (7:30–11:30, 12:30–17:00)
+            const p = goal > 0 ? Math.max(0, ((k.dsum || 0) / goal) * 100) : 0;
+            let tp = null;
+            if (kd === 0) {
+              const v = new Date(Date.now() + 7 * 3600e3);
+              const m = v.getUTCHours() * 60 + v.getUTCMinutes();
+              const wk = Math.max(0, Math.min(m, 690) - 450) + Math.max(0, Math.min(m, 1020) - 750);
+              tp = Math.min(100, (wk / 510) * 100);
+            }
+            const col = p >= 100 ? '#16a34a' : tp != null && p < tp ? '#f97316' : '#7c3aed';
+            return `<div title="${esc(`Đạt ${p.toLocaleString('vi-VN', { maximumFractionDigits: 1 })}% mục tiêu ngày (${money(Math.round(goal))})${tp != null ? `\nVạch xám: đã qua ${Math.round(tp)}% giờ làm việc hôm nay – thanh cam = đang chậm hơn nhịp thời gian` : ''}`)}" style="display:flex;align-items:center;gap:6px;margin-top:3px">
+            <div style="position:relative;flex:1;min-width:90px;height:8px;border-radius:99px;background:#ede9fe;overflow:visible"><div style="width:${Math.min(100, p)}%;height:100%;border-radius:99px;background:${col};transition:width .6s"></div>${tp != null ? `<div style="position:absolute;top:-3px;left:calc(${tp}% - 1px);width:2px;height:14px;background:#64748b;border-radius:2px"></div>` : ''}</div>
+            <b style="font-size:11.5px;color:${col};white-space:nowrap">${Math.round(p)}%</b></div>`;
+          })()}</div>`;
       })() +
       // Chênh lệch tháng + dự báo cả tháng theo ngày công (gộp 1 ô, giống ô Doanh thu tháng)
       (() => {
