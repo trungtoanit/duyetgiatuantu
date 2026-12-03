@@ -2090,7 +2090,7 @@ Chỉ trả về JSON array, không giải thích, không markdown. Mẫu: [{"nh
   async function setCellPrice(cell, value) {
     let input = cell.querySelector('input');
     if (!input) {
-      const target = [...cell.querySelectorAll('div, span')].find((e) => e.childElementCount === 0 && /\d/.test(e.textContent) && !e.closest('.dg-nudge, [class*="dg-"]')) || cell;
+      const target = [...cell.querySelectorAll('div, span')].find((e) => e.childElementCount === 0 && /\d/.test(e.textContent) && !dgInside(e, cell)) || cell;
       for (const t of ['mousedown', 'mouseup', 'click', 'dblclick']) target.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true }));
       input = await waitFor(() => cell.querySelector('input'), 1500, 100);
     }
@@ -3212,7 +3212,7 @@ Chỉ trả về JSON array, không giải thích, không markdown. Mẫu: [{"nh
   async function nudgeCell(cell, pct) {
     let input = cell.querySelector('input');
     if (!input) {
-      const target = [...cell.querySelectorAll('div, span')].find((e) => e.childElementCount === 0 && /\d/.test(e.textContent) && !e.closest('.dg-nudge, [class*="dg-"]')) || cell;
+      const target = [...cell.querySelectorAll('div, span')].find((e) => e.childElementCount === 0 && /\d/.test(e.textContent) && !dgInside(e, cell)) || cell;
       for (const t of ['mousedown', 'mouseup', 'click', 'dblclick']) target.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true }));
       input = await waitFor(() => cell.querySelector('input'), 1500, 100);
     }
@@ -7689,13 +7689,18 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
     state.flexoNvl = null;
   }
   // Giá trong ô (ô nhập hoặc chữ) – bỏ chữ của nhãn NVL / nút ±1% do extension gắn vào ô
+  // Phần tử do extension gắn (class dg-…) nằm TRONG ô? – chỉ xét tới ô, không leo lên html (html có class dg-op-dock khi panel Offset neo phải → trước đây mọi chữ bị bỏ, giá đọc ra 0)
+  function dgInside(el, stop) {
+    for (let e = el; e && e !== stop; e = e.parentElement) if (/(^|\s)dg-/.test(typeof e.className === 'string' ? e.className : '')) return true;
+    return false;
+  }
   function sellPriceOf(cell) {
     const inp = cell?.querySelector('input');
     // chỉ lấy chữ của CRM: bỏ mọi phần tử do extension gắn (class dg-…)
     let txt = '';
     if (!inp && cell) {
       const w = cell.ownerDocument.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
-      for (let n = w.nextNode(); n; n = w.nextNode()) if (!n.parentElement?.closest('[class*="dg-"]')) txt += `${n.nodeValue}\n`;
+      for (let n = w.nextNode(); n; n = w.nextNode()) if (!dgInside(n.parentElement, cell)) txt += `${n.nodeValue}\n`;
     }
     const raw = inp ? inp.value : txt.replace(/[✓]?\s*NVL[^\n]*/g, '').replace(/[−+-]\s*\d+\s*%/g, '').replace(/\d+(?:[.,]\d+)?\s*%/g, '');
     return Number(((raw.match(/[\d.,]+/) || ['0'])[0]).replace(/[.,]/g, '')) || 0;
@@ -20207,7 +20212,11 @@ ${msg.khen ? `<div style="margin:16px 30px 0;padding:12px 16px;border-radius:14p
     if (!tok || !ver) throw new Error('chưa thấy phiên đăng nhập CRM');
     const vn = new Date(Date.now() + 7 * 3600e3);
     const to = vn.toISOString().slice(0, 10);
-    const from = `${to.slice(0, 7)}-01`;
+    // như biểu đồ: từ cùng ngày tháng trước tới hôm nay (vd. 03/11 – 03/12)
+    const pm = new Date(Date.UTC(vn.getUTCFullYear(), vn.getUTCMonth() - 1, 1));
+    const last = new Date(Date.UTC(pm.getUTCFullYear(), pm.getUTCMonth() + 1, 0)).getUTCDate();
+    const from = new Date(Date.UTC(pm.getUTCFullYear(), pm.getUTCMonth(), Math.min(vn.getUTCDate(), last))).toISOString().slice(0, 10);
+    const mStart = `${to.slice(0, 7)}-01`;
     const H = { headers: { token: tok, version: ver, 'X-Client-Version': ver } };
     const get = async (p) => {
       const r = await fetch(`${API_BASE}/v1/admin/dashboard/${p}`, H);
@@ -20218,7 +20227,8 @@ ${msg.khen ? `<div style="margin:16px 30px 0;padding:12px 16px;border-radius:14p
     const [q, m] = await Promise.all([get(`quoteDetail/byDate?fromDate=${from}&toDate=${to}&quoteStatus=SUCCESS`), get(`manufacture/byDate?fromDate=${from}&toDate=${to}`)]);
     const sum = (a, k) => a.reduce((t, x) => t + (Number(x[k]) || 0), 0);
     const days = new Set(q.filter((x) => Number(x.totalSale)).map((x) => x.date)).size;
-    return { from, to, rev: sum(q, 'totalSale'), prod: sum(m, 'amount'), days };
+    const inM = (a) => a.filter((x) => String(x.date) >= mStart);
+    return { from, to, rev: sum(q, 'totalSale'), prod: sum(m, 'amount'), days, mRev: sum(inM(q), 'totalSale'), mProd: sum(inM(m), 'amount') };
   }
   async function khMount() {
     if (!IS_TOP || location.pathname !== '/dashboard/ke-hoach' || khBusy) return;
@@ -20244,14 +20254,16 @@ ${msg.khen ? `<div style="margin:16px 30px 0;padding:12px 16px;border-radius:14p
     khBusy = true;
     box.innerHTML = '<span style="color:#64748b">⏳ Đang tải doanh thu tháng này…</span>';
     try {
-      const { to, rev, prod, days } = await khMonth();
+      const { from, to, rev, prod, days, mRev } = await khMonth();
       const vn = (v) => Math.round(v).toLocaleString('vi-VN');
       const ty = (v) => `${(v / 1e9).toLocaleString('vi-VN', { maximumFractionDigits: 2 })} tỷ`;
       const [yy, mm, dd] = to.split('-');
-      box.innerHTML = `<div style="font-weight:800;color:#047857">💰 Doanh thu tháng ${Number(mm)}/${yy} <span style="font-weight:600;color:#64748b;font-size:12px">· 01/${mm} – ${dd}/${mm}</span> <a data-kh-re href="#" title="Tải lại" style="text-decoration:none">⟳</a></div>
+      const [, fm, fd] = from.split('-');
+      box.innerHTML = `<div style="font-weight:800;color:#047857">💰 Doanh thu tháng này <span style="font-weight:600;color:#64748b;font-size:12px">· ${fd}/${fm} – ${dd}/${mm}/${yy} (như biểu đồ)</span> <a data-kh-re href="#" title="Tải lại" style="text-decoration:none">⟳</a></div>
 <div>Trước VAT: <b title="${vn(rev)} đ">${ty(rev)}</b> <span style="color:#94a3b8;font-size:11.5px">(${vn(rev)} đ)</span></div>
 <div style="font-size:15px">Sau VAT ×${String(KH_VAT).replace('.', ',')}: <b style="color:#dc2626" title="${vn(rev * KH_VAT)} đ">${ty(rev * KH_VAT)}</b> <span style="color:#94a3b8;font-size:11.5px">(${vn(rev * KH_VAT)} đ)</span></div>
-<div style="font-size:12px;color:#475569">${days ? `⌀ ${ty(rev / days)}/ngày (${days} ngày có đơn) · ` : ''}🏭 Sản xuất: <b>${ty(prod)}</b> (sau VAT ${ty(prod * KH_VAT)})</div>`;
+<div style="font-size:12px;color:#475569">${days ? `⌀ ${ty(rev / days)}/ngày (${days} ngày có đơn) · ` : ''}🏭 Sản xuất: <b>${ty(prod)}</b> (sau VAT ${ty(prod * KH_VAT)})</div>
+<div style="font-size:11.5px;color:#64748b">📅 Riêng tháng ${Number(mm)} (01/${mm} – ${dd}/${mm}): ${ty(mRev)} trước VAT · ${ty(mRev * KH_VAT)} sau VAT</div>`;
     } catch (e) {
       box.innerHTML = `<span style="color:#dc2626">⚠️ Doanh thu tháng này: ${esc(e.message)}</span> <a data-kh-re href="#" style="text-decoration:none">⟳ thử lại</a>`;
     } finally {
