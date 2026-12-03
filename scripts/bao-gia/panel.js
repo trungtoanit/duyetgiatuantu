@@ -6332,7 +6332,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
   const KPI_MAX_D = 92; // xem lùi tối đa ~3 tháng
   function crmKpiTiles(wrap, k) {
     const nav = [...document.querySelectorAll('.ant-tabs-nav')].find((x) => /Tất cả/.test(x.innerText) && /Thành công|Chờ xin giá/.test(x.innerText));
-    if (!nav) return;
+    if (!nav) return document.querySelector('[data-dg-kpi]')?.remove(); // rời trang Báo giá → bỏ cụm số liệu (có thể nằm ở hàng tiêu đề)
     // các tab trạng thái luôn hiện đủ (không bị khung KPI đẩy vào nút "…" che mất Duyệt lên đơn / Thành công):
     // khung tab giữ đủ bề rộng của mình, thiếu chỗ thì khung KPI xuống dòng
     const nwrap = nav.querySelector(':scope > .ant-tabs-nav-wrap');
@@ -6342,12 +6342,21 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
       nav.style.flexWrap = 'wrap';
       nav.style.rowGap = '6px';
     }
-    let box = nav.querySelector(':scope > [data-dg-kpi]');
+    let box = document.querySelector('[data-dg-kpi]');
+    // màn hình rộng (≥ 1600px, vd. 24 inch): cụm ô số liệu lên hàng tiêu đề "Báo giá", sát bên phải; màn nhỏ: cạnh hàng tab trạng thái
+    const kpiPlace = () => {
+      const head = document.querySelector('.container-header .header-title.dg-ofs-on');
+      const wide = head && window.innerWidth >= 1600;
+      const host = wide ? head : nav;
+      if (box.parentElement !== host) host.append(box);
+      box.style.marginLeft = wide ? 'auto' : '12px';
+    };
+    if (box) kpiPlace();
     if (!box) {
       box = document.createElement('div');
       box.setAttribute('data-dg-kpi', '1');
       box.setAttribute('style', 'display:flex;flex-wrap:nowrap;gap:6px;align-items:center;margin-left:12px;flex:none;white-space:nowrap');
-      nav.append(box);
+      kpiPlace();
       box.addEventListener('click', (e) => {
         const ms = e.target.closest('[data-dg-miss]');
         if (ms) {
