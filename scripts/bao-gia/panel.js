@@ -19338,6 +19338,214 @@ ${msg.khen ? `<div style="margin:16px 30px 0;padding:12px 16px;border-radius:14p
     await img.decode();
     return { img, W, h, marks };
   }
+  // ⚔️ Video kiếm hiệp AI (OpenAI Sora): mỗi lần 1 tuyệt kỹ + khung cảnh ngẫu nhiên. Sora không nhận ảnh có mặt người thật →
+  // AI vẽ cao thủ áo dài nhìn từ xa / sau lưng, extension ghép tên + ảnh + doanh số người #1 lên video (canvas + MediaRecorder, giữ tiếng).
+  const VD_SKILLS = [
+    ['Chốt Đơn Thần Kiếm', 'the martial artist draws a long sword and unleashes a single golden crescent of sword energy that splits a roaring waterfall in half, water freezing mid-air in slow motion'],
+    ['Vạn Đơn Quy Tông Chưởng', 'the martial artist pushes both palms forward and a colossal golden dragon made of glowing energy bursts out and roars across a misty lake, waves rising'],
+    ['Doanh Số Phi Long Bộ', 'the martial artist sprints weightlessly across the tops of swaying bamboo, leaving afterimages, thousands of green leaves swirling in a vortex behind'],
+    ['Phi Đao Vạn Thùng', 'the martial artist spins and hurls a fan of glowing flying daggers that slice through a storm of falling red maple leaves in an autumn valley'],
+    ['Kim Cang Hợp Đồng Quyền', 'on a snowy cliff the martial artist strikes a giant boulder with one fist, it shatters into glowing fragments and a shockwave blasts the snow outward'],
+    ['Thái Cực Khách Hàng Công', 'under a full moon the martial artist performs slow flowing tai chi on a lake surface, the water rising in luminous spirals around the hands'],
+    ['Lôi Điện Báo Giá Kiếm', 'on an ancient temple rooftop in a thunderstorm the martial artist raises a sword to the sky, lightning strikes the blade and is swung down in a blinding arc'],
+    ['Hỏa Phượng Lợi Nhuận Chưởng', 'at sunset over desert dunes the martial artist summons a huge phoenix of fire that soars upward, sand swirling, embers raining down'],
+    ['Thiên Lý Tiếp Thị Cước', 'the martial artist leaps across a deep canyon with a spinning flying kick through a storm of pink cherry blossom petals'],
+    ['Tuyệt Đỉnh Nội Công', 'the martial artist meditates cross-legged on a mountain peak above a sea of clouds, a golden aura grows, then the eyes open and a ring of energy blasts the clouds apart'],
+    ['Song Kiếm Hợp Bích', 'the martial artist wields twin swords in a whirling dance inside a misty pine forest, blue and gold sword trails weaving a glowing lotus pattern'],
+    ['Cuồng Phong Đơn Hàng Côn', 'the martial artist spins a long staff on a grassland under dark clouds, creating a tornado of wind and leaves, then slams it down sending a shockwave'],
+  ];
+  const VD_ROBE = ['flowing white and silver', 'deep crimson and gold', 'jade green', 'black with gold embroidery', 'sky blue', 'royal purple'];
+  function vdWuxiaPrompt(sk) {
+    const robe = VD_ROBE[Math.floor(Math.random() * VD_ROBE.length)];
+    return `Epic cinematic wuxia martial arts film scene, vertical 9:16, shot like a high-budget Chinese martial arts movie. A lone legendary martial arts master in ${robe} hanfu robes with long hair tied up and a flowing sash. ${sk[1]}. Show the master in wide and medium shots, from behind or in silhouette, face never shown in close-up. Dramatic camera: slow push-in, then a sweeping orbit around the master at the climax, speed ramp into slow motion at the moment of impact. Atmospheric mist, volumetric light, flying debris and particles, rich colors, film grain. Audio: epic guzheng and taiko drums building up, whoosh and impact sounds, no dialogue. No text, no subtitles, no logos, no watermarks.`;
+  }
+  async function vdSora(prompt, onSt) {
+    const cfg = await aiCfgGet();
+    if (!cfg.openaiKey) throw new Error('Chưa có OpenAI key – cài ở ⚙️ (hộp 🤖 Hỏi AI)');
+    const H = { authorization: `Bearer ${cfg.openaiKey}` };
+    const t0 = Date.now();
+    let job = null;
+    let lastErr = '';
+    let used = '';
+    for (const model of ['sora-2', 'sora-2-pro']) {
+      const fd = new FormData();
+      fd.append('model', model);
+      fd.append('prompt', prompt);
+      fd.append('seconds', '8');
+      fd.append('size', '720x1280');
+      const r = await fetch('https://api.openai.com/v1/videos', { method: 'POST', headers: H, body: fd });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok && j.id) {
+        job = j;
+        used = model;
+        break;
+      }
+      lastErr = `${model}: ${j.error?.message || `lỗi ${r.status}`}`;
+      if (!/model|not exist|not found|does not have access|verif/i.test(lastErr)) break;
+    }
+    if (!job) throw new Error(`OpenAI: ${lastErr}`);
+    for (let i = 0; i < 200; i++) {
+      if (job.status === 'completed') break;
+      if (job.status === 'failed' || job.status === 'cancelled') throw new Error(`Sora: ${job.error?.message || job.status}`);
+      onSt?.(`🎬 AI đang quay phim kiếm hiệp (${used})… ${Math.round(job.progress || 0)}% · ${Math.round((Date.now() - t0) / 1000)} giây`);
+      await sleep(5000);
+      const r = await fetch(`https://api.openai.com/v1/videos/${job.id}`, { headers: H });
+      job = await r.json().catch(() => job);
+    }
+    if (job.status !== 'completed') throw new Error('Sora quá lâu chưa xong – thử lại sau');
+    onSt?.('⬇️ Đang tải video từ OpenAI…');
+    const r = await fetch(`https://api.openai.com/v1/videos/${job.id}/content`, { headers: H });
+    if (!r.ok) throw new Error(`Không tải được video (lỗi ${r.status})`);
+    const blob = await r.blob();
+    try { aiLogAdd({ at: t0, prov: 'OpenAI', model: used, what: 'Video kiếm hiệp vinh danh', ms: Date.now() - t0, page: location.pathname }); } catch {}
+    return blob;
+  }
+  // Ghép chữ lên video AI: tiêu đề "VÕ LÂM MINH CHỦ", khung cuộn vàng dưới: ảnh + tên #1 + doanh số + tên tuyệt kỹ (hiện dần) → MP4 (giữ tiếng nếu được)
+  async function vdWuxiaCompose(raw, top, skill, onSt) {
+    const v = document.createElement('video');
+    v.src = URL.createObjectURL(raw);
+    v.muted = true;
+    v.playsInline = true;
+    await new Promise((ok, bad) => { v.onloadedmetadata = ok; v.onerror = () => bad(new Error('Không đọc được video AI')); });
+    const W = v.videoWidth || 720;
+    const H = v.videoHeight || 1280;
+    const c = document.createElement('canvas');
+    c.width = W + (W % 2);
+    c.height = H + (H % 2);
+    const x = c.getContext('2d');
+    let av = null;
+    if (top.img) {
+      const du = await Promise.race([rawCall({ type: 'http.dataUrl', url: top.img }).catch(() => ''), sleep(6000).then(() => '')]);
+      if (/^data:image/.test(du || '')) av = await new Promise((ok) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = du; });
+    }
+    const now = new Date();
+    const k = W / 720;
+    const ease = (t) => Math.max(0, Math.min(1, t));
+    const draw = (t) => {
+      x.globalAlpha = 1;
+      x.drawImage(v, 0, 0, c.width, c.height);
+      // tiêu đề trên
+      let a = ease((t - 0.3) / 0.8);
+      x.save();
+      x.globalAlpha = a;
+      const g = x.createLinearGradient(0, 0, 0, 230 * k);
+      g.addColorStop(0, 'rgba(0,0,0,.75)');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      x.fillStyle = g;
+      x.fillRect(0, 0, c.width, 230 * k);
+      x.textAlign = 'center';
+      x.fillStyle = '#fde68a';
+      x.shadowColor = '#b45309';
+      x.shadowBlur = 18 * k;
+      x.font = `900 ${54 * k}px "Times New Roman", serif`;
+      x.fillText('⚔ VÕ LÂM MINH CHỦ ⚔', c.width / 2, 92 * k);
+      x.shadowBlur = 6 * k;
+      x.fillStyle = '#fff';
+      x.font = `700 ${28 * k}px "Times New Roman", serif`;
+      x.fillText(`Tuấn Tú · Tháng ${now.getMonth() + 1}/${now.getFullYear()}`, c.width / 2, 138 * k);
+      x.restore();
+      // khung cuộn dưới
+      a = ease((t - 1.2) / 0.9);
+      if (a > 0) {
+        const bh = 300 * k;
+        const by = c.height - bh - 70 * k + (1 - a) * 60 * k;
+        const bx = 36 * k;
+        const bw = c.width - 72 * k;
+        x.save();
+        x.globalAlpha = a;
+        const bg = x.createLinearGradient(0, by, 0, by + bh);
+        bg.addColorStop(0, 'rgba(69,26,3,.88)');
+        bg.addColorStop(1, 'rgba(20,8,2,.92)');
+        x.fillStyle = bg;
+        x.strokeStyle = '#f59e0b';
+        x.lineWidth = 4 * k;
+        x.shadowColor = '#f59e0b';
+        x.shadowBlur = 24 * k;
+        x.beginPath();
+        x.roundRect(bx, by, bw, bh, 22 * k);
+        x.fill();
+        x.stroke();
+        x.shadowBlur = 0;
+        const r = 92 * k;
+        const cx = bx + 30 * k + r;
+        const cy = by + bh / 2;
+        x.beginPath();
+        x.arc(cx, cy, r + 6 * k, 0, Math.PI * 2);
+        x.fillStyle = '#fbbf24';
+        x.fill();
+        x.save();
+        x.beginPath();
+        x.arc(cx, cy, r, 0, Math.PI * 2);
+        x.clip();
+        if (av) {
+          const s = Math.min(av.naturalWidth, av.naturalHeight);
+          x.drawImage(av, (av.naturalWidth - s) / 2, (av.naturalHeight - s) / 2, s, s, cx - r, cy - r, r * 2, r * 2);
+        } else {
+          x.fillStyle = '#334155';
+          x.fillRect(cx - r, cy - r, r * 2, r * 2);
+          x.fillStyle = '#fff';
+          x.font = `900 ${80 * k}px serif`;
+          x.textAlign = 'center';
+          x.fillText(top.name.split(' ').slice(-1)[0].slice(0, 1).toUpperCase(), cx, cy + 28 * k);
+        }
+        x.restore();
+        x.font = `${44 * k}px serif`;
+        x.textAlign = 'center';
+        x.fillText('👑', cx, cy - r - 4 * k);
+        const tx = cx + r + 26 * k;
+        const tw = bx + bw - tx - 20 * k;
+        x.textAlign = 'left';
+        x.fillStyle = '#fcd34d';
+        x.font = `800 ${26 * k}px "Times New Roman", serif`;
+        x.fillText('ĐỆ NHẤT CAO THỦ', tx, by + 64 * k, tw);
+        x.fillStyle = '#fff';
+        x.shadowColor = '#000';
+        x.shadowBlur = 8 * k;
+        x.font = `900 ${50 * k}px "Times New Roman", serif`;
+        x.fillText(top.name, tx, by + 124 * k, tw);
+        x.fillStyle = '#4ade80';
+        x.font = `900 ${46 * k}px "Times New Roman", serif`;
+        x.fillText(top.amt, tx, by + 184 * k, tw);
+        const a2 = ease((t - 2.2) / 0.8);
+        x.globalAlpha = a * a2;
+        x.fillStyle = '#fde68a';
+        x.font = `italic 800 ${32 * k}px "Times New Roman", serif`;
+        x.fillText(`Tuyệt kỹ: ${skill}`, tx, by + 244 * k, tw);
+        x.restore();
+      }
+    };
+    const mime = typeof MediaRecorder !== 'undefined' && ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4;codecs=avc1.640028', 'video/mp4;codecs=avc1', 'video/mp4'].find((m) => MediaRecorder.isTypeSupported(m));
+    if (!mime) throw new Error('Chrome này chưa hỗ trợ xuất MP4');
+    draw(0);
+    const stream = c.captureStream(30);
+    try {
+      const vs = v.captureStream?.();
+      for (const tr of vs?.getAudioTracks() || []) stream.addTrack(tr);
+    } catch {}
+    const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 8e6 });
+    const chunks = [];
+    rec.ondataavailable = (e) => { if (e.data?.size) chunks.push(e.data); };
+    const done = new Promise((ok, bad) => { rec.onstop = ok; rec.onerror = (e) => bad(e.error || new Error('lỗi khi ghép video')); });
+    await v.play();
+    rec.start(500);
+    await new Promise((ok) => {
+      const step = () => {
+        draw(v.currentTime);
+        onSt?.(`🎞 Đang ghép tên + doanh số vào video… ${Math.round((v.currentTime / (v.duration || 8)) * 100)}% (giữ nguyên tab này)`);
+        if (v.ended || v.currentTime >= (v.duration || 8) - 0.02) return ok();
+        window.setTimeout(step, 1000 / 30);
+      };
+      step();
+      v.onended = ok;
+    });
+    draw(v.duration || 8);
+    await sleep(200);
+    rec.stop();
+    await done;
+    stream.getTracks().forEach((t) => t.stop());
+    URL.revokeObjectURL(v.src);
+    return new Blob(chunks, { type: 'video/mp4' });
+  }
   async function vdOpen(btn) {
     const card = vdCard();
     const list = card ? vdRead(card) : [];
@@ -19364,6 +19572,7 @@ ${msg.khen ? `<div style="margin:16px 30px 0;padding:12px 16px;border-radius:14p
       <button data-dl style="${bt};background:#dcfce7;color:#15803d">⬇️ Tải ảnh</button>
       <button data-gif style="${bt};background:linear-gradient(90deg,#f59e0b,#db2777);color:#fff" title="Xuất GIF động (pháo giấy, #1 phát sáng, người cuối nhấp nháy) → tải về máy, kéo / đính kèm file vào Zalo">🎞 Tải GIF động</button>
       <button data-mp4 style="${bt};background:linear-gradient(90deg,#7c3aed,#2563eb);color:#fff" title="Xuất video MP4 (mượt 30 khung/giây, 8 giây: pháo giấy, #1 phát sáng, người cuối nhấp nháy) → tải về máy, gửi Zalo dạng video">🎬 Tải MP4</button>
+      <button data-wx style="${bt};background:linear-gradient(90deg,#7f1d1d,#b45309);color:#fde68a" title="AI (OpenAI Sora) quay 1 cảnh phim kiếm hiệp 8 giây, mỗi lần 1 tuyệt kỹ khác nhau, rồi ghép tên + ảnh + doanh số người #1 → tải MP4 gửi Zalo. Tốn phí OpenAI (~0,8 USD / video), mất 1–4 phút.">⚔️ Video kiếm hiệp AI</button>
       <button data-x style="${bt};background:#fff;border:1px solid #cbd5e1">Đóng</button>
     </div>
     <div data-st style="font-size:12px;color:#64748b"></div>
@@ -19420,6 +19629,37 @@ ${msg.khen ? `<div style="margin:16px 30px 0;padding:12px 16px;border-radius:14p
         st(`⚠️ Không tạo được GIF: ${e.message}`);
       } finally {
         gb.disabled = false;
+      }
+    };
+    $('[data-wx]').onclick = async () => {
+      const wb = $('[data-wx]');
+      if (wb.disabled) return;
+      const sk = VD_SKILLS[Math.floor(Math.random() * VD_SKILLS.length)];
+      if (!confirm(`⚔️ Tạo video kiếm hiệp vinh danh ${list[0].name}\nTuyệt kỹ lần này: ${sk[0]}\n\nDùng OpenAI Sora (sora-2, 8 giây) – tốn khoảng 0,8 USD trên key OpenAI, mất 1–4 phút. Tiếp tục?`)) return;
+      wb.disabled = true;
+      const old = wb.textContent;
+      wb.textContent = '⏳ Đang quay…';
+      try {
+        const raw = await vdSora(vdWuxiaPrompt(sk), st);
+        let out = raw;
+        try {
+          out = await vdWuxiaCompose(raw, list[0], sk[0], st);
+        } catch (e) {
+          st(`⚠️ Không ghép được chữ (${e.message}) – tải video gốc của AI`);
+          await sleep(1500);
+        }
+        const u = URL.createObjectURL(out);
+        $('[data-pv]').innerHTML = `<video src="${u}" autoplay loop controls playsinline style="max-width:100%;max-height:80vh;border:1px solid #e2e8f0;border-radius:8px;background:#000"></video>`;
+        const a = document.createElement('a');
+        a.href = u;
+        a.download = `kiem-hiep-${list[0].name.replace(/\s+/g, '-')}-${new Date().toISOString().slice(0, 10)}.mp4`;
+        a.click();
+        st(`✓ Đã tải video kiếm hiệp – tuyệt kỹ “${sk[0]}” (${(out.size / 1048576).toFixed(1)} MB). Trong Zalo bấm 📎 đính kèm file để gửi. Bấm lại để ra tuyệt kỹ khác.`);
+      } catch (e) {
+        st(`⚠️ Không tạo được video kiếm hiệp: ${e.message}`);
+      } finally {
+        wb.disabled = false;
+        wb.textContent = old;
       }
     };
     $('[data-mp4]').onclick = async () => {
