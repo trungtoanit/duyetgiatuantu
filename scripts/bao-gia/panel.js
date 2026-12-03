@@ -24538,7 +24538,7 @@ ${done && x.logs?.length ? `<div style="margin-top:6px;border-top:1px dashed #bb
       const pos = lsJ('dgOpPos', null);
       box.style.cssText = op.dock
         ? 'position:fixed;z-index:2147482000;right:0;top:0;bottom:0;width:360px;display:flex;flex-direction:column;background:#fff;border-left:1.5px solid #c4b5fd;box-shadow:-6px 0 20px rgba(15,23,42,.12);font:13px/1.4 -apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#0f172a;overflow:hidden'
-        : `position:fixed;z-index:2147482000;${pos ? `left:${pos.x}px;top:${pos.y}px` : 'right:16px;bottom:16px'};width:360px;max-width:calc(100vw - 16px);background:#fff;border:1.5px solid #c4b5fd;border-radius:14px;box-shadow:0 14px 36px rgba(15,23,42,.28);font:13px/1.4 -apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#0f172a;overflow:hidden`;
+        : `position:fixed;z-index:2147482000;${pos ? `left:${Math.max(0, Math.min(pos.x, window.innerWidth - 368))}px;top:${Math.max(0, Math.min(pos.y, window.innerHeight - 120))}px;max-height:${window.innerHeight - Math.max(0, Math.min(pos.y, window.innerHeight - 120)) - 8}px` : 'right:16px;bottom:16px;max-height:calc(100vh - 24px)'};display:flex;flex-direction:column;width:360px;max-width:calc(100vw - 16px);background:#fff;border:1.5px solid #c4b5fd;border-radius:14px;box-shadow:0 14px 36px rgba(15,23,42,.28);font:13px/1.4 -apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#0f172a;overflow:hidden`;
       if (op.dock && !op.open) box.style.bottom = 'auto';
       document.documentElement.classList.toggle('dg-op-dock', !!(op.dock && op.open));
       box.classList.toggle('ring', !!op.ring);
