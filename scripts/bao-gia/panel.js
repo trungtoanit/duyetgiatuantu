@@ -24990,6 +24990,28 @@ ${done && x.logs?.length ? `<div style="margin-top:6px;border-top:1px dashed #bb
       if (JSON.stringify(arr) !== JSON.stringify(lsJ('dgOpSug', []))) lsW('dgOpSug', arr);
       return arr;
     }
+    // vẽ lại panel nhưng GIỮ NGUYÊN ô tìm đang gõ (không thay phần tử): thay innerHTML làm ô mất focus giữa chừng
+    // → bộ gõ tiếng Việt (Telex/VNI – macOS, Unikey, EVKey) bị ngắt, chữ có dấu không ra
+    function opSetHtml(box, html) {
+      const q = document.activeElement;
+      const wrap = q?.matches?.('[data-op-q]') && box.contains(q) ? [...box.children].find((c) => c.contains(q)) : null;
+      if (!wrap) {
+        box.innerHTML = html;
+        return;
+      }
+      const tpl = document.createElement('template');
+      tpl.innerHTML = html;
+      const nw = [...tpl.content.children].find((c) => c.querySelector('[data-op-q]'));
+      if (!nw) {
+        box.innerHTML = html;
+        return;
+      }
+      [...box.childNodes].forEach((c) => c !== wrap && c.remove());
+      const kids = [...tpl.content.childNodes];
+      const k = kids.indexOf(nw);
+      wrap.before(...kids.slice(0, k));
+      wrap.after(...kids.slice(k + 1));
+    }
     function opDraw() {
       if (op.drag) {
         op.redraw = true; // đang kéo thả dòng → vẽ lại sau khi thả
@@ -25102,11 +25124,11 @@ ${op.link === x.id ? opLinkBox(x) : ''}${op.act?.id === x.id ? opActBox(x) : ''}
       const overT = Object.values(op.tasks || {}).filter((t) => t?.id && tkVisible(t) && tkOver(t)).filter((t) => !qn || opUn(`${t.title} ${t.to || ''}`).includes(qn)).sort((a, b) => a.due - b.due);
       const overHtml = overT.length ? `<div style="flex:none;padding:5px 10px;background:linear-gradient(90deg,#dc2626,#b91c1c);color:#fff;font-weight:900;font-size:12.5px">🔴 Việc quá hạn <span style="opacity:.85">(${overT.length})</span></div>
 <div style="flex:0 1 auto;max-height:${op.dock ? '13vh' : '11vh'};overflow:auto;background:#fef2f2">${overT.map((t, i) => `<a href="#" data-op-task="${esc(t.id)}" class="op-r" title="${esc(`${t.title}\nGiao cho: ${t.to || ''}\nHạn: ${tkTime(t.due)} (${tkLeft(t)})`)}" style="display:flex;gap:6px;align-items:center;padding:4px 10px;border-top:1px solid #fecaca;text-decoration:none;color:#0f172a;font-size:12px"><span style="flex:none;min-width:20px;height:18px;padding:0 4px;box-sizing:border-box;border-radius:999px;background:#fee2e2;color:#b91c1c;font-size:10.5px;font-weight:900;display:inline-grid;place-items:center">${i + 1}</span><span style="flex:none">${tkKind(t)[0]}</span><b style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(t.title || '')}</b></a>`).join('')}</div>` : '';
-      box.innerHTML = `${overHtml}<div style="flex:none;padding:5px 10px;background:linear-gradient(90deg,#16a34a,#15803d);color:#fff;font-weight:900;font-size:12.5px;display:flex;gap:6px;align-items:center"><span style="flex:1">🔥 Có thể chốt đơn <span style="opacity:.85">(${hot.length + sug.length})</span></span>${sugSum ? `<span title="Tổng giá trị các báo giá Gợi ý chốt đơn" style="font-size:11.5px;background:rgba(255,255,255,.2);border-radius:999px;padding:0 7px">Σ ${esc(moneyShortG(sugSum))}</span>` : ''}</div>
+      opSetHtml(box, `${overHtml}<div style="flex:none;padding:5px 10px;background:linear-gradient(90deg,#16a34a,#15803d);color:#fff;font-weight:900;font-size:12.5px;display:flex;gap:6px;align-items:center"><span style="flex:1">🔥 Có thể chốt đơn <span style="opacity:.85">(${hot.length + sug.length})</span></span>${sugSum ? `<span title="Tổng giá trị các báo giá Gợi ý chốt đơn" style="font-size:11.5px;background:rgba(255,255,255,.2);border-radius:999px;padding:0 7px">Σ ${esc(moneyShortG(sugSum))}</span>` : ''}</div>
 <div style="flex:0 1 auto;max-height:${op.dock ? '34vh' : '28vh'};overflow:auto;background:#f7fef9">${hot.map(row).join('')}${sug.length ? `<div style="padding:3px 10px;font-size:10.5px;font-weight:800;color:#15803d;background:#dcfce7">📋 Gợi ý chốt đơn (báo giá) · bấm để mở</div>${sug.map(sugRow).join('')}` : ''}${hot.length || sug.length ? '' : '<div style="padding:8px 10px;text-align:center;color:#94a3b8;font-size:12px">Bấm <b>🔥 Có thể chốt</b> ở khách bên dưới để đưa lên đây.</div>'}</div>
 ${head}${form}<div style="padding:6px 10px;border-bottom:1px solid #f1f5f9"><input data-op-q placeholder="🔍 Tìm trong danh sách (tên, mã KH, SĐT, ghi chú…)" value="${esc(op.q)}"></div>${op.ring && due.length ? `<div style="padding:6px 10px;background:#ffedd5;color:#9a3412;font-weight:800;font-size:12.5px">⏰ Đến giờ liên hệ: ${due.length} khách chưa liên hệ trong 1 giờ qua – bắt đầu từ <u>${esc(due[0].name)}</u></div>` : ''}${op.msg ? `<div style="padding:4px 10px;font-size:12px;font-weight:700;color:#b91c1c">${esc(op.msg)}</div>` : ''}
 <div style="flex:none;padding:5px 10px;background:linear-gradient(90deg,#7c3aed,#9333ea);color:#fff;font-weight:900;font-size:12.5px">📞 Cần thúc <span style="opacity:.85">(${list.length})</span> <span style="font-weight:600;font-size:10.5px;opacity:.85">· lâu chưa liên hệ ở trên cùng · kéo số để đổi thứ tự</span></div><div style="flex:1 1 0;min-height:120px;overflow:auto">${list.map(row).join('') || `<div style="padding:16px;text-align:center;color:#94a3b8">Chưa có công ty nào. Bấm <b>＋</b> để thêm.</div>`}</div>
-<div style="flex:none;padding:5px 10px;border-top:1px solid #ede9fe;font-size:11px;color:#64748b;display:flex;gap:6px;align-items:center"><span title="Danh sách lưu trên cloud – máy nào mở CRM cũng thấy; tự tải lại mỗi phút">☁️ ${op.syncAt ? `đồng bộ ${new Date(op.syncAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}` : 'đang đồng bộ…'} <a href="#" data-op="sync" title="Tải lại từ cloud ngay">↻</a></span><span style="flex:1">${workTime() ? `🔔 Nhắc lần tới: ${next > Date.now() ? new Date(next).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : 'sắp tới'}` : '🔕 Ngoài giờ làm việc – không nhắc'}</span>${won ? `<span>🎉 ${won} đã ra đơn</span>` : ''}</div>`;
+<div style="flex:none;padding:5px 10px;border-top:1px solid #ede9fe;font-size:11px;color:#64748b;display:flex;gap:6px;align-items:center"><span title="Danh sách lưu trên cloud – máy nào mở CRM cũng thấy; tự tải lại mỗi phút">☁️ ${op.syncAt ? `đồng bộ ${new Date(op.syncAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}` : 'đang đồng bộ…'} <a href="#" data-op="sync" title="Tải lại từ cloud ngay">↻</a></span><span style="flex:1">${workTime() ? `🔔 Nhắc lần tới: ${next > Date.now() ? new Date(next).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : 'sắp tới'}` : '🔕 Ngoài giờ làm việc – không nhắc'}</span>${won ? `<span>🎉 ${won} đã ra đơn</span>` : ''}</div>`);
       if (op.add && op.custs?.length) {
         const dl = document.getElementById('dg-op-dl');
         if (dl && !dl.children.length) dl.innerHTML = op.custs.slice(0, 20000).map((c) => `<option value="${esc(c.name)}">${esc([c.code, c.phone, c.staff].filter(Boolean).join(' · '))}</option>`).join('');
@@ -25330,17 +25352,26 @@ ${direct || canSub ? `<textarea data-p-note rows="2" placeholder="Ghi chú kết
       if (!t.closest?.('#dg-op')) return;
       if (t.matches('[data-op-q]')) {
         op.q = t.value;
+        if (e.isComposing) return; // đang gõ dấu (bộ gõ IME) → lọc khi gõ xong chữ (compositionend)
         const pos = t.selectionStart;
         opDraw();
         const i = document.querySelector('#dg-op [data-op-q]');
-        i?.focus();
-        i?.setSelectionRange(pos, pos);
+        if (i && i !== t) {
+          i.focus();
+          i.setSelectionRange(pos, pos);
+        }
       } else if (t.matches('[data-op-lq]')) {
         op.lq = t.value;
         const x = op.items[op.link];
         const r = document.querySelector('#dg-op [data-op-lres]');
         if (x && r) r.innerHTML = opLinkRes(x, op.lq.trim() ? opCands(op.lq) : []);
       }
+    }, true);
+    document.addEventListener('compositionend', (e) => {
+      const t = e.target;
+      if (!t.matches?.('#dg-op [data-op-q]')) return;
+      op.q = t.value;
+      opDraw();
     }, true);
     // dán nhiều dòng vào ô tên (input 1 dòng mất xuống dòng) → đổi thành textarea khi dán
     document.addEventListener('paste', (e) => {
