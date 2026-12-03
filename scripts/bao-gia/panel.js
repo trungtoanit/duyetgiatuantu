@@ -3220,18 +3220,46 @@ Chỉ trả về JSON array, không giải thích, không markdown. Mẫu: [{"nh
   }
   // Nút −1% / +1% ở tiêu đề cột "Giá thực bán": áp dụng cho TẤT CẢ các dòng của báo giá (lần lượt từng dòng)
   let nudging = false;
-  async function nudgeAll(t, idx, pct, btns) {
-    if (nudging) return;
+  // Lấy lại bảng + vị trí cột "Giá thực bán" ngay lúc bấm (CRM vẽ lại bảng / Tùy chỉnh cột / cột thêm sau → vị trí cũ sai, nút bấm không ăn).
+  // Vị trí tính theo colSpan của các ô tiêu đề cùng hàng (ô gộp cột không làm lệch).
+  function nudgeTi(t, idx) {
+    const pt = pageProductTable() || t;
+    const th = [...pt.querySelectorAll('thead th')].find((x) => /^Giá thực bán/i.test(x.innerText.trim()));
+    if (!th) return [t, idx];
+    let col = 0;
+    for (const x of th.parentElement.children) {
+      if (x === th) break;
+      col += x.colSpan || 1;
+    }
+    return [pt, col];
+  }
+  // ô của 1 dòng theo vị trí cột (tính cả colSpan)
+  function nudgeCellAt(tr, col) {
+    let c = 0;
+    for (const td of tr.cells) {
+      if (c === col) return td;
+      c += td.colSpan || 1;
+      if (c > col) return null;
+    }
+    return null;
+  }
+  async function nudgeAll(t0, idx0, pct, btns) {
+    if (nudging) return -1;
     nudging = true;
     btns.forEach((b) => (b.disabled = true));
+    let n = 0;
     try {
+      const [t, idx] = nudgeTi(t0, idx0);
       const rows = [...t.querySelectorAll('.ant-table-tbody tr')].filter((tr) => !tr.classList.contains('ant-table-measure-row'));
       for (const tr of rows) {
-        const cell = tr.cells[idx];
+        const cell = nudgeCellAt(tr, idx);
         if (!cell || !/\d/.test(cell.innerText + (cell.querySelector('input')?.value || ''))) continue;
+        const before = cell.querySelector('input')?.value || cell.innerText;
         await nudgeCell(cell, pct);
         await sleep(150);
+        if ((cell.querySelector('input')?.value || cell.innerText) !== before) n++;
       }
+      return n;
     } finally {
       nudging = false;
       btns.forEach((b) => (b.disabled = false));
@@ -3283,10 +3311,14 @@ Chỉ trả về JSON array, không giải thích, không markdown. Mẫu: [{"nh
         b.className = pct > 0 ? 'p' : 'm';
         // không để bấm nút làm bảng sắp xếp theo cột
         for (const ev of ['mousedown', 'mouseup', 'pointerdown']) b.addEventListener(ev, (e) => e.stopPropagation());
-        b.addEventListener('click', (e) => {
+        b.addEventListener('click', async (e) => {
           e.preventDefault();
           e.stopPropagation();
-          nudgeAll(t, idx, pct, btns);
+          const n = await nudgeAll(t, idx, pct, btns);
+          const g = th.querySelector('.dg-nudge-head > button:last-child');
+          if (!g || n < 0) return;
+          g.textContent = n ? `✓ ${label} · ${n} dòng` : `⚠️ ${label}: không đổi được dòng nào`;
+          setTimeout(() => (g.textContent = '⚙️ Chỉnh giá'), n ? 2500 : 5000);
         });
         btns.push(b);
         box.append(b);
@@ -3301,7 +3333,7 @@ Chỉ trả về JSON array, không giải thích, không markdown. Mẫu: [{"nh
       plus.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        openAddAmount(t, idx, [...btns, plus]);
+        openAddAmount(...nudgeTi(t, idx), [...btns, plus]);
       });
       if (cfg.showAmt) box.append(plus);
       // ⟲ Giá gần nhất: lấy cột "Giá gần nhất" của từng dòng điền vào "Giá thực bán" (dòng giá gần nhất = 0 thì bỏ qua)
@@ -3315,16 +3347,17 @@ Chỉ trả về JSON array, không giải thích, không markdown. Mẫu: [{"nh
         e.preventDefault();
         e.stopPropagation();
         if (nudging) return;
-        const lIdx = [...t.querySelectorAll('thead th')].findIndex((x) => /^Giá gần nhất/i.test(x.innerText.trim()));
+        const [T, I] = nudgeTi(t, idx);
+        const lIdx = [...T.querySelectorAll('thead th')].findIndex((x) => /^Giá gần nhất/i.test(x.innerText.trim()));
         if (lIdx < 0) return alert('Không thấy cột "Giá gần nhất".');
         nudging = true;
         const all = [...btns, plus, last];
         all.forEach((b) => (b.disabled = true));
         let n = 0;
         try {
-          for (const tr of [...t.querySelectorAll('.ant-table-tbody tr')].filter((x) => !x.classList.contains('ant-table-measure-row'))) {
+          for (const tr of [...T.querySelectorAll('.ant-table-tbody tr')].filter((x) => !x.classList.contains('ant-table-measure-row'))) {
             const v = Number(String(tr.cells[lIdx]?.innerText || '').replace(/[^\d]/g, '')) || 0;
-            const cell = tr.cells[idx];
+            const cell = nudgeCellAt(tr, I);
             if (!v || !cell) continue;
             await setCellPrice(cell, v);
             n++;
@@ -3348,7 +3381,7 @@ Chỉ trả về JSON array, không giải thích, không markdown. Mẫu: [{"nh
       cost.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        openAddCost(t, idx, [...btns, plus, last, cost]);
+        openAddCost(...nudgeTi(t, idx), [...btns, plus, last, cost]);
       });
       box.append(cost);
       // Gọn: tiêu đề chỉ còn 1 nút "⚙️ Chỉnh giá" – bấm mở bảng các thao tác (−x% / +x% / ＋đ / ⟲ Gần nhất) + Cài đặt
