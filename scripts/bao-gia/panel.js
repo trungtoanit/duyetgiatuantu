@@ -20186,6 +20186,103 @@ ${msg.khen ? `<div style="margin:16px 30px 0;padding:12px 16px;border-radius:14p
     }
   }
   if (IS_TOP) setTimeout(rjAuto, 800);
+  // ---------- 💰 Dashboard KH: Doanh thu tháng này ở góc biểu đồ "lũy tiến doanh số" ----------
+  // Biểu đồ (ECharts) lũy tiến ~30 ngày gần nhất, số TRƯỚC VAT. Rê chuột ảo dọc trục X để đọc tooltip từng ngày →
+  // doanh thu tháng này = lũy kế ngày cuối − lũy kế ngày cuối tháng trước (nếu biểu đồ có); sau VAT = × 1,08. Chỉ đọc.
+  const KH_VAT = 1.08;
+  let khBusy = false;
+  let khSig = '';
+  function khCard() {
+    const h = [...document.querySelectorAll('div, span, h1, h2, h3, h4, h5')].find((e) => e.childElementCount === 0 && /^Biểu đồ lũy tiến doanh số/i.test(e.textContent.trim()));
+    if (!h) return null;
+    let c = h.parentElement;
+    for (let i = 0; i < 8 && c && !c.querySelector('[_echarts_instance_], canvas'); i++) c = c.parentElement;
+    const chart = c?.querySelector('[_echarts_instance_]') || c?.querySelector('canvas')?.parentElement?.parentElement;
+    return chart ? { h, card: c, chart } : null;
+  }
+  // "17,190,123,456.67" / "17.190.123.456,67" / "17190123456" → số (phần lẻ 1–2 chữ số sau dấu cuối là thập phân)
+  const khNum = (t) => {
+    const m = String(t).match(/\d[\d.,]*/);
+    if (!m) return 0;
+    const v = m[0].replace(/[.,]$/, '');
+    const dec = v.match(/[.,](\d{1,2})$/);
+    const int = (dec ? v.slice(0, -dec[0].length) : v).replace(/[.,]/g, '');
+    return Number(int) + (dec ? Number(`0.${dec[1]}`) : 0) || 0;
+  };
+  async function khScan(chart) {
+    const root = chart.querySelector('canvas')?.parentElement || chart;
+    const r = root.getBoundingClientRect();
+    if (!r.width || !r.height) return null;
+    const tipEl = () => [...chart.querySelectorAll('div')].find((d) => /Đơn hàng/.test(d.textContent) && d.style.position === 'absolute' && d.style.display !== 'none' && d.style.opacity !== '0');
+    const fire = (type, x, y) => root.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, view: window }));
+    const pts = new Map();
+    const y = r.top + r.height * 0.55;
+    for (let x = r.left + 4; x < r.right - 2; x += 10) {
+      fire('mousemove', x, y);
+      await sleep(25);
+      const t = tipEl()?.innerText || '';
+      const d = t.match(/(\d{4})-(\d\d)-(\d\d)/);
+      if (!d) continue;
+      const line = (k) => (t.split('\n').find((l) => l.includes(k)) || '').replace(k, '');
+      const v = { order: khNum(line('Đơn hàng')), prod: khNum(line('Sản xuất')) };
+      if (v.order || v.prod) pts.set(d[0], v);
+    }
+    fire('mousemove', r.right + 200, r.bottom + 200);
+    fire('mouseout', r.right + 200, r.bottom + 200);
+    root.dispatchEvent(new MouseEvent('mouseleave', { bubbles: false }));
+    return pts.size ? pts : null;
+  }
+  async function khMount() {
+    if (!IS_TOP || location.pathname !== '/dashboard/ke-hoach' || khBusy) return;
+    const k = khCard();
+    if (!k) return;
+    const sig = k.chart.getAttribute('_echarts_instance_') || 'c';
+    let box = k.card.querySelector('.dg-kh-rev');
+    if (box && khSig === sig) return;
+    khSig = sig;
+    if (!box) {
+      box = document.createElement('div');
+      box.className = 'dg-kh-rev';
+      box.setAttribute('style', 'float:right;margin:-4px 0 0 12px;padding:8px 14px;border-radius:12px;background:linear-gradient(135deg,#ecfdf5,#eff6ff);border:1px solid #86efac;font:13px/1.45 -apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#0f172a;min-width:280px;text-align:right');
+      box.addEventListener('click', (e) => {
+        if (!e.target.closest('[data-kh-re]')) return;
+        e.preventDefault();
+        khSig = '';
+        khMount();
+      });
+      const head = k.h.closest('.ant-card-head') || k.h.parentElement;
+      head.prepend(box);
+    }
+    khBusy = true;
+    box.innerHTML = '<span style="color:#64748b">⏳ Đang đọc doanh thu tháng này từ biểu đồ…</span>';
+    await sleep(1500); // chờ biểu đồ vẽ xong hiệu ứng
+    try {
+      const pts = await khScan(k.chart);
+      if (!pts) throw new Error('không đọc được số trên biểu đồ');
+      const days = [...pts.keys()].sort();
+      const last = days[days.length - 1];
+      const mStart = `${last.slice(0, 7)}-01`;
+      const prev = days.filter((d) => d < mStart).pop();
+      const p0 = prev ? pts.get(prev) : { order: 0, prod: 0 };
+      const cur = pts.get(last);
+      const rev = cur.order - p0.order;
+      const prod = cur.prod - p0.prod;
+      const firstIn = days.find((d) => d >= mStart);
+      const exact = !!prev || firstIn === mStart;
+      const vn = (v) => Math.round(v).toLocaleString('vi-VN');
+      const ty = (v) => `${(v / 1e9).toLocaleString('vi-VN', { maximumFractionDigits: 2 })} tỷ`;
+      const [yy, mm, dd] = last.split('-');
+      box.innerHTML = `<div style="font-weight:800;color:#047857">💰 Doanh thu tháng ${Number(mm)}/${yy} <span style="font-weight:600;color:#64748b;font-size:12px">· lũy kế đến ${dd}/${mm}</span> <a data-kh-re href="#" title="Đọc lại từ biểu đồ" style="text-decoration:none">⟳</a></div>
+<div>Trước VAT: <b title="${vn(rev)} đ">${ty(rev)}</b> <span style="color:#94a3b8;font-size:11.5px">(${vn(rev)} đ)</span></div>
+<div style="font-size:15px">Sau VAT ×${String(KH_VAT).replace('.', ',')}: <b style="color:#dc2626" title="${vn(rev * KH_VAT)} đ">${ty(rev * KH_VAT)}</b> <span style="color:#94a3b8;font-size:11.5px">(${vn(rev * KH_VAT)} đ)</span></div>
+<div style="font-size:12px;color:#475569">🏭 Sản xuất tháng này: <b>${ty(prod)}</b> (sau VAT ${ty(prod * KH_VAT)})${!exact ? ` · <span style="color:#d97706">biểu đồ bắt đầu từ ${firstIn.split('-').reverse().join('/')}</span>` : ''}</div>`;
+    } catch (e) {
+      box.innerHTML = `<span style="color:#dc2626">⚠️ Doanh thu tháng này: ${esc(e.message)}</span> <a data-kh-re href="#" style="text-decoration:none">⟳ thử lại</a>`;
+    } finally {
+      khBusy = false;
+    }
+  }
+  if (IS_TOP) setInterval(() => khMount().catch(() => {}), 3000);
   // ---------- 🏭 Việc Thành phẩm theo bảng "10 ngày doanh số + báo cáo TP" (/dashboard/ke-hoach) ----------
   // Tổng Báo cáo TP < tổng Báo giá → sản xuất yếu hơn kinh doanh; ngày làm việc gần nhất (trừ Chủ nhật) dưới trung bình → hỏi tình hình.
   // Thứ 2–7 từ 8 giờ đọc 1 lần / ngày, ghi kv 'tpCheck' (YYYY-MM-DD) → quy tắc 'tp' tạo việc giao cho nhóm Zalo, luồng nhắc việc gửi tin vào nhóm.
