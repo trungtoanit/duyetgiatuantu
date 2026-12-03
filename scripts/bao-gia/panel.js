@@ -5221,6 +5221,14 @@ Chỉ trả về JSON array, không giải thích, không markdown. Mẫu: [{"nh
     const ok = await waitFor(() => !pcell()?.querySelector('input') && digits(pcell()?.querySelector('.editable')?.textContent) === digits(old), 5000, 150);
     if (!ok) throw new Error(`${pre}chưa nhập lại được Giá thực bán cũ ${old} – kiểm tra ô giá dòng này.`);
   }
+  // CRM hỏi "Giấy này đã N ngày chưa cập nhật. Bạn có muốn tiếp tục?" → vẫn đổi: tự bấm Tiếp tục
+  function pidStaleOk() {
+    const c = [...document.querySelectorAll('.ant-modal-confirm, .ant-modal')].find((x) => x.offsetParent !== null && /chưa cập nhật/i.test(x.innerText || '') && /tiếp tục/i.test(x.innerText || ''));
+    const b = c && [...c.querySelectorAll('button')].find((y) => /^Tiếp tục$/i.test(y.innerText.trim()));
+    if (!b) return false;
+    b.click();
+    return true;
+  }
   async function pidSwap(cell, id, pre = '') {
     try {
       await pidSwap0(cell, id, pre);
@@ -5292,14 +5300,14 @@ Chỉ trả về JSON array, không giải thích, không markdown. Mẫu: [{"nh
       if (!ok) throw new Error(`${pre}không thấy nút Chọn.`);
       if (ok.disabled) throw new Error(`${pre}nút Chọn chưa bấm được (chưa chọn được giấy ${id}).`);
       ok.click();
-      const closed = await waitFor(() => !pidModal(), 10000, 200);
+      const closed = await waitFor(() => (pidStaleOk(), !pidModal()), 15000, 200);
       if (!closed) throw new Error(`${pre}CRM chưa đóng hộp sau khi bấm Chọn – xem thông báo trong hộp.`);
       if (calc) {
         await sleep(900); // CRM tính lại đơn giá theo giấy mới
         const save = [...calc.querySelectorAll('.ant-modal-footer button, button')].find((b) => b.innerText.trim() === 'Lưu' && b.offsetParent);
         if (!save) throw new Error(`${pre}không thấy nút Lưu của hộp Tính giá.`);
         save.click();
-        const shut = await waitFor(() => !pidCalcModal(), 10000, 200);
+        const shut = await waitFor(() => (pidStaleOk(), !pidCalcModal()), 15000, 200);
         if (!shut) throw new Error(`${pre}CRM chưa đóng hộp Tính giá sau khi Lưu – xem thông báo trong hộp.`);
         if (keep) await pidKeepPrice(keep, pre);
       }
