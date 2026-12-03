@@ -19115,7 +19115,7 @@ ${(() => {
     for (const a of leaves) {
       // khối nhỏ nhất quanh số tiền có chữ tên (1 số tiền duy nhất)
       let box = a.parentElement;
-      const nameIn = (b) => [...b.querySelectorAll('*')].filter((e) => !e.children.length && e !== a && !a.contains(e)).map((e) => e.textContent.trim()).filter((t) => t && !VD_AMT.test(t) && !/^\d+$/.test(t) && /\p{L}{2}/u.test(t) && !/^Top\s*\d/i.test(t));
+      const nameIn = (b) => [...b.querySelectorAll('*')].filter((e) => !e.children.length && e !== a && !a.contains(e) && !e.closest('.dg-vd')).map((e) => e.textContent.trim()).filter((t) => t && !VD_AMT.test(t) && !/^\d+$/.test(t) && /\p{L}{2}/u.test(t) && !/^Top\s*\d/i.test(t));
       while (box && box !== card && !nameIn(box).length) box = box.parentElement;
       if (!box || box === card) continue;
       const name = nameIn(box)[0].replace(/\s+/g, ' ');
@@ -19124,6 +19124,7 @@ ${(() => {
       // ảnh đại diện nằm ở khối bên cạnh: lấy ở khối cha nếu khối cha chỉ có đúng 1 số tiền
       for (let p = box.parentElement, k = 0; !img && p && p !== card && k < 3 && vdAmts(p).length === 1; p = p.parentElement, k++) img = imgIn(p);
       const v = { name, amt: vdTxt(a), val: vdVal(vdTxt(a)), img: img ? img.currentSrc || img.src : '' };
+      Object.defineProperty(v, 'el', { value: a }); // ô số tiền (không liệt kê) – để gắn nhãn tăng/giảm theo ngày
       // bục 1-2-3 (tên ngắn "Văn Thịnh") và danh sách #4… là người khác nhau; 2 người có thể cùng số tiền → chỉ gộp khi trùng tên
       if (!byName.has(v.name)) byName.set(v.name, v);
     }
@@ -19781,10 +19782,70 @@ ${msg.khen ? `<div style="margin:16px 30px 0;padding:12px 16px;border-radius:14p
       col.append(sp);
     });
   }
+  // 📈 Doanh số từng ngày: mỗi lần mở dashboard lưu số của từng người lên cloud (kv 'vdDaily' = { 'YYYY-MM-DD': { tên: số, _at } }),
+  // so với ngày gần nhất trước đó (thường là hôm qua) → nhãn xanh "▲ +x" nếu tăng, đỏ "⚠ chưa tăng" nếu không tăng.
+  const VD_DAY_KEY = 'vdDaily';
+  const vdDay = { data: null, loading: false, savedSig: '', savedAt: 0 };
+  const vdToday = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+  const vdTr = (n) => (Math.abs(n) >= 1e9 ? `${(n / 1e9).toFixed(2).replace(/\.?0+$/, '')} tỷ` : `${(n / 1e6).toFixed(2).replace(/\.?0+$/, '')} triệu`);
+  function vdDaily(card) {
+    if (!vdDay.data) {
+      if (!vdDay.loading) {
+        vdDay.loading = true;
+        kvGet(VD_DAY_KEY).then((v) => { vdDay.data = v || {}; }).catch(() => { vdDay.data = {}; }).finally(() => { vdDay.loading = false; });
+      }
+      return;
+    }
+    const list = vdRead(card).filter((x) => x.val > 0);
+    if (list.length < 3) return;
+    const today = vdToday();
+    const snap = Object.fromEntries(list.map((x) => [x.name, x.val]));
+    // lưu lên cloud khi số đổi (tối đa 1 lần/phút)
+    const sig = JSON.stringify(snap);
+    if (sig !== vdDay.savedSig && Date.now() - vdDay.savedAt > 60e3) {
+      vdDay.savedSig = sig;
+      vdDay.savedAt = Date.now();
+      const row = { ...(vdDay.data[today] || {}), ...snap, _at: Date.now() };
+      vdDay.data[today] = row;
+      kvMerge(VD_DAY_KEY, { [today]: row }).catch(() => {});
+    }
+    const prevDay = Object.keys(vdDay.data).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && d < today).sort().pop();
+    const prev = prevDay ? vdDay.data[prevDay] : null;
+    const [, pm, pd] = (prevDay || '').split('-');
+    const lbl = prevDay ? `${pd}/${pm}` : '';
+    for (const x of list) {
+      const a = x.el;
+      if (!a?.isConnected) continue;
+      let b = a.nextElementSibling?.classList.contains('dg-vd-delta') ? a.nextElementSibling : null;
+      if (!b) {
+        b = document.createElement('div');
+        b.className = 'dg-vd dg-vd-delta';
+        a.after(b);
+      }
+      const p = prev && typeof prev[x.name] === 'number' ? prev[x.name] : null;
+      let html;
+      let tip;
+      if (p == null) {
+        html = `<span style="color:#94a3b8">· chưa có số ${prevDay ? lbl : 'hôm qua'}</span>`;
+        tip = prevDay ? `Ngày ${lbl} chưa lưu số của ${x.name}` : 'Chưa có số ngày trước – mai sẽ so được';
+      } else {
+        // số giảm (sang tháng mới, bảng tính lại từ 0) → phần tăng = số hiện tại
+        const d = x.val >= p ? x.val - p : x.val;
+        html = d > 0
+          ? `<span style="color:#15803d;background:#dcfce7;border-radius:999px;padding:0 6px">▲ +${vdTr(d)} so ${lbl}</span>`
+          : `<span style="color:#fff;background:#dc2626;border-radius:999px;padding:0 6px">⚠ chưa tăng so ${lbl}</span>`;
+        tip = `${lbl}: ${vdTr(p)} → hôm nay: ${vdTr(x.val)}`;
+      }
+      if (b.innerHTML !== html) b.innerHTML = html;
+      b.title = tip;
+      b.setAttribute('style', 'font-size:11px;font-weight:700;line-height:18px;margin-top:2px;white-space:nowrap;letter-spacing:0');
+    }
+  }
   function vdMount() {
     if (location.pathname !== '/dashboard') return;
     const card = vdCard();
     if (card) try { vdDance(card); } catch {}
+    if (card) try { vdDaily(card); } catch {}
     if (!card || card.querySelector('.dg-vd')) return;
     const b = document.createElement('button');
     b.type = 'button';
