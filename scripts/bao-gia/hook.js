@@ -212,7 +212,21 @@
     set.call(inp, String(value ?? ''));
     inp.dispatchEvent(new Event('input', { bubbles: true }));
     inp.dispatchEvent(new Event('change', { bubbles: true }));
-    if (blur) setTimeout(() => inp.blur(), 200); // ô sửa tại chỗ của bảng (Giá thực bán…) lưu khi rời ô
+    // ô sửa tại chỗ của bảng (Giá thực bán…) lưu khi rời ô / Enter. Cửa sổ Chrome không ở trước (đang làm app khác)
+    // thì focus()/blur() không phát sự kiện → React không lưu: phát thẳng focusout/blur cho React, kèm Enter dự phòng.
+    if (blur) {
+      setTimeout(() => {
+        if (!inp.isConnected) return;
+        inp.blur();
+        if (!inp.isConnected) return;
+        inp.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+        inp.dispatchEvent(new FocusEvent('blur'));
+        setTimeout(() => {
+          if (!inp.isConnected) return;
+          for (const t of ['keydown', 'keypress', 'keyup']) inp.dispatchEvent(new KeyboardEvent(t, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, charCode: t === 'keypress' ? 13 : 0, bubbles: true, cancelable: true }));
+        }, 300);
+      }, 200);
+    }
   });
 
   // Trang đăng nhập: Chrome giấu mật khẩu tự điền tới khi người dùng chạm trang → lấy tài khoản đã lưu qua
