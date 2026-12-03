@@ -24478,6 +24478,7 @@ ${done && x.logs?.length ? `<div style="margin-top:6px;border-top:1px dashed #bb
       el.addEventListener('pointerdown', (e) => {
         const h = e.target.closest('[data-op-drag]');
         if (!h || e.target.closest('button')) return;
+        if (op.dock) return; // luôn ghim bên phải (đẩy trang sang trái) – không kéo ra nổi
         e.preventDefault();
         if (op.dock) {
           // đang ghim bên phải → kéo ra thành panel nổi
@@ -24527,6 +24528,7 @@ ${done && x.logs?.length ? `<div style="margin-top:6px;border-top:1px dashed #bb
       return arr;
     }
     function opDraw() {
+      op.dock = true; // panel luôn ghim bên phải, trang web dời sang trái chừa chỗ
       const hideTo = lsJ('dgOpHide', 0);
       const el = document.getElementById('dg-op');
       if (hideTo > Date.now() || /^\/login/.test(location.pathname)) {
@@ -24562,7 +24564,7 @@ ${done && x.logs?.length ? `<div style="margin-top:6px;border-top:1px dashed #bb
       const head = `<div data-op-drag title="Kéo để di chuyển" style="cursor:move;user-select:none;display:flex;align-items:center;gap:6px;padding:7px 10px;background:linear-gradient(90deg,#7c3aed,#9333ea);color:#fff">
 <b style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">🎯 Khách Offset cần thúc <span style="opacity:.85">(${all.length})</span></b>${due.length ? `<span title="Khách chưa liên hệ trong 1 giờ qua" style="flex:none;background:#f97316;border-radius:999px;padding:0 7px;font-size:11px;font-weight:900">⏰ ${due.length}</span>` : ''}
 <button data-op="add" title="Thêm công ty" style="border:0;background:rgba(255,255,255,.2);color:#fff;border-radius:6px;padding:1px 7px;font-weight:900">＋</button>
-<button data-op="dock" title="${op.dock ? 'Bỏ ghim – thành panel nổi kéo thả được' : 'Ghim bên phải (trang dời sang trái)'}" style="border:0;background:rgba(255,255,255,${op.dock ? '.45' : '.2'});color:#fff;border-radius:6px;padding:1px 6px;font-size:11.5px">📌</button>
+<button data-op="dock" hidden title="${op.dock ? 'Bỏ ghim – thành panel nổi kéo thả được' : 'Ghim bên phải (trang dời sang trái)'}" style="border:0;background:rgba(255,255,255,${op.dock ? '.45' : '.2'});color:#fff;border-radius:6px;padding:1px 6px;font-size:11.5px">📌</button>
 <button data-op="hide" title="Ẩn 30 phút" style="border:0;background:rgba(255,255,255,.2);color:#fff;border-radius:6px;padding:1px 7px;font-weight:800;font-size:11.5px">😴 30′</button>
 <button data-op="min" title="${op.open ? 'Thu gọn' : 'Mở rộng'}" style="border:0;background:rgba(255,255,255,.2);color:#fff;border-radius:6px;padding:1px 7px;font-weight:900">${op.open ? '▁' : '▢'}</button></div>`;
       if (!op.open) {
