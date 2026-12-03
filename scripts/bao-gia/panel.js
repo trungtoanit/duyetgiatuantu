@@ -24342,7 +24342,39 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
       const m = d.getUTCHours() * 60 + d.getUTCMinutes();
       return d.getUTCDay() !== 0 && m >= 450 && m <= 1050;
     };
-    const opList = () => Object.values(op.items || {}).filter((x) => x?.name && !x.del && !x.won).sort((a, b) => (a.lastAt || 0) - (b.lastAt || 0) || (a.addedAt || 0) - (b.addedAt || 0));
+    // thứ tự: ord (kéo thả tay, đồng bộ cloud) nếu có, không thì theo lần liên hệ cuối (lâu nhất / chưa liên hệ ở trên); ✅ liên hệ xong → bỏ ord → xuống cuối
+    const opKey = (x) => (x.ord != null ? x.ord : x.lastAt || 0);
+    const opList = () => Object.values(op.items || {}).filter((x) => x?.name && !x.del && !x.won).sort((a, b) => opKey(a) - opKey(b) || (a.addedAt || 0) - (b.addedAt || 0));
+    // ↕️ kéo dòng id tới trước / sau dòng tid trong "Cần thúc" → đặt ord mới (giữa 2 dòng kề; trùng thì đánh số lại cả danh sách)
+    async function opMove(id, tid, after) {
+      const arr = opList().filter((x) => !x.hot && x.id !== id);
+      const ti = arr.findIndex((x) => x.id === tid);
+      if (ti < 0 || !op.items[id]) return opDraw();
+      const at = ti + (after ? 1 : 0);
+      const prev = arr[at - 1];
+      const next = arr[at];
+      const kp = prev && opKey(prev);
+      const kn = next && opKey(next);
+      const patch = {};
+      if (prev && next && kp < kn) patch[id] = (kp + kn) / 2;
+      else if (!prev && next) patch[id] = kn - 1;
+      else if (prev && !next) patch[id] = kp + 1;
+      else {
+        arr.splice(at, 0, op.items[id]);
+        arr.forEach((x, i) => {
+          if (x.ord !== i + 1) patch[x.id] = i + 1;
+        });
+      }
+      const body = {};
+      for (const [k, v] of Object.entries(patch)) body[k] = op.items[k] = { ...op.items[k], ord: v };
+      if (!Object.keys(body).length) return opDraw();
+      lsW('dgOpItems', op.items);
+      opDraw();
+      await kvMerge(OP_KEY, body).then(() => (op.syncAt = Date.now())).catch((e) => {
+        op.msg = `⚠️ ${e.message}`;
+      });
+      opDraw();
+    }
     const opDue = () => opList().filter((x) => Date.now() - (x.lastAt || 0) >= OP_HOUR);
     // danh sách nhập sẵn (1 lần, đánh dấu _seed1 trên cloud – xoá / ra đơn rồi không tự thêm lại)
     const OP_SEEDS = [];
@@ -24506,6 +24538,63 @@ ${done && x.logs?.length ? `<div style="margin-top:6px;border-top:1px dashed #bb
         document.addEventListener('pointermove', mv);
         document.addEventListener('pointerup', up);
       });
+      // ↕️ kéo thả dòng "Cần thúc": nắm vào số thứ tự → cả dòng kéo được
+      const dropMark = (r, pos) => {
+        el.querySelectorAll('[data-op-row][data-op-over]').forEach((y) => {
+          if (y !== r) {
+            y.removeAttribute('data-op-over');
+            y.style.boxShadow = '';
+          }
+        });
+        if (!r) return;
+        r.setAttribute('data-op-over', pos);
+        r.style.boxShadow = pos === 'after' ? 'inset 0 -3px 0 #7c3aed' : 'inset 0 3px 0 #7c3aed';
+      };
+      el.addEventListener('pointerdown', (e) => {
+        const g = e.target.closest('[data-op-grip]');
+        const r = g?.closest('[data-op-row]');
+        if (r) r.draggable = true;
+      });
+      el.addEventListener('pointerup', (e) => {
+        const r = e.target.closest('[data-op-row][draggable="true"]');
+        if (r && !op.drag) r.draggable = false;
+      });
+      el.addEventListener('dragstart', (e) => {
+        const r = e.target.closest?.('[data-op-row]');
+        if (!r || !r.draggable) return;
+        op.drag = r.dataset.opRow;
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', op.drag);
+        setTimeout(() => (r.style.opacity = '.4'), 0);
+      });
+      el.addEventListener('dragover', (e) => {
+        if (!op.drag) return;
+        const r = e.target.closest('[data-op-row]');
+        if (!r || r.dataset.opRow === op.drag) return dropMark(null);
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        const b = r.getBoundingClientRect();
+        dropMark(r, e.clientY > b.top + b.height / 2 ? 'after' : 'before');
+      });
+      el.addEventListener('drop', (e) => {
+        if (!op.drag) return;
+        e.preventDefault();
+        const r = el.querySelector('[data-op-row][data-op-over]');
+        const id = op.drag;
+        const tid = r?.dataset.opRow;
+        const after = r?.dataset.opOver === 'after';
+        op.drag = null;
+        dropMark(null);
+        if (tid && tid !== id) opMove(id, tid, after);
+        else opDraw();
+      });
+      el.addEventListener('dragend', () => {
+        if (!op.drag) return; // đã thả (drop xử lý)
+        op.drag = null;
+        dropMark(null);
+        op.redraw = false;
+        opDraw();
+      });
       el.addEventListener('click', opClick);
       el.addEventListener('submit', opSubmit);
       el.addEventListener('focusin', (e) => {
@@ -24528,6 +24617,10 @@ ${done && x.logs?.length ? `<div style="margin-top:6px;border-top:1px dashed #bb
       return arr;
     }
     function opDraw() {
+      if (op.drag) {
+        op.redraw = true; // đang kéo thả dòng → vẽ lại sau khi thả
+        return;
+      }
       op.dock = true; // panel luôn ghim bên phải, trang web dời sang trái chừa chỗ
       const hideTo = lsJ('dgOpHide', 0);
       const el = document.getElementById('dg-op');
@@ -24624,8 +24717,8 @@ ${done && x.logs?.length ? `<div style="margin-top:6px;border-top:1px dashed #bb
         // 1 dòng gọn: chi tiết (NVKD, SĐT, doanh thu, ghi chú) trong tooltip
         const tipTxt = (h) => String(h || '').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').trim();
         const rowTip = [x.erpName || x.name, tipTxt(sub), tipTxt(rv), note ? `💬 ${note}` : ''].filter(Boolean).join('\n');
-        return `<div class="op-row" title="${esc(rowTip)}" style=""padding:4px 8px 4px 6px;border-top:1px solid ${x.hot ? '#bbf7d0' : '#f1f5f9'};${x.hot ? 'background:#f0fdf4' : late ? 'background:#fffaf5' : ''}">
-<div style="display:flex;gap:5px;align-items:center;min-width:0"><span style="flex:none;min-width:18px;height:18px;padding:0 3px;box-sizing:border-box;border-radius:999px;background:${late ? '#ffedd5' : '#dcfce7'};color:${late ? '#c2410c' : '#15803d'};font-size:10.5px;font-weight:900;display:inline-grid;place-items:center">${i + 1}</span><b style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12.5px" title="${esc(rowTip)}">${esc(x.name)}</b><span style="flex:none;font-size:11px;white-space:nowrap">${codeA}</span>
+        return `<div class="op-row"${x.hot ? '' : ` data-op-row="${esc(x.id)}"`} title="${esc(rowTip)}" style=""padding:4px 8px 4px 6px;border-top:1px solid ${x.hot ? '#bbf7d0' : '#f1f5f9'};${x.hot ? 'background:#f0fdf4' : late ? 'background:#fffaf5' : ''}">
+<div style="display:flex;gap:5px;align-items:center;min-width:0"><span${x.hot ? '' : ' data-op-grip title="Kéo số này lên / xuống để đổi thứ tự (máy nào cũng thấy)"'} style="flex:none;${x.hot ? '' : 'cursor:grab;'}min-width:18px;height:18px;padding:0 3px;box-sizing:border-box;border-radius:999px;background:${late ? '#ffedd5' : '#dcfce7'};color:${late ? '#c2410c' : '#15803d'};font-size:10.5px;font-weight:900;display:inline-grid;place-items:center">${i + 1}</span><b style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12.5px" title="${esc(rowTip)}">${esc(x.name)}</b><span style="flex:none;font-size:11px;white-space:nowrap">${codeA}</span>
 <span class="op-ago" title="${x.lastAt ? `Liên hệ lần cuối: ${esc(new Date(x.lastAt).toLocaleString('vi-VN'))}${x.lastBy ? ` – ${esc(x.lastBy)}` : ''}` : 'Chưa liên hệ'}" style="flex:none;font-size:10.5px;font-weight:800;white-space:nowrap;color:${late ? '#c2410c' : '#15803d'}">${x.lastAt ? esc(opAgo(x.lastAt)) : '⏰ chưa'}</span>
 <span style="flex:none;display:flex;gap:2px">${ib('done', x, '✅', 'Vừa liên hệ – ghi kết quả', '#15803d', true)}${x.hot ? ib('unhot', x, '↓', 'Bỏ khỏi danh sách có thể chốt', '#64748b') : ib('hot', x, '🔥', 'Có thể chốt – đưa lên khung trên', '#c2410c')}${ib('won', x, '🎉', 'Ra đơn – rời danh sách', '#7c3aed')}${ib('edit', x, '✏️', 'Sửa SĐT / ghi chú', '#475569')}</span></div>
 ${op.link === x.id ? opLinkBox(x) : ''}${op.act?.id === x.id ? opActBox(x) : ''}</div>`;
@@ -24638,7 +24731,7 @@ ${op.link === x.id ? opLinkBox(x) : ''}${op.act?.id === x.id ? opActBox(x) : ''}
       box.innerHTML = `${overHtml}<div style="flex:none;padding:5px 10px;background:linear-gradient(90deg,#16a34a,#15803d);color:#fff;font-weight:900;font-size:12.5px;display:flex;gap:6px;align-items:center"><span style="flex:1">🔥 Có thể chốt đơn <span style="opacity:.85">(${hot.length + sug.length})</span></span>${sugSum ? `<span title="Tổng giá trị các báo giá Gợi ý chốt đơn" style="font-size:11.5px;background:rgba(255,255,255,.2);border-radius:999px;padding:0 7px">Σ ${esc(moneyShortG(sugSum))}</span>` : ''}</div>
 <div style="flex:0 1 auto;max-height:${op.dock ? '34vh' : '28vh'};overflow:auto;background:#f7fef9">${hot.map(row).join('')}${sug.length ? `<div style="padding:3px 10px;font-size:10.5px;font-weight:800;color:#15803d;background:#dcfce7">📋 Gợi ý chốt đơn (báo giá) · bấm để mở</div>${sug.map(sugRow).join('')}` : ''}${hot.length || sug.length ? '' : '<div style="padding:8px 10px;text-align:center;color:#94a3b8;font-size:12px">Bấm <b>🔥 Có thể chốt</b> ở khách bên dưới để đưa lên đây.</div>'}</div>
 ${head}${form}<div style="padding:6px 10px;border-bottom:1px solid #f1f5f9"><input data-op-q placeholder="🔍 Tìm trong danh sách (tên, mã KH, SĐT, ghi chú…)" value="${esc(op.q)}"></div>${op.ring && due.length ? `<div style="padding:6px 10px;background:#ffedd5;color:#9a3412;font-weight:800;font-size:12.5px">⏰ Đến giờ liên hệ: ${due.length} khách chưa liên hệ trong 1 giờ qua – bắt đầu từ <u>${esc(due[0].name)}</u></div>` : ''}${op.msg ? `<div style="padding:4px 10px;font-size:12px;font-weight:700;color:#b91c1c">${esc(op.msg)}</div>` : ''}
-<div style="flex:none;padding:5px 10px;background:linear-gradient(90deg,#7c3aed,#9333ea);color:#fff;font-weight:900;font-size:12.5px">📞 Cần thúc <span style="opacity:.85">(${list.length})</span> <span style="font-weight:600;font-size:10.5px;opacity:.85">· lâu chưa liên hệ ở trên cùng</span></div><div style="flex:1 1 0;min-height:120px;overflow:auto">${list.map(row).join('') || `<div style="padding:16px;text-align:center;color:#94a3b8">Chưa có công ty nào. Bấm <b>＋</b> để thêm.</div>`}</div>
+<div style="flex:none;padding:5px 10px;background:linear-gradient(90deg,#7c3aed,#9333ea);color:#fff;font-weight:900;font-size:12.5px">📞 Cần thúc <span style="opacity:.85">(${list.length})</span> <span style="font-weight:600;font-size:10.5px;opacity:.85">· lâu chưa liên hệ ở trên cùng · kéo số để đổi thứ tự</span></div><div style="flex:1 1 0;min-height:120px;overflow:auto">${list.map(row).join('') || `<div style="padding:16px;text-align:center;color:#94a3b8">Chưa có công ty nào. Bấm <b>＋</b> để thêm.</div>`}</div>
 <div style="flex:none;padding:5px 10px;border-top:1px solid #ede9fe;font-size:11px;color:#64748b;display:flex;gap:6px;align-items:center"><span title="Danh sách lưu trên cloud – máy nào mở CRM cũng thấy; tự tải lại mỗi phút">☁️ ${op.syncAt ? `đồng bộ ${new Date(op.syncAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}` : 'đang đồng bộ…'} <a href="#" data-op="sync" title="Tải lại từ cloud ngay">↻</a></span><span style="flex:1">${workTime() ? `🔔 Nhắc lần tới: ${next > Date.now() ? new Date(next).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : 'sắp tới'}` : '🔕 Ngoài giờ làm việc – không nhắc'}</span>${won ? `<span>🎉 ${won} đã ra đơn</span>` : ''}</div>`;
       if (op.add && op.custs?.length) {
         const dl = document.getElementById('dg-op-dl');
@@ -24788,7 +24881,7 @@ ${direct || canSub ? `<textarea data-p-note rows="2" placeholder="Ghi chú kết
         if (op.act.kind === 'done') {
           const at = Date.now();
           const note = fv('note');
-          await opSave(id, { lastAt: at, lastBy: meName, lastNote: note, logs: [...(x.logs || []), { at, by: meName, note }].slice(-50) });
+          await opSave(id, { ord: null, lastAt: at, lastBy: meName, lastNote: note, logs: [...(x.logs || []), { at, by: meName, note }].slice(-50) });
           if (!opDue().length) op.ring = false;
         } else {
           const patch = { phone: fv('phone'), val: fv('val'), note: fv('note') };
