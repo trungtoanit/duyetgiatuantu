@@ -3220,6 +3220,7 @@ Chỉ trả về JSON array, không giải thích, không markdown. Mẫu: [{"nh
   }
   // Nút −1% / +1% ở tiêu đề cột "Giá thực bán": áp dụng cho TẤT CẢ các dòng của báo giá (lần lượt từng dòng)
   let nudging = false;
+  let nudgeDiag = {};
   // Lấy lại bảng + vị trí cột "Giá thực bán" ngay lúc bấm (CRM vẽ lại bảng / Tùy chỉnh cột / cột thêm sau → vị trí cũ sai, nút bấm không ăn).
   // Vị trí tính theo colSpan của các ô tiêu đề cùng hàng (ô gộp cột không làm lệch).
   function nudgeTi(t, idx) {
@@ -3251,13 +3252,22 @@ Chỉ trả về JSON array, không giải thích, không markdown. Mẫu: [{"nh
     try {
       const [t, idx] = nudgeTi(t0, idx0);
       const rows = [...t.querySelectorAll('.ant-table-tbody tr')].filter((tr) => !tr.classList.contains('ant-table-measure-row'));
+      nudgeDiag = { rows: rows.length, cells: 0, price: 0, col: idx };
       for (const tr of rows) {
-        const cell = nudgeCellAt(tr, idx);
+        let cell = nudgeCellAt(tr, idx);
+        if (!cell || !sellPriceOf(cell)) cell = tr.cells[idx0] && sellPriceOf(tr.cells[idx0]) ? tr.cells[idx0] : cell; // phòng khi tính theo colSpan lệch
+        if (cell) nudgeDiag.cells++;
         if (!cell || !/\d/.test(cell.innerText + (cell.querySelector('input')?.value || ''))) continue;
-        const before = cell.querySelector('input')?.value || cell.innerText;
-        await nudgeCell(cell, pct);
+        // đọc giá hiện tại (bỏ chữ do extension gắn như nhãn NVL) → giá mới → điền kiểu chắc ăn (Enter + kiểm tra, sai thì điền lại)
+        const base = sellPriceOf(cell);
+        if (!base) continue;
+        nudgeDiag.price++;
+        const want = roundPrice(Math.max(0, base * (1 + pct / 100)));
+        try {
+          await setCellPrice(cell, want);
+        } catch {}
         await sleep(150);
-        if ((cell.querySelector('input')?.value || cell.innerText) !== before) n++;
+        if (sellPriceOf(cell.isConnected ? cell : nudgeCellAt(tr, idx) || cell) === want) n++;
       }
       return n;
     } finally {
@@ -3317,7 +3327,7 @@ Chỉ trả về JSON array, không giải thích, không markdown. Mẫu: [{"nh
           const n = await nudgeAll(t, idx, pct, btns);
           const g = th.querySelector('.dg-nudge-head > button:last-child');
           if (!g || n < 0) return;
-          g.textContent = n ? `✓ ${label} · ${n} dòng` : `⚠️ ${label}: không đổi được dòng nào`;
+          g.textContent = n ? `✓ ${label} · ${n} dòng` : `⚠️ ${label}: không đổi được (${nudgeDiag.rows || 0} dòng · ${nudgeDiag.cells || 0} ô · ${nudgeDiag.price || 0} có giá · cột ${nudgeDiag.col ?? '?'})`;
           setTimeout(() => (g.textContent = '⚙️ Chỉnh giá'), n ? 2500 : 5000);
         });
         btns.push(b);
