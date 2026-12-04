@@ -5409,6 +5409,72 @@ Chỉ trả về JSON array, không giải thích, không markdown. Mẫu: [{"nh
     th.append(b);
   }
   if (IS_TOP) setInterval(pidMount, 1500);
+  // 📋 icon copy ID giấy ở cuối dòng tên giấy (cột Kết cấu giấy) – bấm chép số ID vào clipboard
+  const PID_CP_SVG = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+  async function pidCopyText(t) {
+    try {
+      await navigator.clipboard.writeText(t);
+      return true;
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = t;
+      ta.setAttribute('style', 'position:fixed;left:-9999px;top:0');
+      document.body.append(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove();
+      return ok;
+    }
+  }
+  function pidCopyMount() {
+    if (!currentQuoteId()) return;
+    const pt = productTable();
+    if (!pt) return;
+    for (const tr of pt.t.querySelectorAll('tbody tr.ant-table-row')) {
+      const cell = paperCell(tr, pt.iKc);
+      const id = pidOf(cell);
+      if (!cell || !id) continue;
+      const old = cell.querySelector('.dg-pidcp');
+      if (old) {
+        old.dataset.id = id;
+        continue;
+      }
+      const ic = document.createElement('span');
+      ic.className = 'dg-pidcp';
+      ic.dataset.id = id;
+      ic.title = 'Chép ID giấy';
+      ic.innerHTML = PID_CP_SVG;
+      ic.setAttribute('style', 'cursor:pointer;margin-left:6px;display:inline-flex;vertical-align:middle;color:#64748b;padding:2px;border-radius:4px');
+      ic.addEventListener('mouseenter', () => (ic.style.color = '#2563eb'));
+      ic.addEventListener('mouseleave', () => (ic.style.color = ic.dataset.ok ? '#16a34a' : '#64748b'));
+      // chặn sự kiện chuột → ô Kết cấu giấy của CRM không mở hộp Chọn giấy tấm
+      for (const ev of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'dblclick']) ic.addEventListener(ev, (e) => { e.stopPropagation(); if (ev !== 'pointerdown' && ev !== 'mousedown') e.preventDefault(); });
+      ic.addEventListener('click', async (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        const v = ic.dataset.id;
+        const ok = await pidCopyText(v);
+        ic.dataset.ok = ok ? '1' : '';
+        ic.style.color = ok ? '#16a34a' : '#dc2626';
+        ic.title = ok ? `Đã chép ID ${v}` : 'Không chép được';
+        ic.innerHTML = ok ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>' : PID_CP_SVG;
+        clearTimeout(ic._t);
+        ic._t = setTimeout(() => {
+          ic.dataset.ok = '';
+          ic.style.color = '#64748b';
+          ic.title = 'Chép ID giấy';
+          ic.innerHTML = PID_CP_SVG;
+        }, 1500);
+      });
+      // cuối dòng tên giấy (trước thanh tiến độ của CRM nếu có)
+      const box = cell.firstElementChild?.tagName === 'DIV' ? cell.firstElementChild : cell;
+      const bar = [...box.children].find((c) => c.matches('.ant-progress') || c.querySelector('.ant-progress'));
+      if (bar) bar.before(ic);
+      else box.append(ic);
+    }
+  }
+  if (IS_TOP) setInterval(pidCopyMount, 1500);
 
   // ---------- Trang chi tiết báo giá: trang trí lại nhóm nút "Tình trạng báo giá" ----------
   const ST_LOOK = {
