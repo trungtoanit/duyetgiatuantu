@@ -19170,6 +19170,9 @@ ${(() => {
     if (!c || c === document.body) return null;
     // khung chứa cả bục 1-2-3 lẫn danh sách: leo tiếp khi khung cha có thêm số tiền (tối đa 10, không lấn sang ô doanh số đầu trang)
     for (let k = 0; k < 4 && c.parentElement && c.parentElement !== document.body; k++) {
+      // khung cha rộng hẳn ra (cả hàng ô số liệu đầu trang) → không leo nữa
+      const w0 = c.getBoundingClientRect().width;
+      if (w0 && c.parentElement.getBoundingClientRect().width > w0 * 1.5) break;
       const n0 = vdAmts(c).length;
       const n1 = vdAmts(c.parentElement).length;
       if (n1 > n0 && n1 <= 10) c = c.parentElement;
@@ -19192,6 +19195,8 @@ ${(() => {
       while (box && box !== card && !nameIn(box).length) box = box.parentElement;
       if (!box || box === card) continue;
       const name = nameIn(box)[0].replace(/\s+/g, ' ');
+      // ô số liệu đầu trang ("Doanh số (Hôm nay)", "Khách cũ: 7", "Thực:0 K") không phải tên người
+      if (/[:()\d]/.test(name)) continue;
       const imgIn = (b) => [...b.querySelectorAll('img')].find((i) => (i.currentSrc || i.src) && !/crown|vuong|king/i.test(i.src) && !(i.naturalWidth && i.naturalWidth < 24));
       let img = imgIn(box);
       // ảnh đại diện nằm ở khối bên cạnh: lấy ở khối cha nếu khối cha chỉ có đúng 1 số tiền
@@ -19925,6 +19930,11 @@ ${msg.khen ? `<div style="margin:16px 30px 0;padding:12px 16px;border-radius:14p
     list.forEach((x) => {
       const a = x.el;
       if (!a?.isConnected) return;
+      // chỉ gắn nhãn cho người có trong số liệu Top Sale (hôm nay hoặc các ngày trước)
+      if (!Object.keys(vdDay.data).some((d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && vdNameKey(vdDay.data[d], x.name))) {
+        if (a.nextElementSibling?.classList.contains('dg-vd-delta')) a.nextElementSibling.remove();
+        return;
+      }
       let b = a.nextElementSibling?.classList.contains('dg-vd-delta') ? a.nextElementSibling : null;
       if (!b) {
         b = document.createElement('div');
