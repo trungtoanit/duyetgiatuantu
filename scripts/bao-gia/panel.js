@@ -5426,6 +5426,13 @@ Chỉ trả về JSON array, không giải thích, không markdown. Mẫu: [{"nh
       return ok;
     }
   }
+  // chữ đầy đủ của ô giấy: "1999 | GP_N120/X95/N120-B(18/92)" (bỏ icon của extension, thanh tiến độ)
+  function pidFullText(cell) {
+    const box = cell.firstElementChild?.tagName === 'DIV' ? cell.firstElementChild : cell;
+    const c = box.cloneNode(true);
+    c.querySelectorAll('[class*="dg-"], .ant-progress, svg, button').forEach((e) => e.remove());
+    return (c.textContent || '').replace(/[❓✅①]/g, '').replace(/\s+/g, ' ').replace(/\s*\|\s*/, ' | ').trim();
+  }
   function pidCopyMount() {
     if (!currentQuoteId()) return;
     const pt = productTable();
@@ -5442,7 +5449,7 @@ Chỉ trả về JSON array, không giải thích, không markdown. Mẫu: [{"nh
       const ic = document.createElement('span');
       ic.className = 'dg-pidcp';
       ic.dataset.id = id;
-      ic.title = 'Chép ID giấy';
+      ic.title = 'Chép ID + tên giấy';
       ic.innerHTML = PID_CP_SVG;
       ic.setAttribute('style', 'cursor:pointer;margin-left:6px;display:inline-flex;vertical-align:middle;color:#64748b;padding:2px;border-radius:4px');
       ic.addEventListener('mouseenter', () => (ic.style.color = '#2563eb'));
@@ -5453,17 +5460,17 @@ Chỉ trả về JSON array, không giải thích, không markdown. Mẫu: [{"nh
         e.preventDefault();
         e.stopPropagation();
         e.stopImmediatePropagation();
-        const v = ic.dataset.id;
+        const v = pidFullText(cell) || ic.dataset.id;
         const ok = await pidCopyText(v);
         ic.dataset.ok = ok ? '1' : '';
         ic.style.color = ok ? '#16a34a' : '#dc2626';
-        ic.title = ok ? `Đã chép ID ${v}` : 'Không chép được';
+        ic.title = ok ? `Đã chép: ${v}` : 'Không chép được';
         ic.innerHTML = ok ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>' : PID_CP_SVG;
         clearTimeout(ic._t);
         ic._t = setTimeout(() => {
           ic.dataset.ok = '';
           ic.style.color = '#64748b';
-          ic.title = 'Chép ID giấy';
+          ic.title = 'Chép ID + tên giấy';
           ic.innerHTML = PID_CP_SVG;
         }, 1500);
       });
