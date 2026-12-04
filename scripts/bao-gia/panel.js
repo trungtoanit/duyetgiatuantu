@@ -20433,7 +20433,24 @@ ${msg.khen ? `<div style="margin:16px 30px 0;padding:12px 16px;border-radius:14p
     if (!box) {
       box = document.createElement('div');
       box.className = 'dg-kh-rev';
-      box.setAttribute('style', 'float:right;margin:-4px 0 0 12px;padding:8px 14px;border-radius:12px;background:linear-gradient(135deg,#ecfdf5,#eff6ff);border:1px solid #86efac;font:13px/1.45 -apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#0f172a;min-width:280px;text-align:right');
+      box.setAttribute('style', 'float:right;margin:-10px 0 4px 12px;font:13px/1.4 -apple-system,"Segoe UI",Roboto,Arial,sans-serif');
+      if (!document.getElementById('dg-kh-rev-css')) {
+        const st = document.createElement('style');
+        st.id = 'dg-kh-rev-css';
+        st.textContent = `@keyframes dgKhShine{0%{background-position:-160% 0}60%,100%{background-position:260% 0}}
+@keyframes dgKhPop{0%{transform:scale(.92);opacity:0}100%{transform:scale(1);opacity:1}}
+.dg-kh-card{position:relative;overflow:hidden;min-width:330px;padding:12px 18px 12px 16px;border-radius:16px;color:#fff;text-align:left;background:linear-gradient(135deg,#b91c1c 0%,#e3141b 45%,#f97316 100%);box-shadow:0 10px 24px -8px rgba(227,20,27,.55),inset 0 1px 0 rgba(255,255,255,.25);animation:dgKhPop .35s ease-out}
+.dg-kh-card::after{content:'';position:absolute;inset:0;background:linear-gradient(110deg,transparent 35%,rgba(255,255,255,.28) 50%,transparent 65%);background-size:220% 100%;animation:dgKhShine 3.2s ease-in-out infinite;pointer-events:none}
+.dg-kh-card .t{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;opacity:.95}
+.dg-kh-card .t a{margin-left:auto;color:#fff;opacity:.7;text-decoration:none;font-size:14px}
+.dg-kh-card .t a:hover{opacity:1}
+.dg-kh-card .v{display:flex;align-items:baseline;gap:6px;margin-top:4px;font-weight:900;font-size:38px;line-height:1.05;letter-spacing:-.5px;text-shadow:0 2px 6px rgba(0,0,0,.18)}
+.dg-kh-card .v small{font-size:18px;font-weight:800;opacity:.95}
+.dg-kh-card .s{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;font-size:11.5px;font-weight:600}
+.dg-kh-card .s span{background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.28);border-radius:999px;padding:1px 9px}
+.dg-kh-card .ic{position:absolute;right:12px;bottom:-6px;font-size:54px;opacity:.18;transform:rotate(-12deg);pointer-events:none}`;
+        document.head.append(st);
+      }
       box.addEventListener('click', (e) => {
         if (!e.target.closest('[data-kh-re]')) return;
         e.preventDefault();
@@ -20444,15 +20461,19 @@ ${msg.khen ? `<div style="margin:16px 30px 0;padding:12px 16px;border-radius:14p
       head.prepend(box);
     }
     khBusy = true;
-    box.innerHTML = '<span style="color:#64748b">⏳ Đang tải doanh thu tháng này…</span>';
+    if (!box.querySelector('.dg-kh-card')) box.innerHTML = '<div class="dg-kh-card"><div class="t">💰 Doanh thu tháng này</div><div class="v" style="font-size:20px">⏳ đang tải…</div></div>';
     try {
       const { from, to, rev, prod, days, mRev } = await khMonth();
       const vn = (v) => Math.round(v).toLocaleString('vi-VN');
       const ty = (v) => `${(v / 1e9).toLocaleString('vi-VN', { maximumFractionDigits: 2 })} tỷ`;
       const [yy, mm, dd] = to.split('-');
       const [, fm, fd] = from.split('-');
-      box.innerHTML = `<div style="font-weight:800;color:#047857">💰 Doanh thu tháng này <span style="font-weight:600;color:#64748b;font-size:12px">· ${fd}/${fm} – ${dd}/${mm}/${yy} (như biểu đồ)</span> <a data-kh-re href="#" title="Tải lại" style="text-decoration:none">⟳</a></div>
-<div style="font-size:15px" title="Sau VAT ×${String(KH_VAT).replace('.', ',')} · trước VAT: ${vn(rev)} đ">Doanh thu <b style="color:#dc2626" title="${vn(rev * KH_VAT)} đ">${ty(rev * KH_VAT)}</b> <span style="color:#94a3b8;font-size:11.5px">(${vn(rev * KH_VAT)} đ)</span></div>`;
+      const tyN = (v) => (v / 1e9).toLocaleString('vi-VN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      box.innerHTML = `<div class="dg-kh-card" title="Sau VAT ×${String(KH_VAT).replace('.', ',')} · trước VAT: ${vn(rev)} đ">
+<div class="t">💰 Doanh thu tháng này <a data-kh-re href="#" title="Tải lại">⟳</a></div>
+<div class="v">${tyN(rev * KH_VAT)}<small>tỷ</small></div>
+<div class="s"><span>📅 ${fd}/${fm} – ${dd}/${mm}/${yy}</span><span>${vn(rev * KH_VAT)} đ</span></div>
+<div class="ic">🏆</div></div>`;
     } catch (e) {
       box.innerHTML = `<span style="color:#dc2626">⚠️ Doanh thu tháng này: ${esc(e.message)}</span> <a data-kh-re href="#" style="text-decoration:none">⟳ thử lại</a>`;
     } finally {
