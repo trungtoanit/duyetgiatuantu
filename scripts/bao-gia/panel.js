@@ -20042,14 +20042,6 @@ ${msg.khen ? `<div style="margin:16px 30px 0;padding:12px 16px;border-radius:14p
     const day = new Date(Date.now() + 7 * 3600e3);
     const dd = `${String(day.getUTCDate()).padStart(2, '0')}/${String(day.getUTCMonth() + 1).padStart(2, '0')}/${day.getUTCFullYear()}`;
     const total = stars.reduce((t, x) => t + x.today, 0);
-    const MED = ['#fbbf24', '#e2e8f0', '#fb923c'];
-    const starHtml = stars.length
-      ? stars.map((x, i) => `<div style="display:flex;align-items:center;gap:14px;padding:12px 16px;margin-bottom:10px;border-radius:16px;background:linear-gradient(90deg,rgba(250,204,21,${i ? 0.14 : 0.3}),rgba(255,255,255,.04));border:${i ? 1 : 2}px solid ${MED[i] || '#facc15'}">
-  <div style="width:38px;flex:none;text-align:center;font-size:${i < 3 ? 30 : 20}px;font-weight:900;color:${MED[i] || '#fde68a'}">${['🥇', '🥈', '🥉'][i] || i + 1}</div>
-  ${av(x, i ? 58 : 72, MED[i] || '#facc15', `box-shadow:0 0 ${i ? 8 : 22}px ${MED[i] || '#facc15'}`)}
-  <div style="flex:1;min-width:0"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><b style="font-size:${i ? 18 : 21}px;color:#fff">${esc(x.name)}</b><b style="font-size:${i ? 20 : 26}px;color:#4ade80;text-shadow:0 0 10px #22c55e;white-space:nowrap">+${esc(vdTr(x.today))}</b></div>
-  <div style="margin-top:3px;font-size:13.5px;line-height:1.45;color:#fef9c3">${esc(txt.stars[x.name] || '')}</div></div></div>`).join('')
-      : '<div style="padding:16px;text-align:center;color:#fca5a5;font-weight:800">Hôm nay chưa ai có đơn – cả đội cùng đứng vành móng ngựa 😱</div>';
     const bars = 'background:repeating-linear-gradient(90deg,transparent 0 13px,rgba(30,30,30,.85) 13px 19px)';
     const dockHtml = dock.length
       ? dock.map((x) => {
@@ -20072,17 +20064,30 @@ ${msg.khen ? `<div style="margin:16px 30px 0;padding:12px 16px;border-radius:14p
   <div style="margin-top:10px;height:16px;background:linear-gradient(180deg,#b45309,#78350f);box-shadow:inset 0 2px 0 rgba(255,255,255,.25)"></div>
   <div style="height:10px;background:repeating-linear-gradient(90deg,#92400e 0 22px,#78350f 22px 26px)"></div></div>`;
       }).join('')
-      : '<div style="padding:16px;text-align:center;color:#86efac;font-weight:800">🎉 Vành móng ngựa hôm nay bỏ trống – ai cũng có đơn!</div>';
+      : '<div style="padding:16px;text-align:center;color:#86efac;font-weight:800">🎉 Toà nghỉ – vành móng ngựa hôm nay bỏ trống, ai cũng có đơn!</div>';
     const box = document.createElement('div');
-    const base = `box-sizing:border-box;width:${W}px;padding:0 0 22px;background:linear-gradient(180deg,#0f172a 0%,#1e1b4b 50%,#1c1917 100%);font:14px/1.45 -apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#e2e8f0;`;
+    // khung cảnh phòng xử: tường ốp gỗ, quốc huy cân công lý, bàn chủ toạ có thẩm phán + búa, 2 bên cờ đỏ, sàn gỗ; bị cáo đứng vành móng ngựa
+    const wall = 'background:repeating-linear-gradient(90deg,#5b2c0f 0 58px,#4a230b 58px 62px),linear-gradient(180deg,#3b1a08,#2a1206)';
+    const base = `box-sizing:border-box;width:${W}px;padding:0 0 22px;background:linear-gradient(180deg,#3b1a08 0%,#2a1206 46%,#1c0d04 100%);font:14px/1.45 -apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#f5e6d3;`;
     box.setAttribute('style', `position:fixed;left:-20000px;top:0;${base}`);
-    box.innerHTML = `<div style="text-align:center;padding:22px 20px 8px">
-  <div style="display:inline-block;padding:3px 14px;border-radius:99px;border:1px solid #fbbf24;color:#fde68a;font-size:12px;font-weight:800;letter-spacing:3px">📰 BẢN TIN DOANH SỐ · ${esc(dd)}</div>
-  <div style="margin-top:8px;font-size:32px;font-weight:900;color:#fde047;text-shadow:0 0 16px rgba(250,204,21,.6),0 3px 0 #b45309">TOÀ ÁN DOANH SỐ HÔM NAY</div>
-  <div style="font-size:13px;color:#cbd5e1">Cả đội hôm nay: <b style="color:#4ade80">+${esc(vdTr(total))}</b> · ${stars.length} người có đơn · ${dock.length} bị cáo</div></div>
-<div style="margin:14px 30px 0"><div style="font-size:15px;font-weight:900;letter-spacing:2px;color:#fde047;margin-bottom:8px">🏅 BẢNG VÀNG HÔM NAY</div>${starHtml}</div>
+    const flag = (side) => `<div style="position:absolute;top:96px;${side}:26px;width:14px;height:220px;background:linear-gradient(90deg,#a16207,#fde68a,#a16207);border-radius:6px"></div>
+  <div style="position:absolute;top:100px;${side}:40px;width:74px;height:110px;background:linear-gradient(${side === 'left' ? 90 : 270}deg,#b91c1c,#dc2626 60%,#991b1b);clip-path:polygon(0 0,100% 6%,92% 50%,100% 94%,0 100%);display:flex;align-items:center;justify-content:center;font-size:30px;color:#facc15">★</div>`;
+    box.innerHTML = `<div style="position:relative;height:440px;${wall};border-bottom:6px solid #1c0d04;overflow:hidden">
+  ${flag('left')}${flag('right')}
+  <div style="position:absolute;left:0;right:0;top:0;height:60px;background:linear-gradient(180deg,#7c2d12,#5b2c0f);box-shadow:0 4px 10px rgba(0,0,0,.5)"></div>
+  <div style="position:absolute;left:50%;top:14px;transform:translateX(-50%);width:120px;height:120px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#fde68a,#d97706 60%,#92400e);border:5px solid #fbbf24;box-shadow:0 0 30px rgba(251,191,36,.55);display:flex;align-items:center;justify-content:center;font-size:62px">⚖️</div>
+  <div style="position:absolute;left:0;right:0;top:142px;text-align:center">
+    <div style="display:inline-block;padding:3px 16px;border-radius:99px;border:1px solid #fbbf24;background:rgba(0,0,0,.35);color:#fde68a;font-size:12px;font-weight:800;letter-spacing:3px">PHIÊN TOÀ XÉT XỬ · ${esc(dd)}</div>
+    <div style="margin-top:6px;font-size:32px;font-weight:900;color:#fde047;text-shadow:0 0 16px rgba(250,204,21,.55),0 3px 0 #7c2d12">TOÀ ÁN DOANH SỐ HÔM NAY</div></div>
+  <div style="position:absolute;left:50%;top:228px;transform:translateX(-50%);font-size:84px;line-height:1">🧑‍⚖️</div>
+  <div style="position:absolute;left:50%;top:262px;margin-left:58px;font-size:46px;line-height:1;transform:rotate(-20deg)">🔨</div>
+  <div style="position:absolute;left:90px;right:90px;top:310px;height:110px;border-radius:10px 10px 0 0;background:linear-gradient(180deg,#92400e,#6b2f0b);border:3px solid #b45309;box-shadow:inset 0 3px 0 rgba(255,255,255,.2),0 10px 20px rgba(0,0,0,.5)">
+    <div style="margin:16px auto 0;width:300px;padding:6px 0;text-align:center;border-radius:6px;background:linear-gradient(180deg,#fde68a,#d97706);color:#451a03;font-weight:900;letter-spacing:2px;font-size:15px;box-shadow:0 2px 0 #78350f">CHỦ TOẠ PHIÊN TOÀ</div>
+    <div style="margin-top:10px;text-align:center;font-size:13px;color:#fde68a">Bị cáo hôm nay: <b style="font-size:16px;color:#fca5a5">${dock.length}</b> · Cả đội đã có: <b style="color:#86efac">+${esc(vdTr(total))}</b></div></div>
+  <div style="position:absolute;left:0;right:0;bottom:0;height:22px;background:repeating-linear-gradient(90deg,#3f1d07 0 90px,#2f1505 90px 94px)"></div>
+</div>
 <div style="margin:18px 30px 0"><div style="font-size:15px;font-weight:900;letter-spacing:2px;color:#f87171;margin-bottom:8px">⚖️ VÀNH MÓNG NGỰA</div>${dockHtml}</div>
-<div style="margin:6px 30px 0;text-align:center;font-size:11px;color:#78716c">* Bản tin châm biếm vui – số liệu thật từ CRM, tính tròn ngày theo giờ Việt Nam. Có đơn là được "trả tự do" ngay!</div>`;
+<div style="margin:6px 30px 0;text-align:center;font-size:11px;color:#a8a29e">* Phiên toà châm biếm vui – số liệu thật từ CRM, tính tròn ngày theo giờ Việt Nam. Có đơn là được "trả tự do" ngay!</div>`;
     document.body.append(box);
     const h = Math.ceil(box.scrollHeight);
     box.setAttribute('style', `${base}height:${h}px`);
