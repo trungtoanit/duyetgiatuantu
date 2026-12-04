@@ -19878,14 +19878,42 @@ ${msg.khen ? `<div style="margin:16px 30px 0;padding:12px 16px;border-radius:14p
     if (sig !== vdDay.savedSig && Date.now() - vdDay.savedAt > 60e3) {
       vdDay.savedSig = sig;
       vdDay.savedAt = Date.now();
-      const row = { ...(vdDay.data[today] || {}), ...snap, _at: Date.now() };
+      const old = vdDay.data[today] || {};
+      // _first: số lần đầu thấy trong ngày (giờ VN) – mở trước 8h sáng thì đó chính là số chốt cuối ngày hôm trước
+      const row = { ...old, ...snap, _at: Date.now(), _first: old._first || { at: Date.now(), v: snap } };
       vdDay.data[today] = row;
       kvMerge(VD_DAY_KEY, { [today]: row }).catch(() => {});
     }
+    // mốc so sánh = số chốt cuối ngày hôm trước theo giờ VN (0h hôm nay):
+    //  · số thấy lần đầu hôm nay nếu trước 8h sáng (chưa ai lên đơn) – đúng nhất
+    //  · không thì số thấy lần cuối của ngày gần nhất trước đó (thường là hôm qua)
+    const hhmm = (t) => new Date(t + 7 * 3600e3).toISOString().slice(11, 16);
+    const vnHour = (t) => new Date(t + 7 * 3600e3).getUTCHours();
     const prevDay = Object.keys(vdDay.data).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && d < today).sort().pop();
-    const prev = prevDay ? vdDay.data[prevDay] : null;
     const [, pm, pd] = (prevDay || '').split('-');
-    const lbl = prevDay ? `${pd}/${pm}` : '';
+    const f0 = vdDay.data[today]?._first;
+    const early = f0 && vnHour(f0.at) < 8 ? f0 : null;
+    const yRow = prevDay ? vdDay.data[prevDay] : null;
+    const yesterday = new Date(Date.now() + 7 * 3600e3 - 864e5).toISOString().slice(0, 10);
+    // số chốt hôm trước: ưu tiên mốc sáng sớm hôm nay khi hôm trước không phải hôm qua hoặc hôm qua chỉ lưu trước 17h
+    const useEarly = early && (!yRow || prevDay !== yesterday || vnHour(yRow._at || 0) < 17);
+    const prev = useEarly ? early.v : yRow;
+    const lbl = useEarly ? `0h ${today.slice(8)}/${today.slice(5, 7)}` : prevDay ? `${pd}/${pm}` : '';
+    const lblTip = useEarly ? `số lúc ${hhmm(early.at)} sáng nay (= chốt cuối hôm qua)` : prevDay ? `số chốt ${pd}/${pm} lúc ${yRow?._at ? hhmm(yRow._at) : '?'}` : '';
+    // số ngày chưa có đơn: lùi theo các ngày đã lưu, ngày có đơn gần nhất = ngày số cuối ngày > ngày lưu trước đó
+    // (số giảm = sang tháng mới tính lại → coi là có đơn nếu > 0). Hôm nay chưa tăng → số ngày = hôm nay − ngày có đơn gần nhất.
+    const days = Object.keys(vdDay.data).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && d < today).sort();
+    const dDiff = (a, b) => Math.round((Date.parse(a) - Date.parse(b)) / 864e5);
+    const noOrderDays = (name) => {
+      for (let i = days.length - 1; i >= 0; i--) {
+        const v = vdDay.data[days[i]]?.[name];
+        if (typeof v !== 'number') return { n: dDiff(today, days[i]), ge: true };
+        const w = i > 0 ? vdDay.data[days[i - 1]]?.[name] : undefined;
+        if (typeof w !== 'number') return { n: dDiff(today, days[i]), ge: true };
+        if (v !== w && v > 0) return { n: dDiff(today, days[i]), ge: false };
+      }
+      return { n: 1, ge: true };
+    };
     for (const x of list) {
       const a = x.el;
       if (!a?.isConnected) continue;
@@ -19905,9 +19933,13 @@ ${msg.khen ? `<div style="margin:16px 30px 0;padding:12px 16px;border-radius:14p
         // số giảm (sang tháng mới, bảng tính lại từ 0) → phần tăng = số hiện tại
         const d = x.val >= p ? x.val - p : x.val;
         html = d > 0
-          ? `<span style="color:#15803d;background:#dcfce7;border-radius:999px;padding:0 6px">▲ +${vdTr(d)} so ${lbl}</span>`
-          : `<span style="color:#fff;background:#dc2626;border-radius:999px;padding:0 6px">⚠ chưa tăng so ${lbl}</span>`;
-        tip = `${lbl}: ${vdTr(p)} → hôm nay: ${vdTr(x.val)}`;
+          ? `<span style="color:#15803d;background:#dcfce7;border-radius:999px;padding:0 6px">▲ +${vdTr(d)}</span>`
+          : (() => {
+            const z = noOrderDays(x.name);
+            const t = z.n <= 1 ? 'chưa có đơn' : `${z.ge ? '≥ ' : ''}${z.n} ngày chưa có đơn`;
+            return `<span style="color:#fff;background:#dc2626;border-radius:999px;padding:0 6px">⚠ ${t}</span>`;
+          })();
+        tip = `Tăng trong ngày ${today.slice(8)}/${today.slice(5, 7)} (giờ VN) · ${lblTip}: ${vdTr(p)} → bây giờ: ${vdTr(x.val)}`;
       }
       if (b.innerHTML !== html) b.innerHTML = html;
       b.title = tip;
