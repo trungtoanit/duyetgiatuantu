@@ -19987,10 +19987,12 @@ ${msg.khen ? `<div style="margin:16px 30px 0;padding:12px 16px;border-radius:14p
     const card = vdCard();
     if (card) try { vdDance(card); } catch {}
     if (card) try { vdDaily(card); } catch {}
-    if (!card || card.querySelector('.dg-vd')) return;
+    // nút đã có (nhãn tăng/chưa có đơn cũng mang class dg-vd → chỉ tìm nút)
+    if (!card || card.querySelector('.dg-vd-btn')) return;
+    document.querySelectorAll('.dg-vd-btn').forEach((x) => x.remove()); // khung bảng đổi (React vẽ lại) → bỏ nút cũ
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = 'dg-vd';
+    b.className = 'dg-vd dg-vd-btn';
     b.textContent = '📸 Vinh danh';
     b.title = 'Chụp bảng Top Sale thành ảnh: tuyên dương người #1, nhắc người cuối bảng (AI viết, sửa được) → chép / tải ảnh';
     b.setAttribute('style', 'position:absolute;top:8px;right:8px;z-index:5;cursor:pointer;border:0;border-radius:999px;padding:4px 12px;font-weight:700;font-size:12px;color:#fff;background:linear-gradient(90deg,#f59e0b,#e3141b)');
