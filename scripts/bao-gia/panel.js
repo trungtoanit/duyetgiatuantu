@@ -19943,7 +19943,9 @@ ${msg.khen ? `<div style="margin:16px 30px 0;padding:12px 16px;border-radius:14p
       }
       if (b.innerHTML !== html) b.innerHTML = html;
       b.title = tip;
-      b.setAttribute('style', 'font-size:11px;font-weight:700;line-height:18px;margin-top:2px;white-space:nowrap;letter-spacing:0');
+      b.setAttribute('style', 'font-size:11px!important;font-weight:700!important;line-height:16px!important;margin-top:2px;white-space:nowrap;letter-spacing:0;display:block');
+      // CRM đặt cỡ chữ to cho các thẻ trong dòng danh sách → ép cỡ chữ nhỏ cho cả nhãn con
+      b.querySelectorAll('span').forEach((sp) => sp.style.setProperty('font-size', '11px', 'important'));
     }
   }
   function vdMount() {
