@@ -19675,7 +19675,7 @@ ${msg.khen ? `<div style="margin:16px 30px 0;padding:12px 16px;border-radius:14p
   }
   async function vdOpen(btn) {
     const card = vdCard();
-    const list = card ? vdRead(card) : [];
+    const list = card ? vdWithNhanh(vdRead(card)) : [];
     if (list.length < 2) return alert('Chưa đọc được bảng Top Sale (cần ít nhất 2 người) – chờ dashboard tải xong rồi thử lại.');
     btn.textContent = '⏳ AI đang viết…';
     const msg = await vdWrite(list);
@@ -19920,29 +19920,311 @@ ${msg.khen ? `<div style="margin:16px 30px 0;padding:12px 16px;border-radius:14p
     const n = name.toLowerCase();
     return Object.keys(row).find((k) => k[0] !== '_' && (k.toLowerCase() === n || k.toLowerCase().endsWith(` ${n}`))) || null;
   };
+  // ---------- 🛒 Nhanh.vn (Open API v3): đơn bán trên Nhanh cộng vào bảng "Thành tích hiện tại" theo NV bán ----------
+  // • Khoá (appId, businessId, accessToken) CHỈ lưu trên máy này (chrome.storage.local) – không lên cloud.
+  // • Máy có khoá: mỗi ngày tải lại đơn 31 ngày gần nhất 1 lần (100 đơn / lượt, theo con trỏ next), còn lại mỗi 3 phút chỉ hỏi
+  //   đơn MỚI / VỪA ĐỔI (updatedAt) → thường 1 lượt gọi. Đơn lưu gọn trên máy [ngày tạo, trạng thái, doanh số, NV bán].
+  //   Nhiều tab: tab nào vừa tải (< 3 phút) thì tab khác dùng lại, không gọi trùng. Quá giới hạn (ERR_429) → chờ đúng số giây Nhanh báo.
+  // • Chỉ bảng tổng theo ngày × NV bán (không chi tiết đơn, không khoá) đẩy lên cloud kv 'nhanhDaily' → máy không có khoá vẫn thấy.
+  // • Doanh số 1 đơn = Σ products.totalAmount (sau VAT, sau giảm giá SP) − giảm giá cả đơn; bỏ đơn huỷ / thất bại / chuyển hoàn / đơn trả.
+  // • NV bán trên Nhanh khớp tên người trên bảng (bỏ dấu; tên ngắn ở bục khớp đuôi tên đầy đủ); không khớp → Hải Âu. Gán tay: kv 'nhanhMap'.
+  const NH_API = 'https://pos.open.nhanh.vn/v3.0';
+  const NH_BAD = new Set([58, 61, 63, 64, 71, 72, 74]); // HVC huỷ, thất bại, khách huỷ, hệ thống huỷ, đang / đã chuyển hoàn, xác nhận hoàn
+  const NH_CFG = `nhanhCfg_${SITE.key}`;
+  const NH_ORD = `nhanhOrders_${SITE.key}`;
+  const nh = { cfg: undefined, daily: null, cloud: null, map: null, names: [], busy: false, err: '', loadAt: 0, prog: '' };
+  const nhSec = (t) => {
+    const n = Number(t) || 0;
+    return n > 1e11 ? Math.floor(n / 1000) : n;
+  };
+  const nhUn = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/\s+/g, ' ').trim();
+  const vdFmt = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(2).replace(/\.?0+$/, '')} tỷ` : n >= 1e6 ? `${(n / 1e6).toFixed(2).replace(/\.?0+$/, '')} triệu` : `${Math.round(n / 1e3)} K`);
+  async function nhCfg() {
+    if (nh.cfg === undefined) nh.cfg = (await call({ type: 'store.get', keys: [NH_CFG] }).catch(() => ({})))?.[NH_CFG] || null;
+    return nh.cfg;
+  }
+  async function nhReq(cfg, body) {
+    for (let t = 0; t < 3; t++) {
+      const r = await call({
+        type: 'http',
+        url: `${NH_API}/order/list?appId=${encodeURIComponent(cfg.appId)}&businessId=${encodeURIComponent(cfg.businessId)}`,
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: cfg.token },
+        body: JSON.stringify(body),
+      });
+      let j = null;
+      try {
+        j = JSON.parse(r.text);
+      } catch {}
+      if (j?.code === 1) return j;
+      if (j?.errorCode === 'ERR_429') {
+        await sleep(Math.min(90, Number(j.data?.lockedSeconds) || 30) * 1000 + 500);
+        continue;
+      }
+      const m = Array.isArray(j?.messages) ? j.messages.join('; ') : j?.messages && typeof j.messages === 'object' ? Object.values(j.messages).join('; ') : j?.messages || (j ? '' : String(r.text || '').slice(0, 120));
+      throw new Error(`Nhanh.vn: ${j?.errorCode || `HTTP ${r.status}`}${m ? ` – ${m}` : ''}`);
+    }
+    throw new Error('Nhanh.vn: quá giới hạn gọi API (ERR_429) – thử lại sau ít phút');
+  }
+  // 1 đơn → [ngày tạo (giây), trạng thái, doanh số, NV bán, là đơn trả]
+  function nhSlim(o) {
+    const i = o.info || {};
+    const prods = (o.products || []).reduce((t, p) => t + (Number(p.totalAmount) || 0), 0);
+    const amt = prods - (Number(o.payment?.discount?.amount) || 0);
+    return [nhSec(i.createdAt), Number(i.status) || 0, Math.max(0, Math.round(amt)), String(i.saleName || i.createdByName || '').replace(/\s+/g, ' ').trim(), Number(i.returnFromId) > 0 ? 1 : 0];
+  }
+  async function nhFetch(cfg, filters, onPage) {
+    const out = {};
+    let next = null;
+    for (let p = 0; p < 300; p++) {
+      const j = await nhReq(cfg, { filters, paginator: { size: 100, ...(next != null ? { next } : {}) }, dataOptions: {} });
+      const arr = Array.isArray(j.data) ? j.data : Object.values(j.data || {});
+      for (const o of arr) if (o?.info?.id) out[o.info.id] = nhSlim(o);
+      onPage?.(p + 1, Object.keys(out).length);
+      next = j.paginator?.next;
+      if (!arr.length || next == null || next === '' || (typeof next === 'object' && !Object.keys(next).length)) break;
+    }
+    return out;
+  }
+  async function nhSync(force = false, onPage) {
+    const cfg = await nhCfg();
+    if (!cfg?.token || nh.busy) return;
+    nh.busy = true;
+    try {
+      const st = (await call({ type: 'store.get', keys: [NH_ORD] }))?.[NH_ORD] || {};
+      const now = Math.floor(Date.now() / 1000);
+      if (!force && st.at && now - st.at < 170) return; // tab / lần trước vừa tải
+      const full = force || !st.ord || !st.fullAt || vdYmd(st.fullAt * 1000) !== vdToday();
+      const got = full
+        ? await nhFetch(cfg, { createdAtFrom: now - 31 * 86400 + 600, createdAtTo: now }, onPage)
+        : await nhFetch(cfg, { updatedAtFrom: st.at - 300, updatedAtTo: now }, onPage);
+      const ord = full ? got : { ...st.ord, ...got };
+      for (const [id, o] of Object.entries(ord)) if (o[0] < now - 32 * 86400) delete ord[id];
+      await call({ type: 'store.set', values: { [NH_ORD]: { at: now, fullAt: full ? now : st.fullAt, n: Object.keys(ord).length, ord } } });
+      await nhPublish(ord);
+      nh.err = '';
+    } catch (e) {
+      nh.err = e.message || String(e);
+    } finally {
+      nh.busy = false;
+    }
+  }
+  // gộp đơn → { 'YYYY-MM-DD': { NV bán: doanh số } } → cloud
+  async function nhPublish(ord) {
+    const daily = {};
+    for (const o of Object.values(ord)) {
+      const [at, stt, amt, sale, ret] = o;
+      if (NH_BAD.has(stt) || ret || !(amt > 0) || !at) continue;
+      const d = vdYmd(at * 1000);
+      const k = sale || '(không rõ NV)';
+      daily[d] ||= {};
+      daily[d][k] = (daily[d][k] || 0) + amt;
+    }
+    daily._at = Date.now();
+    const old = nh.cloud || (await kvGet('nhanhDaily').catch(() => ({}))) || {};
+    const patch = { ...daily };
+    for (const d of Object.keys(old)) if (/^\d{4}-/.test(d) && !(d in daily)) patch[d] = null;
+    nh.daily = daily;
+    nh.cloud = daily;
+    await kvMerge('nhanhDaily', patch).catch(() => {});
+  }
+  async function nhLoad() {
+    if (Date.now() - nh.loadAt < 60e3) return;
+    nh.loadAt = Date.now();
+    const [d, m] = await Promise.all([kvGet('nhanhDaily').catch(() => null), kvGet('nhanhMap').catch(() => null)]);
+    if (d && Object.keys(d).length) {
+      nh.cloud = d;
+      if (!nh.daily || (d._at || 0) >= (nh.daily._at || 0)) nh.daily = d;
+    }
+    if (m) nh.map = m;
+    if ((await nhCfg())?.token) nhSync().catch(() => {});
+  }
+  // NV bán trên Nhanh → tên người trên bảng (null = không tính)
+  function nhTarget(sale, names = nh.names) {
+    const mp = nh.map || {};
+    if (mp[sale] === '-') return null;
+    const u = nhUn(mp[sale] || sale);
+    const hit = u && names.find((n) => {
+      const v = nhUn(n);
+      return v === u || u.endsWith(` ${v}`) || v.endsWith(` ${u}`);
+    });
+    if (hit) return hit;
+    if (mp[sale]) return null;
+    return names.find((n) => /hai au/.test(nhUn(n))) || null;
+  }
+  function nhAmt(d, name, names = nh.names) {
+    const row = nh.daily?.[d];
+    if (!row) return 0;
+    let t = 0;
+    for (const [sale, v] of Object.entries(row)) if (sale[0] !== '_' && nhTarget(sale, names) === name) t += Number(v) || 0;
+    return t;
+  }
+  function nhMonth(name, names = nh.names) {
+    const m = vdToday().slice(0, 8);
+    let t = 0;
+    for (const d of Object.keys(nh.daily || {})) if (d.startsWith(m)) t += nhAmt(d, name, names);
+    return t;
+  }
+  // danh sách đọc từ bảng + doanh số tháng trên Nhanh (ảnh Vinh danh / Toà án)
+  function vdWithNhanh(list) {
+    const names = list.map((x) => x.name);
+    for (const x of list) {
+      const m = nhMonth(x.name, names);
+      if (m > 0) {
+        x.val += m;
+        x.amt = vdFmt(x.val);
+      }
+    }
+    return list.sort((a, b) => b.val - a.val);
+  }
+  // 🛒 hộp cài đặt: khoá (trên máy) + doanh số tháng theo NV bán + gán NV → người trên bảng
+  async function nhOpen() {
+    document.getElementById('dg-nh')?.remove();
+    const cfg = (await nhCfg()) || {};
+    nh.loadAt = 0;
+    await nhLoad().catch(() => {});
+    const ov = document.createElement('div');
+    ov.id = 'dg-nh';
+    ov.setAttribute('style', 'position:fixed;inset:0;z-index:2147483600;background:rgba(15,23,42,.45);display:flex;align-items:flex-start;justify-content:center;padding-top:6vh;font:13px/1.45 -apple-system,"Segoe UI",Roboto,Arial,sans-serif');
+    const inp = 'width:100%;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:8px;padding:6px 9px;font:inherit';
+    const btn = (bg, c = '#fff') => `cursor:pointer;border:0;border-radius:8px;padding:6px 12px;font:inherit;font-weight:700;background:${bg};color:${c}`;
+    const draw = async () => {
+      const st = (await call({ type: 'store.get', keys: [NH_ORD] }).catch(() => ({})))?.[NH_ORD] || {};
+      const m = vdToday().slice(0, 8);
+      const bySale = {};
+      for (const [d, row] of Object.entries(nh.daily || {})) if (d.startsWith(m)) for (const [k, v] of Object.entries(row || {})) if (k[0] !== '_') bySale[k] = (bySale[k] || 0) + (Number(v) || 0);
+      const names = nh.names || [];
+      const rows = Object.entries(bySale).sort((a, b) => b[1] - a[1]).map(([k, v]) => {
+        const auto = (() => {
+          const save = nh.map;
+          nh.map = { ...(save || {}) };
+          delete nh.map[k];
+          const t = nhTarget(k, names);
+          nh.map = save;
+          return t;
+        })();
+        const cur = nh.map?.[k] || '';
+        const opts = [`<option value="">Tự động → ${esc(auto || '(không ai)')}</option>`, ...names.map((n) => `<option value="${esc(n)}"${cur === n ? ' selected' : ''}>${esc(n)}</option>`), `<option value="-"${cur === '-' ? ' selected' : ''}>Không tính</option>`].join('');
+        return `<tr><td style="padding:4px 6px">${esc(k)}</td><td style="padding:4px 6px;text-align:right;font-weight:700;white-space:nowrap">${esc(vdFmt(v))}</td><td style="padding:4px 6px"><select data-nh-map="${esc(k)}" style="max-width:220px;font:inherit;border:1px solid #cbd5e1;border-radius:6px;padding:2px 4px">${opts}</select></td></tr>`;
+      }).join('');
+      const when = st.at ? new Date(st.at * 1000).toLocaleString('vi-VN') : nh.daily?._at ? `${new Date(nh.daily._at).toLocaleString('vi-VN')} (máy khác)` : 'chưa';
+      box.querySelector('[data-nh-st]').innerHTML = `${nh.busy ? `⏳ Đang tải đơn… ${esc(nh.prog)}` : `☁️ Lần tải gần nhất: <b>${esc(when)}</b>${st.n != null ? ` · ${st.n} đơn 31 ngày trên máy` : ''}`}${nh.err ? `<div style="color:#dc2626;font-weight:700">⚠️ ${esc(nh.err)}</div>` : ''}`;
+      box.querySelector('[data-nh-tb]').innerHTML = rows
+        ? `<table style="width:100%;border-collapse:collapse"><thead><tr style="color:#64748b;font-size:12px"><th style="text-align:left;padding:4px 6px">NV bán trên Nhanh</th><th style="text-align:right;padding:4px 6px">Tháng ${+m.slice(5, 7)}</th><th style="text-align:left;padding:4px 6px">Cộng vào</th></tr></thead><tbody>${rows}</tbody></table>`
+        : '<div style="color:#94a3b8;padding:6px 0">Chưa có doanh số Nhanh.vn tháng này.</div>';
+    };
+    const box = document.createElement('div');
+    box.setAttribute('style', 'width:min(560px,calc(100vw - 32px));max-height:86vh;overflow:auto;background:#fff;border-radius:14px;box-shadow:0 20px 50px rgba(15,23,42,.35);padding:16px 18px;color:#0f172a');
+    box.innerHTML = `<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><b style="flex:1;font-size:16px">🛒 Kết nối Nhanh.vn (API v3)</b><button data-nh="x" style="all:unset;cursor:pointer;font-size:20px;color:#64748b">×</button></div>
+<div style="font-size:12px;color:#475569;margin-bottom:10px">Khoá chỉ lưu <b>trên máy này</b>. Máy này tải đơn rồi đẩy <b>bảng tổng doanh số theo NV</b> (không có khoá, không chi tiết đơn) lên cloud để máy khác cùng thấy trên bảng Thành tích.</div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><label>App ID<input data-nh-f="appId" style="${inp}" value="${esc(cfg.appId || '')}" autocomplete="off"></label><label>Business ID<input data-nh-f="businessId" style="${inp}" value="${esc(cfg.businessId || '')}" autocomplete="off"></label></div>
+<label style="display:block;margin-top:8px">Access token<input data-nh-f="token" type="password" style="${inp}" placeholder="${cfg.token ? 'Đã lưu – để trống nếu giữ nguyên' : 'Dán access token (v3)'}" autocomplete="off"></label>
+<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button data-nh="save" style="${btn('#2563eb')}">💾 Lưu & tải đơn</button>${cfg.token ? `<button data-nh="full" style="${btn('#0f766e')}">⟳ Tải lại toàn bộ</button><button data-nh="off" style="${btn('#fee2e2', '#b91c1c')}">Ngắt kết nối máy này</button>` : ''}</div>
+<div data-nh-st style="margin-top:10px;font-size:12.5px"></div>
+<div style="margin-top:10px;border-top:1px solid #e2e8f0;padding-top:8px"><b>Doanh số Nhanh.vn tháng này theo NV bán</b><div data-nh-tb style="margin-top:4px"></div></div>`;
+    ov.append(box);
+    document.documentElement.append(ov);
+    ov.addEventListener('mousedown', (e) => {
+      if (e.target === ov) ov.remove();
+    });
+    const run = async (force) => {
+      const tick = setInterval(draw, 700);
+      await nhSync(force, (p, n) => (nh.prog = `trang ${p} · ${n} đơn`));
+      clearInterval(tick);
+      nh.prog = '';
+      await draw();
+    };
+    box.addEventListener('change', async (e) => {
+      const sel = e.target.closest('[data-nh-map]');
+      if (!sel) return;
+      const k = sel.dataset.nhMap;
+      nh.map = { ...(nh.map || {}), [k]: sel.value || undefined };
+      if (!sel.value) delete nh.map[k];
+      await kvMerge('nhanhMap', { [k]: sel.value || null }).catch(() => {});
+      await draw();
+    });
+    box.addEventListener('click', async (e) => {
+      const k = e.target.closest('[data-nh]')?.dataset.nh;
+      if (!k) return;
+      if (k === 'x') return ov.remove();
+      if (k === 'off') {
+        if (!confirm('Xoá khoá Nhanh.vn và đơn đã lưu trên máy này? (bảng tổng trên cloud giữ nguyên)')) return;
+        await call({ type: 'store.set', values: { [NH_CFG]: null, [NH_ORD]: null } });
+        nh.cfg = null;
+        return nhOpen();
+      }
+      if (k === 'save') {
+        const v = (f) => box.querySelector(`[data-nh-f="${f}"]`).value.trim();
+        const next = { appId: v('appId'), businessId: v('businessId'), token: v('token') || cfg.token || '' };
+        if (!next.appId || !next.businessId || !next.token) {
+          nh.err = 'Cần đủ App ID, Business ID và Access token.';
+          return draw();
+        }
+        nh.err = '';
+        try {
+          nh.prog = 'kiểm tra khoá…';
+          await nhReq(next, { filters: { createdAtFrom: Math.floor(Date.now() / 1000) - 86400 }, paginator: { size: 1 }, dataOptions: {} });
+        } catch (err) {
+          nh.err = `${err.message}${/INVALID_VERSION/.test(err.message) ? ' (token v2 – cần tạo token mới cho API v3)' : ''}`;
+          nh.prog = '';
+          return draw();
+        }
+        await call({ type: 'store.set', values: { [NH_CFG]: next } });
+        nh.cfg = next;
+        return run(true).then(() => nhOpen());
+      }
+      if (k === 'full') return run(true);
+    });
+    await draw();
+    if (cfg.token && !nh.busy) run(false);
+  }
   function vdDaily(card) {
     vdDayLoad();
     const today = vdToday();
     const tRow = vdDay.data?.[today];
     if (!tRow) return;
     const list = vdRead(card);
+    const names = list.map((x) => x.name);
+    nh.names = names;
+    nhLoad().catch(() => {});
     const badges = [];
     list.forEach((x) => {
       const a = x.el;
       if (!a?.isConnected) return;
-      // chỉ gắn nhãn cho người có trong số liệu Top Sale (hôm nay hoặc các ngày trước)
-      if (!Object.keys(vdDay.data).some((d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && vdNameKey(vdDay.data[d], x.name))) {
-        if (a.nextElementSibling?.classList.contains('dg-vd-delta')) a.nextElementSibling.remove();
+      // 🛒 có doanh số Nhanh.vn tháng này → ẩn số của CRM, hiện số đã cộng Nhanh (CRM vẫn tự cập nhật số gốc bị ẩn)
+      const nm = nhMonth(x.name, names);
+      let sum = a.nextElementSibling?.classList.contains('dg-vd-sum') ? a.nextElementSibling : null;
+      if (nm > 0) {
+        if (!sum) {
+          sum = document.createElement('div');
+          sum.className = 'dg-vd dg-vd-sum';
+          const cs = getComputedStyle(a);
+          sum.setAttribute('style', `font-size:${cs.fontSize};font-weight:${cs.fontWeight};color:${cs.color};line-height:${cs.lineHeight};text-align:${cs.textAlign};font-family:${cs.fontFamily}`);
+          a.after(sum);
+        }
+        const html = `${esc(vdFmt(x.val + nm))} <span style="font-size:.6em" title="gồm Nhanh.vn">🛒</span>`;
+        if (sum.innerHTML !== html) sum.innerHTML = html;
+        sum.title = `CRM: ${x.amt}\n🛒 Nhanh.vn tháng này: ${vdTr(nm)}`;
+        a.style.display = 'none';
+      } else if (sum) {
+        sum.remove();
+        sum = null;
+        a.style.display = '';
+      }
+      const anchor = sum || a;
+      // chỉ gắn nhãn cho người có trong số liệu Top Sale (hôm nay hoặc các ngày trước) hoặc có đơn Nhanh.vn
+      if (!(nm > 0) && !Object.keys(vdDay.data).some((d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && vdNameKey(vdDay.data[d], x.name))) {
+        if (anchor.nextElementSibling?.classList.contains('dg-vd-delta')) anchor.nextElementSibling.remove();
         return;
       }
-      let b = a.nextElementSibling?.classList.contains('dg-vd-delta') ? a.nextElementSibling : null;
+      let b = anchor.nextElementSibling?.classList.contains('dg-vd-delta') ? anchor.nextElementSibling : null;
       if (!b) {
         b = document.createElement('div');
         b.className = 'dg-vd dg-vd-delta';
-        a.after(b);
+        anchor.after(b);
       }
       const key = vdNameKey(tRow, x.name);
-      const amt = key ? tRow[key] : 0;
+      const amt = (key ? tRow[key] : 0) + nhAmt(today, x.name, names);
       let html;
       let tip;
       if (amt > 0) {
@@ -19952,17 +20234,19 @@ ${msg.khen ? `<div style="margin:16px 30px 0;padding:12px 16px;border-radius:14p
         // lùi từng ngày tới ngày gần nhất có đơn
         let n = 1;
         let last = '';
+        let lastAmt = 0;
         for (let k = 1; k <= VD_BACK; k++) {
           const d = vdYmd(Date.now() - k * 864e5);
           const r = vdDay.data[d];
           if (!r) { n = -k; break; } // chưa tải xong ngày này
           const kk = vdNameKey(r, x.name);
-          if (kk && r[kk] > 0) { last = d; break; }
+          const tot = (kk ? r[kk] : 0) + nhAmt(d, x.name, names);
+          if (tot > 0) { last = d; lastAmt = tot; break; }
           n++;
         }
         const t = n < 0 ? 'chưa có đơn' : n === 1 ? 'chưa có đơn' : `${!last && n > VD_BACK ? '> ' : ''}${Math.min(n, VD_BACK)} ngày chưa có đơn`;
         html = `<span style="color:#fff;background:#dc2626;border-radius:999px;padding:0 6px">⚠ ${t}</span>`;
-        tip = last ? `Hôm nay chưa có đơn · đơn gần nhất ngày ${last.slice(8)}/${last.slice(5, 7)} (${vdTr(vdDay.data[last][vdNameKey(vdDay.data[last], x.name)])})` : 'Hôm nay chưa có đơn';
+        tip = last ? `Hôm nay chưa có đơn · đơn gần nhất ngày ${last.slice(8)}/${last.slice(5, 7)} (${vdTr(lastAmt)})` : 'Hôm nay chưa có đơn';
       }
       if (b.innerHTML !== html) b.innerHTML = html;
       b.title = tip;
@@ -19992,7 +20276,8 @@ ${msg.khen ? `<div style="margin:16px 30px 0;padding:12px 16px;border-radius:14p
       const r = vdDay.data?.[d];
       if (!r) return { n, last: '', amt: 0, more: true };
       const kk = vdNameKey(r, name);
-      if (kk && r[kk] > 0) return { n, last: d, amt: r[kk] };
+      const tot = (kk ? r[kk] : 0) + nhAmt(d, name);
+      if (tot > 0) return { n, last: d, amt: tot };
       n++;
     }
     return { n: VD_BACK, last: '', amt: 0, more: true };
@@ -20111,10 +20396,12 @@ ${msg.khen ? `<div style="margin:16px 30px 0;padding:12px 16px;border-radius:14p
     await vdDayLoad();
     const tRow = vdDay.data?.[vdToday()];
     if (!card || !tRow) return alert(`Chưa lấy được doanh số hôm nay${vdDay.err ? ` (${vdDay.err})` : ''} – chờ dashboard tải xong rồi thử lại.`);
-    const list = vdRead(card).filter((x) => Object.keys(vdDay.data).some((d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && vdNameKey(vdDay.data[d], x.name)));
+    const all = vdRead(card);
+    nh.names = all.map((x) => x.name);
+    const list = all.filter((x) => nhMonth(x.name) > 0 || Object.keys(vdDay.data).some((d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && vdNameKey(vdDay.data[d], x.name)));
     for (const x of list) {
       const k = vdNameKey(tRow, x.name);
-      x.today = k ? tRow[k] : 0;
+      x.today = (k ? tRow[k] : 0) + nhAmt(vdToday(), x.name);
     }
     const stars = list.filter((x) => x.today > 0).sort((a, b) => b.today - a.today);
     const dock = list.filter((x) => !(x.today > 0)).map((x) => Object.assign(x, { z: vdNoOrder(x.name) })).sort((a, b) => b.z.n - a.z.n);
@@ -20221,6 +20508,18 @@ ${msg.khen ? `<div style="margin:16px 30px 0;padding:12px 16px;border-radius:14p
       }
     });
     card.append(c2);
+    const c3 = document.createElement('button');
+    c3.type = 'button';
+    c3.className = 'dg-vd dg-vd-btn';
+    c3.textContent = '🛒 Nhanh.vn';
+    c3.title = 'Kết nối Nhanh.vn: cộng đơn bán trên Nhanh vào bảng theo NV bán (khoá lưu trên máy này)';
+    c3.setAttribute('style', 'position:absolute;top:72px;right:8px;z-index:5;cursor:pointer;border:0;border-radius:999px;padding:4px 12px;font-weight:700;font-size:12px;color:#fff;background:linear-gradient(90deg,#0ea5e9,#2563eb)');
+    c3.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      nhOpen().catch((err) => alert(`Nhanh.vn: ${err.message}`));
+    });
+    card.append(c3);
   }
   if (IS_TOP) setInterval(vdMount, 2000);
   // ---------- 🔗 Đại Dương: báo giá / cơ hội có bình luận chứa link sale.tuantu.com.vn → gom các link lên đầu trang ----------
