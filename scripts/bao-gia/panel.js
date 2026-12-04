@@ -20452,8 +20452,7 @@ ${msg.khen ? `<div style="margin:16px 30px 0;padding:12px 16px;border-radius:14p
       const [yy, mm, dd] = to.split('-');
       const [, fm, fd] = from.split('-');
       box.innerHTML = `<div style="font-weight:800;color:#047857">💰 Doanh thu tháng này <span style="font-weight:600;color:#64748b;font-size:12px">· ${fd}/${fm} – ${dd}/${mm}/${yy} (như biểu đồ)</span> <a data-kh-re href="#" title="Tải lại" style="text-decoration:none">⟳</a></div>
-<div>Trước VAT: <b title="${vn(rev)} đ">${ty(rev)}</b> <span style="color:#94a3b8;font-size:11.5px">(${vn(rev)} đ)</span></div>
-<div style="font-size:15px">Sau VAT ×${String(KH_VAT).replace('.', ',')}: <b style="color:#dc2626" title="${vn(rev * KH_VAT)} đ">${ty(rev * KH_VAT)}</b> <span style="color:#94a3b8;font-size:11.5px">(${vn(rev * KH_VAT)} đ)</span></div>`;
+<div style="font-size:15px" title="Trước VAT: ${vn(rev)} đ">Sau VAT ×${String(KH_VAT).replace('.', ',')}: <b style="color:#dc2626" title="${vn(rev * KH_VAT)} đ">${ty(rev * KH_VAT)}</b> <span style="color:#94a3b8;font-size:11.5px">(${vn(rev * KH_VAT)} đ)</span></div>`;
     } catch (e) {
       box.innerHTML = `<span style="color:#dc2626">⚠️ Doanh thu tháng này: ${esc(e.message)}</span> <a data-kh-re href="#" style="text-decoration:none">⟳ thử lại</a>`;
     } finally {
