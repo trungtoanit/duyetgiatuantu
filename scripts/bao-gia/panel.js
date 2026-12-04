@@ -19982,6 +19982,193 @@ ${msg.khen ? `<div style="margin:16px 30px 0;padding:12px 16px;border-radius:14p
       b.querySelectorAll('span').forEach((sp) => sp.style.setProperty('font-size', `${fs}px`, 'important'));
     });
   }
+  // ⚖️ Bản tin doanh số HÔM NAY (châm biếm vui): ai có số trong ngày (giờ VN) lên "Bảng vàng" được tuyên dương,
+  // ai chưa có đơn bị đưa lên "Vành móng ngựa" (song sắt, tội danh, bản án hài hước). Số lấy từ vdDay (API Top Sale theo ngày).
+  // AI (OpenAI) viết lời khen / tội danh – không có key thì dùng câu mẫu. HTML → SVG foreignObject → PNG để chép / tải gửi Zalo.
+  function vdNoOrder(name) {
+    let n = 1;
+    for (let k = 1; k <= VD_BACK; k++) {
+      const d = vdYmd(Date.now() - k * 864e5);
+      const r = vdDay.data?.[d];
+      if (!r) return { n, last: '', amt: 0, more: true };
+      const kk = vdNameKey(r, name);
+      if (kk && r[kk] > 0) return { n, last: d, amt: r[kk] };
+      n++;
+    }
+    return { n: VD_BACK, last: '', amt: 0, more: true };
+  }
+  const CT_TITLES = ['👑 Thần Tài giáng thế', '⚡ Chiến thần chốt đơn', '🔥 Lò rèn hợp đồng', '🚀 Tên lửa doanh số', '💎 Kim cương không vỡ', '🦅 Đại bàng săn đơn', '🌟 Ngôi sao sáng nhất ngày'];
+  const CT_CRIMES = [
+    'Để doanh số đóng băng như tủ đông, khách hàng gọi không thấy, báo giá nằm im như tượng.',
+    'Tàng trữ trái phép nhiều báo giá chưa chốt, cố ý để khách "suy nghĩ thêm".',
+    'Lơ là nhiệm vụ săn đơn, nghi vấn đang tu luyện môn "chờ khách tự tìm đến".',
+    'Gây thất thoát niềm vui của kế toán vì không có hoá đơn nào để xuất.',
+    'Để điện thoại im lặng cả ngày, nghi vấn quên rằng mình là nhân viên kinh doanh.',
+  ];
+  const CT_SENT = [
+    'Phạt gọi 20 khách cũ trước 10h sáng mai, mỗi cuộc phải mỉm cười.',
+    'Tuyên chốt tối thiểu 1 đơn trong 24 giờ – án treo, thử thách đến khi có đơn.',
+    'Buộc đi gặp 3 khách hàng và mời cả phòng trà sữa nếu không có đơn.',
+    'Cấm than "khách chưa có nhu cầu" trong 7 ngày, lao động công ích: bám báo giá đang mở.',
+    'Tạm giữ danh hiệu "Sale" cho tới khi nộp đủ 1 đơn hàng làm tin.',
+  ];
+  async function ctWrite(stars, dock) {
+    const pick = (a, i) => a[i % a.length];
+    const out = {
+      stars: Object.fromEntries(stars.map((x, i) => [x.name, `${pick(CT_TITLES, i)} – hôm nay mang về ${vdTr(x.today)}. Cả đội vỗ tay!`])),
+      dock: Object.fromEntries(dock.map((x, i) => [x.name, { toi: pick(CT_CRIMES, i + new Date().getDate()), an: pick(CT_SENT, i + new Date().getDate()) }])),
+    };
+    try {
+      const cfg = await aiCfgGet();
+      if (!cfg?.openaiKey) return out;
+      const sys = `Bạn viết bản tin doanh số HÀI HƯỚC, CHÂM BIẾM VUI cho nhóm Zalo đội kinh doanh công ty bao bì carton ${SITE.name}. Tiếng Việt, giọng toà án vui / bản tin thể thao. Chọc vui nhưng không xúc phạm ngoại hình, gia đình, giới tính; không chửi thề. Trả đúng JSON {"stars":{"tên":"1 câu tuyên dương ≤ 25 chữ"},"dock":{"tên":{"toi":"tội danh hài ≤ 25 chữ","an":"bản án hài, là việc cụ thể để có đơn ≤ 22 chữ"}}}.`;
+      const user = `Hôm nay ${new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10)}.\nCó đơn hôm nay:\n${stars.map((x) => `- ${x.name}: ${vdTr(x.today)}`).join('\n') || '(không ai)'}\nChưa có đơn:\n${dock.map((x) => `- ${x.name}: ${x.z.n <= 1 ? 'hôm nay chưa có đơn' : `${x.z.n} ngày liền chưa có đơn`}`).join('\n') || '(không ai)'}`;
+      const raw = await oaiChat([{ role: 'system', content: sys }, { role: 'user', content: user }], 1200, 'Bản tin doanh số hôm nay');
+      const j = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1));
+      for (const x of stars) if (typeof j?.stars?.[x.name] === 'string') out.stars[x.name] = j.stars[x.name];
+      for (const x of dock) if (j?.dock?.[x.name]?.toi) out.dock[x.name] = { toi: String(j.dock[x.name].toi), an: String(j.dock[x.name].an || out.dock[x.name].an) };
+    } catch {}
+    return out;
+  }
+  async function ctRender(stars, dock, txt) {
+    const all = [...stars, ...dock];
+    const imgs = new Map(await Promise.all(all.map(async (x) => [x.name, x.img ? await Promise.race([rawCall({ type: 'http.dataUrl', url: x.img }).then((u) => (/^data:image\/(png|jpe?g|webp|gif)/i.test(u || '') && u.length > 400 ? u : '')).catch(() => ''), sleep(6000).then(() => '')]) : ''])));
+    const av = (x, sz, ring, extra = '') => {
+      const st = `width:${sz}px;height:${sz}px;border-radius:50%;border:4px solid ${ring};box-sizing:border-box;flex:none;${extra}`;
+      const u = imgs.get(x.name);
+      return u ? `<img src="${u}" style="${st};object-fit:cover;background:#1e293b">` : `<div style="${st};background:#334155;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:${Math.round(sz / 2.4)}px;color:#e2e8f0">${esc(x.name.split(' ').slice(-1)[0].slice(0, 1).toUpperCase())}</div>`;
+    };
+    const W = 760;
+    const day = new Date(Date.now() + 7 * 3600e3);
+    const dd = `${String(day.getUTCDate()).padStart(2, '0')}/${String(day.getUTCMonth() + 1).padStart(2, '0')}/${day.getUTCFullYear()}`;
+    const total = stars.reduce((t, x) => t + x.today, 0);
+    const MED = ['#fbbf24', '#e2e8f0', '#fb923c'];
+    const starHtml = stars.length
+      ? stars.map((x, i) => `<div style="display:flex;align-items:center;gap:14px;padding:12px 16px;margin-bottom:10px;border-radius:16px;background:linear-gradient(90deg,rgba(250,204,21,${i ? 0.14 : 0.3}),rgba(255,255,255,.04));border:${i ? 1 : 2}px solid ${MED[i] || '#facc15'}">
+  <div style="width:38px;flex:none;text-align:center;font-size:${i < 3 ? 30 : 20}px;font-weight:900;color:${MED[i] || '#fde68a'}">${['🥇', '🥈', '🥉'][i] || i + 1}</div>
+  ${av(x, i ? 58 : 72, MED[i] || '#facc15', `box-shadow:0 0 ${i ? 8 : 22}px ${MED[i] || '#facc15'}`)}
+  <div style="flex:1;min-width:0"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><b style="font-size:${i ? 18 : 21}px;color:#fff">${esc(x.name)}</b><b style="font-size:${i ? 20 : 26}px;color:#4ade80;text-shadow:0 0 10px #22c55e;white-space:nowrap">+${esc(vdTr(x.today))}</b></div>
+  <div style="margin-top:3px;font-size:13.5px;line-height:1.45;color:#fef9c3">${esc(txt.stars[x.name] || '')}</div></div></div>`).join('')
+      : '<div style="padding:16px;text-align:center;color:#fca5a5;font-weight:800">Hôm nay chưa ai có đơn – cả đội cùng đứng vành móng ngựa 😱</div>';
+    const bars = 'background:repeating-linear-gradient(90deg,transparent 0 13px,rgba(30,30,30,.85) 13px 19px)';
+    const dockHtml = dock.length
+      ? dock.map((x) => {
+        const z = x.z;
+        const lbl = z.n <= 1 ? 'Hôm nay chưa có đơn' : `${z.more ? '≥ ' : ''}${z.n} ngày liền chưa có đơn`;
+        const t = txt.dock[x.name] || {};
+        return `<div style="margin-bottom:14px;border-radius:14px;overflow:hidden;border:2px solid #92400e;background:#1c1917">
+  <div style="display:flex;gap:14px;padding:12px 16px 0">
+    <div style="position:relative;width:92px;height:96px;flex:none">
+      <div style="position:absolute;left:4px;top:0">${av(x, 84, '#78716c', 'filter:grayscale(1) contrast(1.1)')}</div>
+      <div style="position:absolute;left:0;top:0;width:92px;height:96px;border-radius:8px;${bars}"></div>
+      <div style="position:absolute;left:0;bottom:0;width:92px;text-align:center;font-size:10px;font-weight:900;letter-spacing:1px;color:#fde68a;background:#451a03">BỊ CÁO</div>
+    </div>
+    <div style="flex:1;min-width:0">
+      <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b style="font-size:19px;color:#fff">${esc(x.name)}</b><span style="white-space:nowrap;padding:1px 10px;border-radius:99px;background:#dc2626;color:#fff;font-size:12px;font-weight:900">⚠ ${esc(lbl)}</span></div>
+      <div style="margin-top:5px;font-size:13.5px;line-height:1.45;color:#fecaca"><b style="color:#f87171">📜 Tội danh:</b> ${esc(t.toi || '')}</div>
+      <div style="margin-top:3px;font-size:13.5px;line-height:1.45;color:#fde68a"><b style="color:#fbbf24">🔨 Bản án:</b> ${esc(t.an || '')}</div>
+      ${z.last ? `<div style="margin-top:3px;font-size:11.5px;color:#a8a29e">Đơn gần nhất: ${z.last.slice(8)}/${z.last.slice(5, 7)} (${esc(vdTr(z.amt))})</div>` : ''}
+    </div></div>
+  <div style="margin-top:10px;height:16px;background:linear-gradient(180deg,#b45309,#78350f);box-shadow:inset 0 2px 0 rgba(255,255,255,.25)"></div>
+  <div style="height:10px;background:repeating-linear-gradient(90deg,#92400e 0 22px,#78350f 22px 26px)"></div></div>`;
+      }).join('')
+      : '<div style="padding:16px;text-align:center;color:#86efac;font-weight:800">🎉 Vành móng ngựa hôm nay bỏ trống – ai cũng có đơn!</div>';
+    const box = document.createElement('div');
+    const base = `box-sizing:border-box;width:${W}px;padding:0 0 22px;background:linear-gradient(180deg,#0f172a 0%,#1e1b4b 50%,#1c1917 100%);font:14px/1.45 -apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#e2e8f0;`;
+    box.setAttribute('style', `position:fixed;left:-20000px;top:0;${base}`);
+    box.innerHTML = `<div style="text-align:center;padding:22px 20px 8px">
+  <div style="display:inline-block;padding:3px 14px;border-radius:99px;border:1px solid #fbbf24;color:#fde68a;font-size:12px;font-weight:800;letter-spacing:3px">📰 BẢN TIN DOANH SỐ · ${esc(dd)}</div>
+  <div style="margin-top:8px;font-size:32px;font-weight:900;color:#fde047;text-shadow:0 0 16px rgba(250,204,21,.6),0 3px 0 #b45309">TOÀ ÁN DOANH SỐ HÔM NAY</div>
+  <div style="font-size:13px;color:#cbd5e1">Cả đội hôm nay: <b style="color:#4ade80">+${esc(vdTr(total))}</b> · ${stars.length} người có đơn · ${dock.length} bị cáo</div></div>
+<div style="margin:14px 30px 0"><div style="font-size:15px;font-weight:900;letter-spacing:2px;color:#fde047;margin-bottom:8px">🏅 BẢNG VÀNG HÔM NAY</div>${starHtml}</div>
+<div style="margin:18px 30px 0"><div style="font-size:15px;font-weight:900;letter-spacing:2px;color:#f87171;margin-bottom:8px">⚖️ VÀNH MÓNG NGỰA</div>${dockHtml}</div>
+<div style="margin:6px 30px 0;text-align:center;font-size:11px;color:#78716c">* Bản tin châm biếm vui – số liệu thật từ CRM, tính tròn ngày theo giờ Việt Nam. Có đơn là được "trả tự do" ngay!</div>`;
+    document.body.append(box);
+    const h = Math.ceil(box.scrollHeight);
+    box.setAttribute('style', `${base}height:${h}px`);
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${h}"><foreignObject width="100%" height="100%">${new XMLSerializer().serializeToString(box)}</foreignObject></svg>`;
+    box.remove();
+    const img = new Image();
+    img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+    await img.decode();
+    const c = document.createElement('canvas');
+    c.width = W * 2;
+    c.height = h * 2;
+    const x = c.getContext('2d');
+    x.scale(2, 2);
+    x.fillStyle = '#0f172a';
+    x.fillRect(0, 0, W, h);
+    x.drawImage(img, 0, 0);
+    return new Promise((res) => c.toBlob(res, 'image/png'));
+  }
+  async function ctOpen(btn) {
+    const card = vdCard();
+    await vdDayLoad();
+    const tRow = vdDay.data?.[vdToday()];
+    if (!card || !tRow) return alert(`Chưa lấy được doanh số hôm nay${vdDay.err ? ` (${vdDay.err})` : ''} – chờ dashboard tải xong rồi thử lại.`);
+    const list = vdRead(card).filter((x) => Object.keys(vdDay.data).some((d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && vdNameKey(vdDay.data[d], x.name)));
+    for (const x of list) {
+      const k = vdNameKey(tRow, x.name);
+      x.today = k ? tRow[k] : 0;
+    }
+    const stars = list.filter((x) => x.today > 0).sort((a, b) => b.today - a.today);
+    const dock = list.filter((x) => !(x.today > 0)).map((x) => Object.assign(x, { z: vdNoOrder(x.name) })).sort((a, b) => b.z.n - a.z.n);
+    btn.textContent = '⏳ AI đang viết…';
+    let txt = await ctWrite(stars, dock);
+    btn.textContent = '⚖️ Toà án hôm nay';
+    document.getElementById('dg-ct')?.remove();
+    const ov = document.createElement('div');
+    ov.id = 'dg-ct';
+    ov.className = 'dg-vd';
+    ov.setAttribute('style', 'position:fixed;inset:0;z-index:2147483000;background:rgba(15,23,42,.6);display:flex;align-items:center;justify-content:center;font:14px -apple-system,"Segoe UI",Roboto,Arial,sans-serif');
+    const bt = 'cursor:pointer;border:0;border-radius:8px;padding:7px 14px;font:inherit;font-weight:700';
+    ov.innerHTML = `<div style="background:#fff;border-radius:14px;width:min(860px,96vw);max-height:94vh;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:10px">
+  <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><b style="font-size:16px;margin-right:auto">⚖️ Toà án doanh số hôm nay</b>
+    <button data-ai style="${bt};background:#ede9fe;color:#6d28d9">✨ AI viết lại</button>
+    <button data-copy style="${bt};background:linear-gradient(90deg,#2563eb,#7c3aed);color:#fff">📋 Chép ảnh</button>
+    <button data-dl style="${bt};background:#dcfce7;color:#15803d">⬇️ Tải ảnh</button>
+    <button data-x style="${bt};background:#fff;border:1px solid #cbd5e1">Đóng</button></div>
+  <div data-st style="font-size:12px;color:#64748b"></div>
+  <div data-pv style="display:flex;justify-content:center;color:#94a3b8">⏳ Đang vẽ ảnh…</div></div>`;
+    document.body.append(ov);
+    const $ = (q) => ov.querySelector(q);
+    const st = (t) => ($('[data-st]').textContent = t);
+    let png = null;
+    const draw = async () => {
+      st('⏳ Đang vẽ ảnh…');
+      try {
+        png = await ctRender(stars, dock, txt);
+        $('[data-pv]').innerHTML = `<img src="${URL.createObjectURL(png)}" style="max-width:100%;border:1px solid #e2e8f0;border-radius:8px">`;
+        st('');
+      } catch (e) {
+        st(`⚠️ Không vẽ được ảnh: ${e.message}`);
+      }
+    };
+    $('[data-x]').onclick = () => ov.remove();
+    ov.addEventListener('click', (e) => e.target === ov && ov.remove());
+    $('[data-ai]').onclick = async () => {
+      st('⏳ AI đang viết lại…');
+      txt = await ctWrite(stars, dock);
+      draw();
+    };
+    $('[data-copy]').onclick = async () => {
+      if (!png) return;
+      try {
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+        st('✓ Đã chép ảnh – Ctrl+V để dán vào Zalo');
+      } catch (e) {
+        st(`⚠️ Không chép được: ${e.message}`);
+      }
+    };
+    $('[data-dl]').onclick = () => {
+      if (!png) return;
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(png);
+      a.download = `toa-an-doanh-so-${vdToday()}.png`;
+      a.click();
+    };
+    draw();
+  }
   function vdMount() {
     if (location.pathname !== '/dashboard') return;
     const card = vdCard();
@@ -20010,6 +20197,25 @@ ${msg.khen ? `<div style="margin:16px 30px 0;padding:12px 16px;border-radius:14p
     });
     if (getComputedStyle(card).position === 'static') card.style.position = 'relative';
     card.append(b);
+    const c2 = document.createElement('button');
+    c2.type = 'button';
+    c2.className = 'dg-vd dg-vd-btn';
+    c2.textContent = '⚖️ Toà án hôm nay';
+    c2.title = 'Bản tin châm biếm doanh số HÔM NAY: ai có đơn lên Bảng vàng, ai chưa có đơn đứng Vành móng ngựa (AI viết tội danh / bản án vui) → chép / tải ảnh gửi nhóm';
+    c2.setAttribute('style', 'position:absolute;top:40px;right:8px;z-index:5;cursor:pointer;border:0;border-radius:999px;padding:4px 12px;font-weight:700;font-size:12px;color:#fde68a;background:linear-gradient(90deg,#78350f,#1c1917)');
+    c2.addEventListener('click', async (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (c2.disabled) return;
+      c2.disabled = true;
+      try {
+        await ctOpen(c2);
+      } finally {
+        c2.disabled = false;
+        c2.textContent = '⚖️ Toà án hôm nay';
+      }
+    });
+    card.append(c2);
   }
   if (IS_TOP) setInterval(vdMount, 2000);
   // ---------- 🔗 Đại Dương: báo giá / cơ hội có bình luận chứa link sale.tuantu.com.vn → gom các link lên đầu trang ----------
