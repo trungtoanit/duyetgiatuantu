@@ -19855,98 +19855,122 @@ ${msg.khen ? `<div style="margin:16px 30px 0;padding:12px 16px;border-radius:14p
       col.append(sp);
     });
   }
-  // 📈 Doanh số từng ngày: mỗi lần mở dashboard lưu số của từng người lên cloud (kv 'vdDaily' = { 'YYYY-MM-DD': { tên: số, _at } }),
-  // so với ngày gần nhất trước đó (thường là hôm qua) → nhãn xanh "▲ +x" nếu tăng, đỏ "⚠ chưa tăng" nếu không tăng.
-  const VD_DAY_KEY = 'vdDaily';
-  const vdDay = { data: null, loading: false, savedSig: '', savedAt: 0 };
-  const vdToday = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
-  const vdTr = (n) => (Math.abs(n) >= 1e9 ? `${(n / 1e9).toFixed(2).replace(/\.?0+$/, '')} tỷ` : `${(n / 1e6).toFixed(2).replace(/\.?0+$/, '')} triệu`);
+  // 📈 Doanh số từng ngày (giờ VN, tròn ngày 0h–24h): lấy thẳng API của bảng Top Sale
+  // (dashboard/top/staff/byQuote?fromAt&toAt – bảng gốc hỏi từ đầu tháng tới cuối tháng) cho TỪNG NGÀY → doanh số trong ngày của từng người.
+  // Lưu lên cloud kv 'vdDaySale' = { 'YYYY-MM-DD': { tên đầy đủ: số, _at } } (ngày cũ lấy lại từ cloud, hôm nay hỏi lại mỗi 2 phút).
+  // Hôm nay > 0 → xanh "▲ +x tr"; = 0 → đỏ "chưa có đơn" (1 ngày) hoặc "N ngày chưa có đơn" (lùi tới ngày gần nhất có đơn, tối đa 30 ngày).
+  const VD_DAY_KEY = 'vdDaySale';
+  const VD_BACK = 30;
+  const vdDay = { data: null, loading: false, busy: false, todayAt: 0, err: '' };
+  const vdYmd = (ms) => new Date(ms + 7 * 3600e3).toISOString().slice(0, 10);
+  const vdToday = () => vdYmd(Date.now());
+  const vdTr = (n) => (Math.abs(n) >= 1e9 ? `${(n / 1e9).toFixed(2).replace(/\.?0+$/, '')} tỷ` : `${(n / 1e6).toFixed(2).replace(/\.?0+$/, '')} tr`);
+  async function vdDayFetch(day) {
+    const tok = JSON.parse(localStorage.getItem('UserStore') || '{}').token;
+    const ver = (document.body.innerText.match(/v(\d+\.\d+\.\d+)/) || [])[1];
+    if (!tok || !ver) throw new Error('chưa thấy phiên đăng nhập CRM');
+    const from = Date.parse(`${day}T00:00:00+07:00`) / 1000;
+    const r = await fetch(`${API_BASE}/v1/admin/dashboard/top/staff/byQuote?fromAt=${from}&toAt=${from + 86399}&limit=100`, { headers: { token: tok, version: ver, 'X-Client-Version': ver } });
+    const j = await r.json().catch(() => null);
+    if (!r.ok || !Array.isArray(j?.data)) throw new Error('CRM trả lỗi (top/staff/byQuote)');
+    const row = { _at: Date.now() };
+    for (const x of j.data) if (x?.staffName) row[String(x.staffName).replace(/\s+/g, ' ').trim()] = Number(x.totalAmount) || 0;
+    return row;
+  }
+  async function vdDayLoad() {
+    if (vdDay.busy) return;
+    vdDay.busy = true;
+    try {
+      if (!vdDay.data) vdDay.data = (await kvGet(VD_DAY_KEY).catch(() => ({}))) || {};
+      const today = vdToday();
+      const patch = {};
+      // ngày cũ: chỉ hỏi ngày chưa có trên cloud hoặc lưu khi ngày đó chưa hết (lưu trước 0h hôm sau)
+      const need = [];
+      for (let k = 1; k <= VD_BACK; k++) {
+        const d = vdYmd(Date.now() - k * 864e5);
+        const r = vdDay.data[d];
+        if (!r || !(r._at >= Date.parse(`${d}T00:00:00+07:00`) + 864e5)) need.push(d);
+      }
+      if (Date.now() - vdDay.todayAt > 120e3) need.unshift(today);
+      for (let i = 0; i < need.length; i += 5) {
+        const got = await Promise.all(need.slice(i, i + 5).map((d) => vdDayFetch(d).then((r) => [d, r])));
+        for (const [d, r] of got) { vdDay.data[d] = r; patch[d] = r; }
+      }
+      if (patch[today]) vdDay.todayAt = Date.now();
+      // bỏ ngày quá cũ khỏi cloud
+      for (const d of Object.keys(vdDay.data)) if (/^\d{4}-\d{2}-\d{2}$/.test(d) && d < vdYmd(Date.now() - 60 * 864e5)) { delete vdDay.data[d]; patch[d] = null; }
+      if (Object.keys(patch).length) kvMerge(VD_DAY_KEY, patch).catch(() => {});
+      vdDay.err = '';
+    } catch (e) {
+      vdDay.err = e.message || String(e);
+      vdDay.todayAt = Date.now() - 60e3; // thử lại sau 1 phút
+    } finally {
+      vdDay.busy = false;
+    }
+  }
+  // tên trên bảng: bục 1-2-3 chỉ hiện 2 chữ cuối ("Văn Thịnh"), danh sách hiện đủ tên
+  const vdNameKey = (row, name) => {
+    if (!row) return null;
+    if (name in row) return name;
+    const n = name.toLowerCase();
+    return Object.keys(row).find((k) => k[0] !== '_' && (k.toLowerCase() === n || k.toLowerCase().endsWith(` ${n}`))) || null;
+  };
   function vdDaily(card) {
-    if (!vdDay.data) {
-      if (!vdDay.loading) {
-        vdDay.loading = true;
-        kvGet(VD_DAY_KEY).then((v) => { vdDay.data = v || {}; }).catch(() => { vdDay.data = {}; }).finally(() => { vdDay.loading = false; });
-      }
-      return;
-    }
-    const list = vdRead(card).filter((x) => x.val > 0);
-    if (list.length < 3) return;
+    vdDayLoad();
     const today = vdToday();
-    const snap = Object.fromEntries(list.map((x) => [x.name, x.val]));
-    // lưu lên cloud khi số đổi (tối đa 1 lần/phút)
-    const sig = JSON.stringify(snap);
-    if (sig !== vdDay.savedSig && Date.now() - vdDay.savedAt > 60e3) {
-      vdDay.savedSig = sig;
-      vdDay.savedAt = Date.now();
-      const old = vdDay.data[today] || {};
-      // _first: số lần đầu thấy trong ngày (giờ VN) – mở trước 8h sáng thì đó chính là số chốt cuối ngày hôm trước
-      const row = { ...old, ...snap, _at: Date.now(), _first: old._first || { at: Date.now(), v: snap } };
-      vdDay.data[today] = row;
-      kvMerge(VD_DAY_KEY, { [today]: row }).catch(() => {});
-    }
-    // mốc so sánh = số chốt cuối ngày hôm trước theo giờ VN (0h hôm nay):
-    //  · số thấy lần đầu hôm nay nếu trước 8h sáng (chưa ai lên đơn) – đúng nhất
-    //  · không thì số thấy lần cuối của ngày gần nhất trước đó (thường là hôm qua)
-    const hhmm = (t) => new Date(t + 7 * 3600e3).toISOString().slice(11, 16);
-    const vnHour = (t) => new Date(t + 7 * 3600e3).getUTCHours();
-    const prevDay = Object.keys(vdDay.data).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && d < today).sort().pop();
-    const [, pm, pd] = (prevDay || '').split('-');
-    const f0 = vdDay.data[today]?._first;
-    const early = f0 && vnHour(f0.at) < 8 ? f0 : null;
-    const yRow = prevDay ? vdDay.data[prevDay] : null;
-    const yesterday = new Date(Date.now() + 7 * 3600e3 - 864e5).toISOString().slice(0, 10);
-    // số chốt hôm trước: ưu tiên mốc sáng sớm hôm nay khi hôm trước không phải hôm qua hoặc hôm qua chỉ lưu trước 17h
-    const useEarly = early && (!yRow || prevDay !== yesterday || vnHour(yRow._at || 0) < 17);
-    const prev = useEarly ? early.v : yRow;
-    const lbl = useEarly ? `0h ${today.slice(8)}/${today.slice(5, 7)}` : prevDay ? `${pd}/${pm}` : '';
-    const lblTip = useEarly ? `số lúc ${hhmm(early.at)} sáng nay (= chốt cuối hôm qua)` : prevDay ? `số chốt ${pd}/${pm} lúc ${yRow?._at ? hhmm(yRow._at) : '?'}` : '';
-    // số ngày chưa có đơn: lùi theo các ngày đã lưu, ngày có đơn gần nhất = ngày số cuối ngày > ngày lưu trước đó
-    // (số giảm = sang tháng mới tính lại → coi là có đơn nếu > 0). Hôm nay chưa tăng → số ngày = hôm nay − ngày có đơn gần nhất.
-    const days = Object.keys(vdDay.data).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && d < today).sort();
-    const dDiff = (a, b) => Math.round((Date.parse(a) - Date.parse(b)) / 864e5);
-    const noOrderDays = (name) => {
-      for (let i = days.length - 1; i >= 0; i--) {
-        const v = vdDay.data[days[i]]?.[name];
-        if (typeof v !== 'number') return { n: dDiff(today, days[i]), ge: true };
-        const w = i > 0 ? vdDay.data[days[i - 1]]?.[name] : undefined;
-        if (typeof w !== 'number') return { n: dDiff(today, days[i]), ge: true };
-        if (v !== w && v > 0) return { n: dDiff(today, days[i]), ge: false };
-      }
-      return { n: 1, ge: true };
-    };
-    for (const x of list) {
+    const tRow = vdDay.data?.[today];
+    if (!tRow) return;
+    const list = vdRead(card);
+    const badges = [];
+    list.forEach((x) => {
       const a = x.el;
-      if (!a?.isConnected) continue;
+      if (!a?.isConnected) return;
       let b = a.nextElementSibling?.classList.contains('dg-vd-delta') ? a.nextElementSibling : null;
       if (!b) {
         b = document.createElement('div');
         b.className = 'dg-vd dg-vd-delta';
         a.after(b);
       }
-      const p = prev && typeof prev[x.name] === 'number' ? prev[x.name] : null;
+      const key = vdNameKey(tRow, x.name);
+      const amt = key ? tRow[key] : 0;
       let html;
       let tip;
-      if (p == null) {
-        html = `<span style="color:#94a3b8">· chưa có số ${prevDay ? lbl : 'hôm qua'}</span>`;
-        tip = prevDay ? `Ngày ${lbl} chưa lưu số của ${x.name}` : 'Chưa có số ngày trước – mai sẽ so được';
+      if (amt > 0) {
+        html = `<span style="color:#15803d;background:#dcfce7;border-radius:999px;padding:0 6px">▲ +${vdTr(amt)}</span>`;
+        tip = `Doanh số hôm nay ${today.slice(8)}/${today.slice(5, 7)} (0h → bây giờ, giờ VN): ${vdTr(amt)}`;
       } else {
-        // số giảm (sang tháng mới, bảng tính lại từ 0) → phần tăng = số hiện tại
-        const d = x.val >= p ? x.val - p : x.val;
-        html = d > 0
-          ? `<span style="color:#15803d;background:#dcfce7;border-radius:999px;padding:0 6px">▲ +${vdTr(d)}</span>`
-          : (() => {
-            const z = noOrderDays(x.name);
-            const t = z.n <= 1 ? 'chưa có đơn' : `${z.ge ? '≥ ' : ''}${z.n} ngày chưa có đơn`;
-            return `<span style="color:#fff;background:#dc2626;border-radius:999px;padding:0 6px">⚠ ${t}</span>`;
-          })();
-        tip = `Tăng trong ngày ${today.slice(8)}/${today.slice(5, 7)} (giờ VN) · ${lblTip}: ${vdTr(p)} → bây giờ: ${vdTr(x.val)}`;
+        // lùi từng ngày tới ngày gần nhất có đơn
+        let n = 1;
+        let last = '';
+        for (let k = 1; k <= VD_BACK; k++) {
+          const d = vdYmd(Date.now() - k * 864e5);
+          const r = vdDay.data[d];
+          if (!r) { n = -k; break; } // chưa tải xong ngày này
+          const kk = vdNameKey(r, x.name);
+          if (kk && r[kk] > 0) { last = d; break; }
+          n++;
+        }
+        const t = n < 0 ? 'chưa có đơn' : n === 1 ? 'chưa có đơn' : `${!last && n > VD_BACK ? '> ' : ''}${Math.min(n, VD_BACK)} ngày chưa có đơn`;
+        html = `<span style="color:#fff;background:#dc2626;border-radius:999px;padding:0 6px">⚠ ${t}</span>`;
+        tip = last ? `Hôm nay chưa có đơn · đơn gần nhất ngày ${last.slice(8)}/${last.slice(5, 7)} (${vdTr(vdDay.data[last][vdNameKey(vdDay.data[last], x.name)])})` : 'Hôm nay chưa có đơn';
       }
       if (b.innerHTML !== html) b.innerHTML = html;
       b.title = tip;
       b.setAttribute('style', 'font-size:11px!important;font-weight:700!important;line-height:16px!important;margin-top:2px;white-space:nowrap;letter-spacing:0;display:block');
-      // CRM đặt cỡ chữ to cho các thẻ trong dòng danh sách → ép cỡ chữ nhỏ cho cả nhãn con
       b.querySelectorAll('span').forEach((sp) => sp.style.setProperty('font-size', '11px', 'important'));
-    }
+      badges.push(b);
+    });
+    // danh sách #4… của CRM bị phóng to (zoom/scale) → thu nhãn về cùng cỡ hiển thị với nhãn nhỏ nhất (trên bục)
+    const hs = badges.map((b) => b.getBoundingClientRect().height);
+    const refH = Math.min(...hs.filter((h) => h > 0));
+    badges.forEach((b, i) => {
+      const h = hs[i];
+      if (!(refH > 0 && h > refH * 1.25)) return;
+      const fs = Math.max(6, (11 * refH) / h);
+      b.style.setProperty('line-height', `${(16 * refH) / h}px`, 'important');
+      b.style.setProperty('font-size', `${fs}px`, 'important');
+      b.querySelectorAll('span').forEach((sp) => sp.style.setProperty('font-size', `${fs}px`, 'important'));
+    });
   }
   function vdMount() {
     if (location.pathname !== '/dashboard') return;
