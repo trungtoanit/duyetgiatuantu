@@ -20520,6 +20520,155 @@ ${msg.khen ? `<div style="margin:16px 30px 0;padding:12px 16px;border-radius:14p
       nhOpen().catch((err) => alert(`Nhanh.vn: ${err.message}`));
     });
     card.append(c3);
+    const c4 = document.createElement('button');
+    c4.type = 'button';
+    c4.className = 'dg-vd dg-vd-btn';
+    c4.textContent = '📅 Top ngày';
+    c4.title = 'Xuất ảnh TOP DOANH SỐ HÔM NAY (xếp hạng theo số trong ngày) + khung cảnh cáo người chưa có đơn → chép / tải ảnh gửi Zalo';
+    c4.setAttribute('style', 'position:absolute;top:104px;right:8px;z-index:5;cursor:pointer;border:0;border-radius:999px;padding:4px 12px;font-weight:700;font-size:12px;color:#fff;background:linear-gradient(90deg,#16a34a,#0f766e)');
+    c4.addEventListener('click', async (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (c4.disabled) return;
+      c4.disabled = true;
+      try {
+        await tdOpen(c4);
+      } catch (err) {
+        alert(`Top ngày: ${err.message}`);
+      } finally {
+        c4.disabled = false;
+        c4.textContent = '📅 Top ngày';
+      }
+    });
+    card.append(c4);
+  }
+  // ---------- 📅 Top doanh số NGÀY (ảnh nghiêm túc): xếp hạng theo doanh số hôm nay (vdDay + Nhanh.vn), người = 0 vào khung cảnh cáo ----------
+  async function tdData() {
+    const card = vdCard();
+    await vdDayLoad();
+    const tRow = vdDay.data?.[vdToday()];
+    if (!card || !tRow) throw new Error(`chưa lấy được doanh số hôm nay${vdDay.err ? ` (${vdDay.err})` : ''} – chờ dashboard tải xong rồi thử lại`);
+    const all = vdRead(card);
+    nh.names = all.map((x) => x.name);
+    const list = all.filter((x) => nhMonth(x.name) > 0 || Object.keys(vdDay.data).some((d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && vdNameKey(vdDay.data[d], x.name)));
+    for (const x of list) {
+      const k = vdNameKey(tRow, x.name);
+      x.today = (k ? tRow[k] : 0) + nhAmt(vdToday(), x.name);
+    }
+    const stars = list.filter((x) => x.today > 0).sort((a, b) => b.today - a.today);
+    const zero = list.filter((x) => !(x.today > 0)).map((x) => Object.assign(x, { z: vdNoOrder(x.name) })).sort((a, b) => b.z.n - a.z.n);
+    return { stars, zero };
+  }
+  async function tdRender(stars, zero, warn) {
+    const ppl = [...stars, ...zero];
+    const imgs = await Promise.all(ppl.map((x) => (x.img ? Promise.race([rawCall({ type: 'http.dataUrl', url: x.img }).then((u) => (/^data:image\/(png|jpe?g|webp|gif)/i.test(u || '') && u.length > 400 ? u : '')).catch(() => ''), sleep(6000).then(() => '')]) : Promise.resolve(''))));
+    const imgOf = new Map(ppl.map((x, i) => [x, imgs[i]]));
+    const av = (x, sz, ring, gray) => {
+      const st = `width:${sz}px;height:${sz}px;border-radius:50%;border:3px solid ${ring};box-sizing:border-box;flex:none;${gray ? 'filter:grayscale(1);' : ''}`;
+      const u = imgOf.get(x);
+      return u ? `<img src="${u}" style="${st};object-fit:cover;background:#e2e8f0">` : `<div style="${st};background:#cbd5e1;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:${Math.round(sz / 2.4)}px;color:#334155">${esc(x.name.split(' ').slice(-1)[0].slice(0, 1).toUpperCase())}</div>`;
+    };
+    const d = new Date();
+    const W = 720;
+    const topV = stars[0]?.today || 1;
+    const sum = stars.reduce((t, x) => t + x.today, 0);
+    const MED = ['🥇', '🥈', '🥉'];
+    const COL = ['#f59e0b', '#94a3b8', '#ea580c'];
+    const starRows = stars.map((x, i) => `<div style="display:flex;align-items:center;gap:12px;padding:10px 14px;margin-bottom:8px;border-radius:14px;background:${i === 0 ? 'linear-gradient(90deg,#fef3c7,#fff)' : '#fff'};border:${i < 3 ? `2px solid ${COL[i]}` : '1px solid #e2e8f0'};box-shadow:0 2px 8px rgba(15,23,42,.06)">
+  <div style="width:38px;text-align:center;font-size:${i < 3 ? 28 : 18}px;font-weight:900;color:#475569">${i < 3 ? MED[i] : i + 1}</div>
+  ${av(x, i === 0 ? 60 : 48, i < 3 ? COL[i] : '#cbd5e1')}
+  <div style="flex:1;min-width:0"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b style="font-size:${i === 0 ? 19 : 16}px;color:#0f172a">${esc(x.name)}</b><b style="font-size:${i === 0 ? 22 : 17}px;color:#15803d">${esc(vdTr(x.today))}</b></div>
+  <div style="height:8px;border-radius:99px;background:#f1f5f9;overflow:hidden;margin-top:6px"><div style="width:${Math.max(4, Math.round((x.today / topV) * 100))}%;height:100%;border-radius:99px;background:${i < 3 ? COL[i] : '#22c55e'}"></div></div></div></div>`).join('');
+    const zeroRows = zero.map((x) => `<div style="display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:12px;background:#fff;border:1px solid #fecaca">
+  ${av(x, 40, '#ef4444', true)}<b style="flex:1;font-size:15px;color:#0f172a">${esc(x.name)}</b>
+  <span style="font-size:13px;font-weight:900;color:#fff;background:#dc2626;border-radius:999px;padding:2px 10px;white-space:nowrap">⚠ ${x.z.n > 1 ? `${x.z.more ? '> ' : ''}${x.z.n} ngày chưa có đơn` : '0đ hôm nay'}</span></div>`).join('');
+    const box = document.createElement('div');
+    const base = `box-sizing:border-box;width:${W}px;padding:0 0 24px;background:linear-gradient(180deg,#ecfdf5 0%,#f8fafc 40%);font:14px/1.45 -apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#0f172a;`;
+    box.setAttribute('style', `position:fixed;left:-20000px;top:0;${base}`);
+    box.innerHTML = `<div style="padding:20px 24px 12px;background:linear-gradient(90deg,#16a34a,#0f766e);color:#fff">
+  <div style="font-size:12px;font-weight:800;letter-spacing:3px;opacity:.9">${esc(String(SITE.name).toLocaleUpperCase('vi-VN'))}</div>
+  <div style="font-size:28px;font-weight:900">📅 TOP DOANH SỐ NGÀY ${d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' })}</div>
+  <div style="font-size:13px;opacity:.95">Tổng hôm nay <b>${esc(vdTr(sum))}</b> · ${stars.length} người có đơn · ${zero.length} người chưa có đơn · cập nhật ${d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</div></div>
+<div style="padding:16px 24px 0">${starRows || '<div style="padding:16px;text-align:center;color:#94a3b8;font-weight:700">Hôm nay chưa có ai có đơn</div>'}</div>
+${zero.length ? `<div style="margin:12px 24px 0;padding:14px;border-radius:16px;background:linear-gradient(180deg,#fef2f2,#fff1f2);border:2px solid #ef4444">
+  <div style="font-size:17px;font-weight:900;color:#b91c1c;margin-bottom:8px">🚨 CẢNH CÁO – CHƯA CÓ ĐƠN HÔM NAY (${zero.length})</div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">${zeroRows}</div>
+  ${warn ? `<div style="margin-top:10px;font-size:14px;line-height:1.5;color:#7f1d1d;font-weight:600">${esc(warn)}</div>` : ''}</div>` : ''}`;
+    document.body.append(box);
+    const h = Math.ceil(box.scrollHeight);
+    box.setAttribute('style', `${base}height:${h}px`);
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${h}"><foreignObject width="100%" height="100%">${new XMLSerializer().serializeToString(box)}</foreignObject></svg>`;
+    box.remove();
+    const img = new Image();
+    img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+    await img.decode();
+    const c = document.createElement('canvas');
+    c.width = W * 2;
+    c.height = h * 2;
+    const x = c.getContext('2d');
+    x.scale(2, 2);
+    x.fillStyle = '#f8fafc';
+    x.fillRect(0, 0, W, h);
+    x.drawImage(img, 0, 0);
+    return new Promise((res) => c.toBlob(res, 'image/png'));
+  }
+  async function tdOpen(btn) {
+    btn.textContent = '⏳ Đang lấy số…';
+    const { stars, zero } = await tdData();
+    btn.textContent = '📅 Top ngày';
+    document.getElementById('dg-td')?.remove();
+    const ov = document.createElement('div');
+    ov.id = 'dg-td';
+    ov.className = 'dg-vd';
+    ov.setAttribute('style', 'position:fixed;inset:0;z-index:2147483000;background:rgba(15,23,42,.6);display:flex;align-items:center;justify-content:center;font:14px -apple-system,"Segoe UI",Roboto,Arial,sans-serif');
+    const bt = 'cursor:pointer;border:0;border-radius:8px;padding:7px 14px;font:inherit;font-weight:700';
+    const defWarn = zero.length ? `${zero.map((x) => x.name.split(' ').slice(-2).join(' ')).join(', ')}: hôm nay chưa có đơn nào. Yêu cầu rà lại toàn bộ báo giá đang mở, gọi lại khách cũ và chốt tối thiểu 1 đơn trong ngày làm việc tiếp theo – báo cáo kết quả trước 17h.` : '';
+    ov.innerHTML = `<div style="background:#fff;border-radius:14px;width:min(1180px,96vw);max-height:94vh;overflow:auto;padding:16px;display:flex;gap:16px;flex-wrap:wrap">
+  <div style="flex:1 1 320px;display:flex;flex-direction:column;gap:8px">
+    <b style="font-size:16px">📅 Top doanh số ngày</b>
+    <div style="font-size:12.5px;color:#64748b">${stars.length} người có đơn · ${zero.length} người = 0đ (vào khung cảnh cáo)</div>
+    <label>🚨 Lời cảnh cáo người chưa có đơn<textarea data-w style="width:100%;box-sizing:border-box;min-height:90px;border:1px solid #cbd5e1;border-radius:8px;padding:6px 8px;font:inherit;resize:vertical">${esc(defWarn)}</textarea></label>
+    <div style="display:flex;gap:6px;flex-wrap:wrap">
+      <button data-redraw style="${bt};background:#e2e8f0">🖌 Vẽ lại ảnh</button>
+      <button data-copy style="${bt};background:linear-gradient(90deg,#2563eb,#7c3aed);color:#fff">📋 Chép ảnh</button>
+      <button data-dl style="${bt};background:#dcfce7;color:#15803d">⬇️ Tải ảnh</button>
+      <button data-x style="${bt};background:#fff;border:1px solid #cbd5e1">Đóng</button></div>
+    <div data-st style="font-size:12px;color:#64748b"></div></div>
+  <div data-pv style="flex:1 1 520px;min-height:200px;display:flex;align-items:flex-start;justify-content:center;color:#94a3b8">⏳ Đang vẽ ảnh…</div></div>`;
+    document.body.append(ov);
+    const $ = (q) => ov.querySelector(q);
+    const st = (t) => ($('[data-st]').textContent = t);
+    let png = null;
+    const draw = async () => {
+      st('⏳ Đang vẽ ảnh…');
+      try {
+        png = await tdRender(stars, zero, $('[data-w]').value.trim());
+        $('[data-pv]').innerHTML = `<img src="${URL.createObjectURL(png)}" style="max-width:100%;border:1px solid #e2e8f0;border-radius:8px">`;
+        st('');
+      } catch (e) {
+        st(`⚠️ Không vẽ được ảnh: ${e.message}`);
+      }
+    };
+    $('[data-x]').onclick = () => ov.remove();
+    ov.addEventListener('click', (e) => e.target === ov && ov.remove());
+    $('[data-redraw]').onclick = draw;
+    $('[data-copy]').onclick = async () => {
+      if (!png) return;
+      try {
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+        st('✓ Đã chép ảnh – Ctrl+V để dán vào Zalo');
+      } catch (e) {
+        st(`⚠️ Không chép được: ${e.message}`);
+      }
+    };
+    $('[data-dl]').onclick = () => {
+      if (!png) return;
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(png);
+      a.download = `top-doanh-so-ngay-${vdToday()}.png`;
+      a.click();
+    };
+    draw();
   }
   if (IS_TOP) setInterval(vdMount, 2000);
   // ---------- 🔗 Đại Dương: báo giá / cơ hội có bình luận chứa link sale.tuantu.com.vn → gom các link lên đầu trang ----------
