@@ -882,6 +882,16 @@
         let inst = null;
         for (let i = 0; i < 20 && f && !inst; i++, f = f.return) if (f.stateNode?.getEchartsInstance) inst = f.stateNode.getEchartsInstance();
         if (!inst || inst.isDisposed?.()) continue;
+        // tắt "Sản xuất" ở chú thích → ẩn luôn nhãn "Còn đang sản xuất thiếu…" ở đầu khung
+        const prodTag = () => {
+          const off = (inst.getOption().legend || [])[0]?.selected?.['Sản xuất'] === false;
+          for (const t of card.querySelectorAll('.ant-card-head .ant-tag')) if (/sản xuất/i.test(t.textContent || '')) (t.parentElement?.childElementCount === 1 ? t.parentElement : t).style.display = off ? 'none' : '';
+        };
+        if (!inst.__dgProdTag) {
+          inst.__dgProdTag = true;
+          inst.on('legendselectchanged', () => setTimeout(prodTag, 0));
+        }
+        prodTag();
         const opt = inst.getOption();
         const ss = opt.series || [];
         const base = ss.find((x) => x.name === 'Đơn hàng');
