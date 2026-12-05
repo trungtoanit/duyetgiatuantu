@@ -868,6 +868,8 @@
   // 📈 /dashboard/ke-hoach – biểu đồ "lũy tiến doanh số": thêm đường "Đơn hàng sau thuế" (= Đơn hàng × 1,08).
   // Chạy ở MAIN world: lấy instance ECharts qua React (echarts-for-react, getEchartsInstance) → setOption thêm 1 series nét đứt.
   // CRM vẽ lại biểu đồ (đổi ngày / tải lại số) thì kiểm tra lại mỗi 2 giây và thêm lại theo số mới. Chỉ hiển thị.
+  // 🦸 siêu nhân (vẽ riêng) bay về phía trước, mặt nhìn ra ngoài – đậu trên đỉnh đường sau thuế
+  const VAT_HERO = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 80" width="140" height="80"> <g stroke-linecap="round" fill="none" stroke-width="2.5"><path d="M4 30h18M0 42h16M6 54h18" stroke="#f59e0b"/><path d="M12 36h12M10 48h10" stroke="#fde68a"/></g> <path d="M78 34 C60 22 44 20 26 24 C34 30 30 34 22 38 C34 40 32 46 24 52 C44 52 60 50 78 44Z" fill="#dc2626"/> <path d="M78 34 C62 28 48 27 34 29" stroke="#991b1b" stroke-width="1.5" fill="none"/> <rect x="30" y="38" width="30" height="7" rx="3.5" fill="#1d4ed8"/> <rect x="28" y="45" width="30" height="7" rx="3.5" fill="#2563eb"/> <rect x="22" y="37" width="12" height="8" rx="3" fill="#dc2626"/> <rect x="20" y="44" width="12" height="8" rx="3" fill="#dc2626"/> <path d="M54 34 H90 a8 8 0 0 1 0 16 H54 a8 8 0 0 1 0 -16Z" fill="#2563eb"/> <rect x="54" y="40" width="6" height="11" fill="#f59e0b"/> <circle cx="74" cy="42" r="6.5" fill="#facc15" stroke="#fff" stroke-width="1.2"/> <path d="M75.5 37.5 L71.5 42.5 H74.5 L72.5 46.8 L77 41 H74 Z" fill="#dc2626"/> <path d="M90 36 L118 30" stroke="#2563eb" stroke-width="7" stroke-linecap="round"/> <circle cx="121" cy="29.5" r="5" fill="#dc2626"/> <path d="M88 48 L104 54" stroke="#1d4ed8" stroke-width="6" stroke-linecap="round"/> <circle cx="106" cy="55" r="4.2" fill="#dc2626"/> <circle cx="98" cy="22" r="13" fill="#fcd5b5"/> <path d="M85 20 C85 8 111 6 111 19 C107 13 101 12 97 14 C93 12 88 14 85 20Z" fill="#1f2937"/> <path d="M86 19 H110 V25 C104 27 92 27 86 25Z" fill="#dc2626"/> <ellipse cx="92.5" cy="22" rx="3.2" ry="2.4" fill="#fff"/><ellipse cx="103.5" cy="22" rx="3.2" ry="2.4" fill="#fff"/> <circle cx="93" cy="22.3" r="1.4" fill="#111"/><circle cx="103" cy="22.3" r="1.4" fill="#111"/> <path d="M92 29 Q98 35 104 29" stroke="#b91c1c" stroke-width="2" fill="#fff"/> <circle cx="89" cy="28" r="1.8" fill="#fca5a5" opacity=".8"/><circle cx="107" cy="28" r="1.8" fill="#fca5a5" opacity=".8"/> <g fill="#facc15"><path d="M126 14 l1.6 3.4 3.6.5-2.6 2.5.6 3.6-3.2-1.7-3.2 1.7.6-3.6-2.6-2.5 3.6-.5Z"/><path d="M132 40 l1 2 2.2.3-1.6 1.5.4 2.2-2-1-2 1 .4-2.2-1.6-1.5 2.2-.3Z"/></g> </svg>');
   const VAT_NAME = 'Đơn hàng sau thuế'; // = Đơn hàng × 1,08 (VAT 8%)
   setInterval(() => {
     try {
@@ -918,11 +920,11 @@
               show: true,
               position: 'top',
               distance: 8,
-              align: 'center',
-              formatter: `{fx|🎉}{hero|🦸‍♂️}{fx|💪}\n{v|${txt}}`,
+              align: 'right',
+              offset: [32, 0],
+              formatter: `{hero|}{v|${txt}}`,
               rich: {
-                hero: { fontSize: 40, lineHeight: 48 },
-                fx: { fontSize: 22, lineHeight: 48, padding: [0, 2] },
+                hero: { width: 98, height: 56, verticalAlign: 'middle', backgroundColor: { image: VAT_HERO } },
                 v: { color: '#fff', backgroundColor: '#e3141b', borderRadius: 6, padding: [4, 8], fontWeight: 'bold', fontSize: 13, shadowBlur: 8, shadowColor: 'rgba(227,20,27,.45)' },
               },
             },
