@@ -865,10 +865,10 @@
     return res;
   };
 
-  // 📈 /dashboard/ke-hoach – biểu đồ "lũy tiến doanh số": thêm đường "Đơn hàng có VAT 8%" (= Đơn hàng × 1,08).
+  // 📈 /dashboard/ke-hoach – biểu đồ "lũy tiến doanh số": thêm đường "Đơn hàng sau thuế" (= Đơn hàng × 1,08).
   // Chạy ở MAIN world: lấy instance ECharts qua React (echarts-for-react, getEchartsInstance) → setOption thêm 1 series nét đứt.
   // CRM vẽ lại biểu đồ (đổi ngày / tải lại số) thì kiểm tra lại mỗi 2 giây và thêm lại theo số mới. Chỉ hiển thị.
-  const VAT_NAME = 'Đơn hàng có VAT 8%';
+  const VAT_NAME = 'Đơn hàng sau thuế'; // = Đơn hàng × 1,08 (VAT 8%)
   setInterval(() => {
     try {
       if (location.pathname !== '/dashboard/ke-hoach') return;
