@@ -20596,7 +20596,7 @@ ${msg.khen ? `<div style="margin:16px 30px 0;padding:12px 16px;border-radius:14p
     for (let d = 1; d <= dim; d++) {
       if (new Date(Date.UTC(y, mo, d)).getUTCDay() === 0) continue;
       total++;
-      if (d < today) done++; // ngày làm việc đã xong (không tính hôm nay)
+      if (d <= today) done++; // tính cả hôm nay (05/12 = ngày làm việc thứ 5)
     }
     return { y, mo, today, dim, total, done: Math.max(1, done) };
   }
@@ -20627,7 +20627,7 @@ ${msg.khen ? `<div style="margin:16px 30px 0;padding:12px 16px;border-radius:14p
     ov.innerHTML = `<div style="background:#fff;border-radius:16px;width:min(640px,96vw);max-height:92vh;overflow:auto;box-shadow:0 20px 50px rgba(15,23,42,.35)">
   <div style="padding:16px 20px;background:linear-gradient(90deg,#7c3aed,#db2777);color:#fff;border-radius:16px 16px 0 0;position:sticky;top:0">
     <div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:20px">🔮 Dự đoán doanh số tháng ${mo + 1}</b><button data-x style="cursor:pointer;border:0;background:rgba(255,255,255,.2);color:#fff;border-radius:8px;padding:4px 10px;font:inherit;font-weight:700">✕</button></div>
-    <div style="font-size:12.5px;opacity:.95">Hôm nay ${String(today).padStart(2, '0')}/${String(mo + 1).padStart(2, '0')}: đã qua <b>${done}/${total}</b> ngày làm việc (không tính Chủ nhật) · dự đoán = hiện tại ÷ ${done} × ${total}</div>
+    <div style="font-size:12.5px;opacity:.95">Hôm nay ${String(today).padStart(2, '0')}/${String(mo + 1).padStart(2, '0')} là ngày làm việc thứ <b>${done}/${total}</b> (không tính Chủ nhật) · dự đoán = hiện tại ÷ ${done} × ${total}</div>
     <div style="display:flex;gap:10px;margin-top:8px;flex-wrap:wrap"><span style="background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.3);border-radius:999px;padding:2px 12px;font-weight:700">Cả đội hiện tại ${esc(vdTr(sumNow))}</span><span style="background:#fff;color:#7c3aed;border-radius:999px;padding:2px 12px;font-weight:900">→ dự đoán ${esc(vdTr(sumFc))}</span></div></div>
   <div style="padding:12px 16px 16px;display:grid;gap:8px">${rows.map(row).join('')}
     <div style="font-size:11.5px;color:#94a3b8;margin-top:4px">Số hiện tại đọc trên bảng Thành tích hiện tại. Dự đoán giả định mỗi ngày làm việc còn lại bán đều như bình quân từ đầu tháng.</div></div></div>`;
