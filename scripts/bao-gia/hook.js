@@ -909,10 +909,43 @@
         const sig = JSON.stringify(data);
         if (lv != null) {
           const txt = lv >= 1e9 ? `${(lv / 1e9).toLocaleString('vi-VN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} tỷ` : `${(lv / 1e6).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} tr`;
-          data[li] = { value: lv, symbol: 'circle', symbolSize: 9, label: { show: true, position: 'top', distance: 8, formatter: txt, color: '#fff', backgroundColor: '#e3141b', borderRadius: 6, padding: [4, 8], fontWeight: 'bold', fontSize: 13 } };
+          // 🦸 siêu nhân mừng rỡ + 💪 sức mạnh trên đỉnh, số tổng ngay dưới
+          data[li] = {
+            value: lv,
+            symbol: 'circle',
+            symbolSize: 9,
+            label: {
+              show: true,
+              position: 'top',
+              distance: 8,
+              align: 'center',
+              formatter: `{fx|🎉}{hero|🦸‍♂️}{fx|💪}\n{v|${txt}}`,
+              rich: {
+                hero: { fontSize: 40, lineHeight: 48 },
+                fx: { fontSize: 22, lineHeight: 48, padding: [0, 2] },
+                v: { color: '#fff', backgroundColor: '#e3141b', borderRadius: 6, padding: [4, 8], fontWeight: 'bold', fontSize: 13, shadowBlur: 8, shadowColor: 'rgba(227,20,27,.45)' },
+              },
+            },
+          };
         }
         if (cur && JSON.stringify((cur.data || []).map((d) => Number(val(d)))) === sig) continue;
-        const series = ss.filter((x) => x.name !== VAT_NAME).map((x) => ({ id: x.id, name: x.name }));
+        const series = ss.filter((x) => x.name !== VAT_NAME && x.id !== 'dgVatFx').map((x) => ({ id: x.id, name: x.name }));
+        // vòng sóng "sức mạnh" toả ra liên tục ở điểm đỉnh
+        series.push({
+          id: 'dgVatFx',
+          name: 'dgVatFx',
+          type: 'effectScatter',
+          data: data.map((d, i) => (i === li && lv != null ? lv : null)),
+          symbolSize: 16,
+          z: 6,
+          silent: true,
+          tooltip: { show: false },
+          legendHoverLink: false,
+          rippleEffect: { brushType: 'stroke', scale: 4, period: 2.2, color: '#f59e0b' },
+          itemStyle: { color: '#e3141b', shadowBlur: 12, shadowColor: '#f59e0b' },
+          xAxisIndex: base.xAxisIndex || 0,
+          yAxisIndex: base.yAxisIndex || 0,
+        });
         series.push({
           name: VAT_NAME,
           type: 'line',
@@ -927,7 +960,9 @@
         });
         const leg = opt.legend?.[0];
         const patch = { series };
-        if (leg?.data?.length && !leg.data.some((d) => (d?.name ?? d) === VAT_NAME)) patch.legend = { data: [...leg.data, VAT_NAME] };
+        const legKeep = (n) => n && n !== 'dgVatFx' && n !== VAT_NAME;
+        const legItems = leg?.data?.length ? leg.data.filter((d) => legKeep(d?.name ?? d)) : ss.map((x) => x.name).filter(legKeep);
+        patch.legend = { data: [...legItems, VAT_NAME] };
         inst.setOption(patch);
       }
     } catch {}
