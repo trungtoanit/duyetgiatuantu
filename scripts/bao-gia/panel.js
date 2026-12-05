@@ -20571,7 +20571,7 @@ ${msg.khen ? `<div style="margin:16px 30px 0;padding:12px 16px;border-radius:14p
     c5.type = 'button';
     c5.className = 'dg-vd dg-vd-btn';
     c5.textContent = '🔮 Dự đoán';
-    c5.title = 'Dự đoán doanh số cuối tháng của từng người: số hiện tại ÷ ngày công đã qua × ngày công cả tháng (trừ Chủ nhật)';
+    c5.title = 'Dự đoán doanh số cuối tháng của từng người: số hiện tại ÷ ngày làm việc đã qua × ngày làm việc cả tháng (trừ Chủ nhật)';
     c5.setAttribute('style', 'position:absolute;top:136px;right:8px;z-index:5;cursor:pointer;border:0;border-radius:999px;padding:4px 12px;font-weight:700;font-size:12px;color:#fff;background:linear-gradient(90deg,#7c3aed,#db2777)');
     c5.addEventListener('click', (e) => {
       e.preventDefault();
@@ -20584,7 +20584,7 @@ ${msg.khen ? `<div style="margin:16px 30px 0;padding:12px 16px;border-radius:14p
     });
     card.append(c5);
   }
-  // ---------- 🔮 Dự đoán doanh số cuối tháng theo ngày công (trừ Chủ nhật) – chỉ đọc số trên bảng ----------
+  // ---------- 🔮 Dự đoán doanh số cuối tháng theo ngày làm việc (trừ Chủ nhật) – chỉ đọc số trên bảng ----------
   function fcDays() {
     const vn = new Date(Date.now() + 7 * 3600e3);
     const y = vn.getUTCFullYear();
@@ -20596,7 +20596,7 @@ ${msg.khen ? `<div style="margin:16px 30px 0;padding:12px 16px;border-radius:14p
     for (let d = 1; d <= dim; d++) {
       if (new Date(Date.UTC(y, mo, d)).getUTCDay() === 0) continue;
       total++;
-      if (d <= today) done++;
+      if (d < today) done++; // ngày làm việc đã xong (không tính hôm nay)
     }
     return { y, mo, today, dim, total, done: Math.max(1, done) };
   }
@@ -20623,14 +20623,14 @@ ${msg.khen ? `<div style="margin:16px 30px 0;padding:12px 16px;border-radius:14p
   <div style="flex:1;min-width:0">
     <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b style="font-size:15px;color:#0f172a">${esc(x.name)}</b><b style="font-size:17px;color:#7c3aed;white-space:nowrap">→ ${esc(vdTr(x.fc))}</b></div>
     <div style="height:7px;border-radius:99px;background:#f1f5f9;overflow:hidden;margin:4px 0 3px;position:relative"><div style="position:absolute;inset:0 auto 0 0;width:${Math.max(3, (x.fc / topFc) * 100)}%;background:#ddd6fe;border-radius:99px"></div><div style="position:absolute;inset:0 auto 0 0;width:${Math.max(2, (x.val / topFc) * 100)}%;background:linear-gradient(90deg,#7c3aed,#db2777);border-radius:99px"></div></div>
-    <div style="font-size:12px;color:#64748b">Hiện tại <b style="color:#15803d">${esc(vdTr(x.val))}</b> · ⌀ ${esc(vdTr(x.avg))}/ngày công · còn ~<b>${esc(vdTr(x.fc - x.val))}</b></div></div></div>`;
+    <div style="font-size:12px;color:#64748b">Hiện tại <b style="color:#15803d">${esc(vdTr(x.val))}</b> · ⌀ ${esc(vdTr(x.avg))}/ngày làm việc · còn ~<b>${esc(vdTr(x.fc - x.val))}</b></div></div></div>`;
     ov.innerHTML = `<div style="background:#fff;border-radius:16px;width:min(640px,96vw);max-height:92vh;overflow:auto;box-shadow:0 20px 50px rgba(15,23,42,.35)">
   <div style="padding:16px 20px;background:linear-gradient(90deg,#7c3aed,#db2777);color:#fff;border-radius:16px 16px 0 0;position:sticky;top:0">
     <div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:20px">🔮 Dự đoán doanh số tháng ${mo + 1}</b><button data-x style="cursor:pointer;border:0;background:rgba(255,255,255,.2);color:#fff;border-radius:8px;padding:4px 10px;font:inherit;font-weight:700">✕</button></div>
-    <div style="font-size:12.5px;opacity:.95">Tính tới ${String(today).padStart(2, '0')}/${String(mo + 1).padStart(2, '0')}: đã qua <b>${done}/${total}</b> ngày công (không tính Chủ nhật) · dự đoán = hiện tại ÷ ${done} × ${total}</div>
+    <div style="font-size:12.5px;opacity:.95">Hôm nay ${String(today).padStart(2, '0')}/${String(mo + 1).padStart(2, '0')}: đã qua <b>${done}/${total}</b> ngày làm việc (không tính Chủ nhật) · dự đoán = hiện tại ÷ ${done} × ${total}</div>
     <div style="display:flex;gap:10px;margin-top:8px;flex-wrap:wrap"><span style="background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.3);border-radius:999px;padding:2px 12px;font-weight:700">Cả đội hiện tại ${esc(vdTr(sumNow))}</span><span style="background:#fff;color:#7c3aed;border-radius:999px;padding:2px 12px;font-weight:900">→ dự đoán ${esc(vdTr(sumFc))}</span></div></div>
   <div style="padding:12px 16px 16px;display:grid;gap:8px">${rows.map(row).join('')}
-    <div style="font-size:11.5px;color:#94a3b8;margin-top:4px">Số hiện tại đọc trên bảng Thành tích hiện tại. Dự đoán giả định mỗi ngày công còn lại bán đều như bình quân từ đầu tháng.</div></div></div>`;
+    <div style="font-size:11.5px;color:#94a3b8;margin-top:4px">Số hiện tại đọc trên bảng Thành tích hiện tại. Dự đoán giả định mỗi ngày làm việc còn lại bán đều như bình quân từ đầu tháng.</div></div></div>`;
     document.body.append(ov);
     ov.querySelector('[data-x]').onclick = () => ov.remove();
     ov.addEventListener('click', (e) => e.target === ov && ov.remove());
