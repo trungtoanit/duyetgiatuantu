@@ -909,7 +909,7 @@
         const sig = JSON.stringify(data);
         if (lv != null) {
           const txt = lv >= 1e9 ? `${(lv / 1e9).toLocaleString('vi-VN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} tỷ` : `${(lv / 1e6).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} tr`;
-          data[li] = { value: lv, symbol: 'circle', symbolSize: 9, label: { show: true, position: 'top', distance: 8, formatter: `${txt} (có VAT)`, color: '#fff', backgroundColor: '#e3141b', borderRadius: 6, padding: [4, 8], fontWeight: 'bold', fontSize: 13 } };
+          data[li] = { value: lv, symbol: 'circle', symbolSize: 9, label: { show: true, position: 'top', distance: 8, formatter: txt, color: '#fff', backgroundColor: '#e3141b', borderRadius: 6, padding: [4, 8], fontWeight: 'bold', fontSize: 13 } };
         }
         if (cur && JSON.stringify((cur.data || []).map((d) => Number(val(d)))) === sig) continue;
         const series = ss.filter((x) => x.name !== VAT_NAME).map((x) => ({ id: x.id, name: x.name }));
