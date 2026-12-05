@@ -21130,18 +21130,18 @@ ${zero.length ? `<div style="margin:12px 24px 0;padding:14px;border-radius:16px;
     if (!box) {
       box = document.createElement('div');
       box.className = 'dg-kh-rev';
-      box.setAttribute('style', 'float:right;margin:-10px 0 4px 12px;font:13px/1.4 -apple-system,"Segoe UI",Roboto,Arial,sans-serif');
+      box.setAttribute('style', 'float:right;margin:10px 0 10px 12px;max-width:calc(100% - 24px);font:13px/1.4 -apple-system,"Segoe UI",Roboto,Arial,sans-serif');
       if (!document.getElementById('dg-kh-rev-css')) {
         const st = document.createElement('style');
         st.id = 'dg-kh-rev-css';
         st.textContent = `@keyframes dgKhShine{0%{background-position:-160% 0}60%,100%{background-position:260% 0}}
 @keyframes dgKhPop{0%{transform:scale(.92);opacity:0}100%{transform:scale(1);opacity:1}}
-.dg-kh-card{position:relative;overflow:hidden;min-width:330px;padding:12px 18px 12px 16px;border-radius:16px;color:#fff;text-align:left;background:linear-gradient(135deg,#b91c1c 0%,#e3141b 45%,#f97316 100%);box-shadow:0 10px 24px -8px rgba(227,20,27,.55),inset 0 1px 0 rgba(255,255,255,.25);animation:dgKhPop .35s ease-out}
+.dg-kh-card{position:relative;overflow:hidden;min-width:300px;padding:10px 16px 10px 14px;border-radius:16px;color:#fff;text-align:left;background:linear-gradient(135deg,#b91c1c 0%,#e3141b 45%,#f97316 100%);box-shadow:0 10px 24px -8px rgba(227,20,27,.55),inset 0 1px 0 rgba(255,255,255,.25);animation:dgKhPop .35s ease-out}
 .dg-kh-card::after{content:'';position:absolute;inset:0;background:linear-gradient(110deg,transparent 35%,rgba(255,255,255,.28) 50%,transparent 65%);background-size:220% 100%;animation:dgKhShine 3.2s ease-in-out infinite;pointer-events:none}
 .dg-kh-card .t{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;opacity:.95}
 .dg-kh-card .t a{margin-left:auto;color:#fff;opacity:.7;text-decoration:none;font-size:14px}
 .dg-kh-card .t a:hover{opacity:1}
-.dg-kh-card .v{display:flex;align-items:baseline;gap:6px;margin-top:4px;font-weight:900;font-size:38px;line-height:1.05;letter-spacing:-.5px;text-shadow:0 2px 6px rgba(0,0,0,.18)}
+.dg-kh-card .v{display:flex;align-items:baseline;gap:6px;margin-top:4px;font-weight:900;font-size:32px;line-height:1.05;letter-spacing:-.5px;text-shadow:0 2px 6px rgba(0,0,0,.18)}
 .dg-kh-card .v small{font-size:18px;font-weight:800;opacity:.95}
 .dg-kh-card .s{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;font-size:11.5px;font-weight:600}
 .dg-kh-card .s span{background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.28);border-radius:999px;padding:1px 9px}
@@ -21155,6 +21155,7 @@ ${zero.length ? `<div style="margin:12px 24px 0;padding:14px;border-radius:16px;
         khMount();
       });
       const head = k.h.closest('.ant-card-head') || k.h.parentElement;
+      head.style.display = 'flow-root'; // khung đầu bao trọn thẻ nổi, không tràn ra ngoài panel
       head.prepend(box);
     }
     khBusy = true;
