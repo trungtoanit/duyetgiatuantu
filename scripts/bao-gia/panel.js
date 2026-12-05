@@ -20178,8 +20178,31 @@ ${msg.khen ? `<div style="margin:16px 30px 0;padding:12px 16px;border-radius:14p
     await draw();
     if (cfg.token && !nh.busy) run(false);
   }
+  // 📄 Số báo giá TẠO HÔM NAY (giờ VN) của từng NVKD – từ kv 'quotes' (danh sách báo giá đã thu thập), tải lại mỗi 2 phút
+  const vdQ = { at: 0, byStaff: {}, busy: false };
+  function vdQuoteLoad() {
+    if (vdQ.busy || Date.now() - vdQ.at < 120e3) return;
+    vdQ.busy = true;
+    kvGet('quotes').then((qs) => {
+      const d0 = Date.parse(`${vdToday()}T00:00:00+07:00`);
+      const by = {};
+      for (const q of Object.values(qs || {})) {
+        const t = Number(q?.createdAt) > 1e11 ? Number(q.createdAt) : Number(q?.createdAt) * 1000;
+        const sn = String(q?.staff?.name || '').replace(/\s+/g, ' ').trim();
+        if (!sn || !(t >= d0 && t < d0 + 864e5)) continue;
+        (by[sn] ||= []).push(q.code);
+      }
+      vdQ.byStaff = by;
+      vdQ.at = Date.now();
+    }).catch(() => {}).finally(() => (vdQ.busy = false));
+  }
+  const vdQuotesOf = (name) => {
+    const k = vdNameKey(vdQ.byStaff, name);
+    return k ? vdQ.byStaff[k] : [];
+  };
   function vdDaily(card) {
     vdDayLoad();
+    vdQuoteLoad();
     const today = vdToday();
     const tRow = vdDay.data?.[today];
     if (!tRow) return;
@@ -20248,6 +20271,9 @@ ${msg.khen ? `<div style="margin:16px 30px 0;padding:12px 16px;border-radius:14p
         html = `<span style="color:#fff;background:#dc2626;border-radius:999px;padding:0 6px">⚠ ${t}</span>`;
         tip = last ? `Hôm nay chưa có đơn · đơn gần nhất ngày ${last.slice(8)}/${last.slice(5, 7)} (${vdTr(lastAmt)})` : 'Hôm nay chưa có đơn';
       }
+      const qs = vdQuotesOf(x.name);
+      html += ` <span style="color:${qs.length ? '#1d4ed8' : '#94a3b8'};background:${qs.length ? '#dbeafe' : '#f1f5f9'};border-radius:999px;padding:0 6px">📄 ${qs.length} BG</span>`;
+      tip += `\nBáo giá tạo hôm nay: ${qs.length}${qs.length ? ` (${qs.slice(0, 15).join(', ')}${qs.length > 15 ? '…' : ''})` : ''}`;
       if (b.innerHTML !== html) b.innerHTML = html;
       b.title = tip;
       b.setAttribute('style', 'font-size:11px!important;font-weight:700!important;line-height:16px!important;margin-top:2px;white-space:nowrap;letter-spacing:0;display:block');
@@ -20577,10 +20603,10 @@ ${msg.khen ? `<div style="margin:16px 30px 0;padding:12px 16px;border-radius:14p
     const starRows = stars.map((x, i) => `<div style="display:flex;align-items:center;gap:12px;padding:10px 14px;margin-bottom:8px;border-radius:14px;background:${i === 0 ? 'linear-gradient(90deg,#fef3c7,#fff)' : '#fff'};border:${i < 3 ? `2px solid ${COL[i]}` : '1px solid #e2e8f0'};box-shadow:0 2px 8px rgba(15,23,42,.06)">
   <div style="width:38px;text-align:center;font-size:${i < 3 ? 28 : 18}px;font-weight:900;color:#475569">${i < 3 ? MED[i] : i + 1}</div>
   ${av(x, i === 0 ? 60 : 48, i < 3 ? COL[i] : '#cbd5e1')}
-  <div style="flex:1;min-width:0"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b style="font-size:${i === 0 ? 19 : 16}px;color:#0f172a">${esc(x.name)}</b><b style="font-size:${i === 0 ? 22 : 17}px;color:#15803d">${esc(vdTr(x.today))}</b></div>
+  <div style="flex:1;min-width:0"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b style="font-size:${i === 0 ? 19 : 16}px;color:#0f172a">${esc(x.name)} <span style="font-size:12px;font-weight:800;color:#1d4ed8;background:#dbeafe;border-radius:999px;padding:0 7px">📄 ${vdQuotesOf(x.name).length} BG</span></b><b style="font-size:${i === 0 ? 22 : 17}px;color:#15803d">${esc(vdTr(x.today))}</b></div>
   <div style="height:8px;border-radius:99px;background:#f1f5f9;overflow:hidden;margin-top:6px"><div style="width:${Math.max(4, Math.round((x.today / topV) * 100))}%;height:100%;border-radius:99px;background:${i < 3 ? COL[i] : '#22c55e'}"></div></div></div></div>`).join('');
     const zeroRows = zero.map((x) => `<div style="display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:12px;background:#fff;border:1px solid #fecaca">
-  ${av(x, 40, '#ef4444', true)}<b style="flex:1;font-size:15px;color:#0f172a">${esc(x.name)}</b>
+  ${av(x, 40, '#ef4444', true)}<b style="flex:1;font-size:15px;color:#0f172a">${esc(x.name)}<div style="font-size:11.5px;font-weight:700;color:${vdQuotesOf(x.name).length ? '#1d4ed8' : '#94a3b8'}">📄 ${vdQuotesOf(x.name).length} báo giá tạo hôm nay</div></b>
   <span style="font-size:13px;font-weight:900;color:#fff;background:#dc2626;border-radius:999px;padding:2px 10px;white-space:nowrap">⚠ ${x.z.n > 1 ? `${x.z.more ? '> ' : ''}${x.z.n} ngày chưa có đơn` : '0đ hôm nay'}</span></div>`).join('');
     const box = document.createElement('div');
     const base = `box-sizing:border-box;width:${W}px;padding:0 0 24px;background:linear-gradient(180deg,#ecfdf5 0%,#f8fafc 40%);font:14px/1.45 -apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#0f172a;`;
