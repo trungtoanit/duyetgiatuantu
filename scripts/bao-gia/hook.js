@@ -864,4 +864,54 @@
     } catch {}
     return res;
   };
+
+  // 📈 /dashboard/ke-hoach – biểu đồ "lũy tiến doanh số": thêm đường "Đơn hàng có VAT 8%" (= Đơn hàng × 1,08).
+  // Chạy ở MAIN world: lấy instance ECharts qua React (echarts-for-react, getEchartsInstance) → setOption thêm 1 series nét đứt.
+  // CRM vẽ lại biểu đồ (đổi ngày / tải lại số) thì kiểm tra lại mỗi 2 giây và thêm lại theo số mới. Chỉ hiển thị.
+  const VAT_NAME = 'Đơn hàng có VAT 8%';
+  setInterval(() => {
+    try {
+      if (location.pathname !== '/dashboard/ke-hoach') return;
+      for (const el of document.querySelectorAll('[_echarts_instance_]')) {
+        let card = el;
+        // khung nhỏ nhất chứa tiêu đề – và chỉ 1 biểu đồ (không lấy nhầm biểu đồ khác cùng trang)
+        for (let i = 0; i < 10 && card && !/Biểu đồ lũy tiến doanh số/i.test(card.textContent || ''); i++) card = card.parentElement;
+        if (!card || card.querySelectorAll('[_echarts_instance_]').length !== 1) continue;
+        const fk = Object.keys(el).find((k) => k.startsWith('__reactFiber'));
+        let f = fk && el[fk];
+        let inst = null;
+        for (let i = 0; i < 20 && f && !inst; i++, f = f.return) if (f.stateNode?.getEchartsInstance) inst = f.stateNode.getEchartsInstance();
+        if (!inst || inst.isDisposed?.()) continue;
+        const opt = inst.getOption();
+        const ss = opt.series || [];
+        const base = ss.find((x) => x.name === 'Đơn hàng');
+        if (!base?.data?.length) continue;
+        const val = (d) => (d && typeof d === 'object' ? (Array.isArray(d) ? d[d.length - 1] : d.value) : d);
+        const data = base.data.map((d) => {
+          const v = Number(val(d));
+          return Number.isFinite(v) ? Math.round(v * 1.08) : null;
+        });
+        const cur = ss.find((x) => x.name === VAT_NAME);
+        const sig = JSON.stringify(data);
+        if (cur && JSON.stringify((cur.data || []).map((d) => Number(val(d)))) === sig) continue;
+        const series = ss.filter((x) => x.name !== VAT_NAME).map((x) => ({ id: x.id, name: x.name }));
+        series.push({
+          name: VAT_NAME,
+          type: 'line',
+          smooth: base.smooth ?? true,
+          data,
+          symbol: 'none',
+          z: 5,
+          lineStyle: { width: 2.5, type: 'dashed', color: '#e3141b' },
+          itemStyle: { color: '#e3141b' },
+          xAxisIndex: base.xAxisIndex || 0,
+          yAxisIndex: base.yAxisIndex || 0,
+        });
+        const leg = opt.legend?.[0];
+        const patch = { series };
+        if (leg?.data?.length && !leg.data.some((d) => (d?.name ?? d) === VAT_NAME)) patch.legend = { data: [...leg.data, VAT_NAME] };
+        inst.setOption(patch);
+      }
+    } catch {}
+  }, 2000);
 })();
