@@ -25696,6 +25696,9 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
   // ---------- 📦 Packaging leads (Supabase packaging_leads) – panel bên trái ----------
   // Dữ liệu: trigger trên Supabase chép packaging_leads → dg_items (ns 'packagingLeads', xem supabase/packaging-leads-sync.sql),
   // extension tự đồng bộ về kv 'packagingLeads' (khai báo trong manifest "sync"). Chỉ đọc. Cột không cố định → tự nhận tên cột phổ biến.
+  // Đại Dương: bảng riêng packaging_leads_dd → ns 'dd.packagingLeads' (supabase/packaging-leads-dd-sync.sql), đã đọc riêng 'dd.plRead'
+  const PL_KEY = SITE.key === 'daiduong' ? 'dd.packagingLeads' : 'packagingLeads';
+  const PL_READ = SITE.key === 'daiduong' ? 'dd.plRead' : 'plRead';
   if (IS_TOP) {
     const pl = { open: localStorage.getItem('dgPlOpen') === '1', q: '', rows: [], sig: '', exp: new Set(), read: {}, me: '', f: localStorage.getItem('dgPlF') || '' };
     // ✉️ đã đọc / chưa đọc như email – riêng từng người (kv 'plRead', đồng bộ cloud: id = "<tài khoản>|<lead_no>")
@@ -25705,7 +25708,7 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
       const patch = {};
       for (const id of ids) patch[plRk(id)] = { read: v, at: Date.now() };
       Object.assign(pl.read, patch);
-      rawCall({ type: 'kv.merge', key: 'plRead', patch }).catch(() => {});
+      rawCall({ type: 'kv.merge', key: PL_READ, patch }).catch(() => {});
     };
     const plPick = (o, ks) => {
       for (const k of ks) if (o[k] != null && String(o[k]).trim() !== '') return o[k];
@@ -25780,8 +25783,8 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
       return new Date(t).toLocaleDateString('vi-VN');
     };
     const plLoad = async () => {
-      const d = (await rawCall({ type: 'kv.get', key: 'packagingLeads' }).catch(() => null)) || {};
-      pl.read = (await rawCall({ type: 'kv.get', key: 'plRead' }).catch(() => null)) || {};
+      const d = (await rawCall({ type: 'kv.get', key: PL_KEY }).catch(() => null)) || {};
+      pl.read = (await rawCall({ type: 'kv.get', key: PL_READ }).catch(() => null)) || {};
       if (!pl.me) pl.me = norm(state.meReal || (await rawCall({ type: 'kv.get', key: 'me' }).catch(() => null))?.name || '');
       const sig = `${Object.keys(d).length}|${JSON.stringify(d).length}|${JSON.stringify(pl.read).length}`;
       if (sig === pl.sig) return false;
