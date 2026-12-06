@@ -1,5 +1,5 @@
 {
-  "version": "1.2.971",
+  "version": "1.2.972",
   "scripts": [
     {
       "id": "bao-gia-hook",
@@ -47,7 +47,8 @@
       "files": [
         "shared/company-pdf.js",
         "maps/maps.js",
-        "maps/maps-tab.js"
+        "maps/maps-tab.js",
+        "maps/xuong.js"
       ],
       "matches": [
         "https://www.google.com/maps*"
