@@ -25669,7 +25669,7 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
   // Dữ liệu: trigger trên Supabase chép packaging_leads → dg_items (ns 'packagingLeads', xem supabase/packaging-leads-sync.sql),
   // extension tự đồng bộ về kv 'packagingLeads' (khai báo trong manifest "sync"). Chỉ đọc. Cột không cố định → tự nhận tên cột phổ biến.
   if (IS_TOP) {
-    const pl = { open: localStorage.getItem('dgPlOpen') === '1', q: '', rows: [], sig: '' };
+    const pl = { open: localStorage.getItem('dgPlOpen') === '1', q: '', rows: [], sig: '', exp: new Set() };
     const plPick = (o, ks) => {
       for (const k of ks) if (o[k] != null && String(o[k]).trim() !== '') return o[k];
       return '';
@@ -25682,17 +25682,27 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
     const plMap = (id, o) => ({
       id,
       o,
+      no: o.lead_no,
+      aliases: Array.isArray(o.aliases) ? o.aliases.filter(Boolean) : [],
+      tax: o.tax_code || '',
+      taxNote: o.tax_registration_note || '',
+      maps: o.maps_url || '',
+      pitch: o.packaging_pitch || '',
+      report: o.lead_report || '',
+      links: (Array.isArray(o.source_links) ? o.source_links : o.source_links && typeof o.source_links === 'object' ? Object.values(o.source_links) : [])
+        .map((x) => (typeof x === 'string' ? { url: x } : x && typeof x === 'object' ? { url: x.url || x.link || x.href || '', t: x.title || x.name || x.label || '' } : null))
+        .filter((x) => x && /^https?:\/\//i.test(x.url)),
       name: plPick(o, ['company_name', 'company', 'business_name', 'name', 'title', 'customer_name', 'ten_cong_ty']),
       contact: plPick(o, ['contact_name', 'contact', 'person', 'representative']),
-      phone: plPick(o, ['phone', 'phone_number', 'mobile', 'tel', 'sdt', 'hotline']),
-      email: plPick(o, ['email', 'mail']),
-      addr: plPick(o, ['address', 'full_address', 'location', 'city', 'province', 'dia_chi']),
+      phone: plPick(o, ['public_phone', 'phone', 'phone_number', 'mobile', 'tel', 'sdt', 'hotline']),
+      email: plPick(o, ['public_email', 'email', 'mail']),
+      addr: plPick(o, ['factory_address', 'address', 'full_address', 'location', 'city', 'province', 'dia_chi']),
       web: plPick(o, ['website', 'url', 'link', 'web']),
       kind: plPick(o, ['category', 'industry', 'product', 'products', 'need', 'type', 'nganh']),
       status: plPick(o, ['status', 'stage', 'state']),
       note: plPick(o, ['note', 'notes', 'description', 'message', 'content', 'summary']),
       src: plPick(o, ['source', 'channel', 'origin']),
-      at: plTime(plPick(o, ['created_at', 'inserted_at', 'createdAt', 'date', 'updated_at'])),
+      at: plTime(plPick(o, ['reported_at', 'created_at', 'inserted_at', 'createdAt', 'date', 'updated_at'])),
     });
     const plAgo = (t) => {
       if (!t) return '';
@@ -25710,7 +25720,7 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
       pl.rows = Object.entries(d)
         .filter(([, o]) => o && typeof o === 'object' && !o._deleted)
         .map(([id, o]) => plMap(id, o))
-        .sort((a, b) => b.at - a.at);
+        .sort((a, b) => b.at - a.at || (Number(b.no) || 0) - (Number(a.no) || 0));
       return true;
     };
     const plCss = () => {
@@ -25729,6 +25739,13 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
         box.id = 'dg-pl';
         document.body.appendChild(box);
         box.addEventListener('click', (e) => {
+          const x = e.target.closest('[data-pl-x]');
+          if (x && !e.target.closest('a')) {
+            const id = x.dataset.plX;
+            pl.exp.has(id) ? pl.exp.delete(id) : pl.exp.add(id);
+            plList(box);
+            return;
+          }
           const b = e.target.closest('[data-pl]');
           if (!b) return;
           pl.open = b.dataset.pl === 'open';
@@ -25750,7 +25767,7 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
       }
       box.style.cssText = 'position:fixed;z-index:2147481999;left:0;top:8px;bottom:8px;width:340px;max-width:calc(100vw - 16px);display:flex;flex-direction:column;background:#fff;border:1.5px solid #5eead4;border-left:0;border-radius:0 14px 14px 0;box-shadow:6px 0 24px rgba(15,23,42,.22);overflow:hidden';
       box.innerHTML = `<div style="display:flex;align-items:center;gap:6px;padding:8px 10px;background:linear-gradient(90deg,#0d9488,#0f766e);color:#fff"><b style="flex:1">📦 Packaging leads <span style="opacity:.85">(${n})</span></b>${today ? `<span style="background:#f59e0b;border-radius:999px;padding:0 7px;font-size:11px;font-weight:900">🆕 ${today} hôm nay</span>` : ''}<button data-pl="close" title="Thu gọn" style="border:0;background:rgba(255,255,255,.2);color:#fff;border-radius:6px;padding:1px 8px;font-weight:900">◂ Thu</button></div>
-<div style="padding:7px 10px;background:#f0fdfa;border-bottom:1px solid #ccfbf1"><input data-pl-q placeholder="🔍 Tìm công ty, SĐT, địa chỉ, nhu cầu…" value="${esc(pl.q)}"></div>
+<div style="padding:7px 10px;background:#f0fdfa;border-bottom:1px solid #ccfbf1"><input data-pl-q placeholder="🔍 Tìm công ty, MST, SĐT, địa chỉ, báo cáo…" value="${esc(pl.q)}"></div>
 <div data-pl-list style="flex:1;overflow:auto"></div>`;
       plList(box);
     };
@@ -25758,7 +25775,7 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
       const el = box.querySelector('[data-pl-list]');
       if (!el) return;
       const q = plUn(pl.q).trim();
-      const rows = q ? pl.rows.filter((r) => plUn(Object.values(r.o).join(' ')).includes(q)) : pl.rows;
+      const rows = q ? pl.rows.filter((r) => plUn(JSON.stringify(r.o)).includes(q)) : pl.rows;
       if (!pl.rows.length) {
         el.innerHTML = '<div style="padding:16px;color:#64748b;font-size:12.5px">Chưa có dữ liệu. Cần chạy <b>supabase/packaging-leads-sync.sql</b> trên Supabase 1 lần, rồi chờ extension đồng bộ (vài phút) hoặc bấm <b>Đồng bộ ngay</b> trong popup.</div>';
         return;
@@ -25771,14 +25788,18 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
                 .filter(([, v]) => v != null && v !== '' && typeof v !== 'object')
                 .map(([k, v]) => `${k}: ${String(v).slice(0, 200)}`)
                 .join('\n');
-              const web = r.web ? String(r.web) : '';
-              return `<div class="pl-r" title="${esc(tip)}">
-<div style="display:flex;gap:6px;align-items:baseline"><b style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r.name || '(không tên)')}</b><small style="flex:none;color:#94a3b8">${esc(plAgo(r.at))}</small></div>
-${r.status || r.src || r.kind ? `<div style="margin-top:2px">${r.status ? `<span class="pl-c" style="background:#ccfbf1;color:#0f766e">${esc(r.status)}</span>` : ''}${r.src ? `<span class="pl-c" style="background:#e0e7ff;color:#3730a3">${esc(r.src)}</span>` : ''}${r.kind ? `<span class="pl-c" style="background:#fef3c7;color:#92400e">${esc(String(r.kind).slice(0, 60))}</span>` : ''}</div>` : ''}
-${r.contact || r.phone || r.email ? `<div style="font-size:12px;margin-top:2px">${r.contact ? `👤 ${esc(r.contact)} ` : ''}${r.phone ? `📞 <a href="tel:${esc(String(r.phone).replace(/[^\d+]/g, ''))}">${esc(r.phone)}</a> ` : ''}${r.email ? `✉️ <a href="mailto:${esc(r.email)}">${esc(r.email)}</a>` : ''}</div>` : ''}
-${r.addr ? `<div style="font-size:11.5px;color:#475569;margin-top:1px">📍 ${esc(r.addr)}</div>` : ''}
-${web && /^https?:\/\//i.test(web) ? `<div style="font-size:11.5px;margin-top:1px">🌐 <a href="${esc(web)}" target="_blank" rel="noopener">${esc(web.replace(/^https?:\/\/(www\.)?/i, '').slice(0, 50))}</a></div>` : ''}
-${r.note ? `<div style="font-size:11.5px;color:#334155;margin-top:2px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">📝 ${esc(r.note)}</div>` : ''}
+              const open = pl.exp.has(r.id);
+              const clamp = (n) => (open ? '' : `display:-webkit-box;-webkit-line-clamp:${n};-webkit-box-orient:vertical;overflow:hidden;`);
+              return `<div class="pl-r" data-pl-x="${esc(r.id)}" title="${esc(open ? 'Bấm để thu gọn' : 'Bấm để xem đầy đủ báo cáo lead')}" style="cursor:pointer${open ? ';background:#f0fdfa' : ''}">
+<div style="display:flex;gap:6px;align-items:baseline">${r.no != null ? `<small style="flex:none;color:#0f766e;font-weight:900">#${esc(r.no)}</small>` : ''}<b style="flex:1;min-width:0;${open ? '' : 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap'}">${esc(r.name || '(không tên)')}</b><small style="flex:none;color:#94a3b8">${esc(plAgo(r.at))}</small></div>
+${r.aliases.length ? `<div style="font-size:11px;color:#64748b;${open ? '' : 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap'}">aka ${esc(r.aliases.join(' · '))}</div>` : ''}
+<div style="margin-top:2px">${r.tax ? `<span class="pl-c" style="background:#e0e7ff;color:#3730a3" title="${esc(r.taxNote)}">MST ${esc(r.tax)}</span>` : ''}${r.status ? `<span class="pl-c" style="background:#ccfbf1;color:#0f766e">${esc(r.status)}</span>` : ''}${r.maps ? `<a class="pl-c" style="background:#dcfce7;color:#15803d" href="${esc(r.maps)}" target="_blank" rel="noopener">🗺 Maps</a>` : ''}</div>
+${r.phone || r.email ? `<div style="font-size:12px;margin-top:2px">${r.phone ? `📞 <a href="tel:${esc(String(r.phone).replace(/[^\d+]/g, ''))}">${esc(r.phone)}</a> ` : ''}${r.email ? `✉️ <a href="mailto:${esc(r.email)}">${esc(r.email)}</a>` : ''}</div>` : ''}
+${r.addr ? `<div style="font-size:11.5px;color:#475569;margin-top:1px;${clamp(1)}">🏭 ${esc(r.addr)}</div>` : ''}
+${r.pitch ? `<div style="font-size:11.5px;color:#92400e;background:#fffbeb;border-radius:6px;padding:3px 6px;margin-top:3px;white-space:pre-wrap;${clamp(2)}">📦 ${esc(r.pitch)}</div>` : ''}
+${r.report ? `<div style="font-size:11.5px;color:#334155;margin-top:3px;white-space:pre-wrap;${clamp(2)}">📝 ${esc(r.report)}</div>` : ''}
+${open && r.taxNote ? `<div style="font-size:11px;color:#64748b;margin-top:2px">🧾 ${esc(r.taxNote)}</div>` : ''}
+${open && r.links.length ? `<div style="font-size:11px;margin-top:3px">🔗 ${r.links.map((l, i) => `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.t || l.url.replace(/^https?:\/\/(www\.)?/i, '').slice(0, 40) || `nguồn ${i + 1}`)}</a>`).join(' · ')}</div>` : ''}
 </div>`;
             })
             .join('') + (rows.length > 300 ? `<div style="padding:8px 10px;color:#64748b;font-size:11.5px">… còn ${rows.length - 300} lead – gõ ô tìm để lọc</div>` : '')
