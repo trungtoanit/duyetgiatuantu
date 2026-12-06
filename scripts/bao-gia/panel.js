@@ -25664,7 +25664,136 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
   if (IS_TOP) {
     if (document.documentElement) mount();
     else document.addEventListener('DOMContentLoaded', mount);
-  }  // ---------- 🎯 Khách Offset cần thúc: panel nổi (kéo thả, ẩn 30 phút) – danh sách công ty mua offset cần liên hệ để ra đơn ----------
+  }
+  // ---------- 📦 Packaging leads (Supabase packaging_leads) – panel bên trái ----------
+  // Dữ liệu: trigger trên Supabase chép packaging_leads → dg_items (ns 'packagingLeads', xem supabase/packaging-leads-sync.sql),
+  // extension tự đồng bộ về kv 'packagingLeads' (khai báo trong manifest "sync"). Chỉ đọc. Cột không cố định → tự nhận tên cột phổ biến.
+  if (IS_TOP) {
+    const pl = { open: localStorage.getItem('dgPlOpen') === '1', q: '', rows: [], sig: '' };
+    const plPick = (o, ks) => {
+      for (const k of ks) if (o[k] != null && String(o[k]).trim() !== '') return o[k];
+      return '';
+    };
+    const plUn = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
+    const plTime = (v) => {
+      const t = typeof v === 'number' ? (v < 1e12 ? v * 1000 : v) : Date.parse(v || '');
+      return Number.isFinite(t) ? t : 0;
+    };
+    const plMap = (id, o) => ({
+      id,
+      o,
+      name: plPick(o, ['company_name', 'company', 'business_name', 'name', 'title', 'customer_name', 'ten_cong_ty']),
+      contact: plPick(o, ['contact_name', 'contact', 'person', 'representative']),
+      phone: plPick(o, ['phone', 'phone_number', 'mobile', 'tel', 'sdt', 'hotline']),
+      email: plPick(o, ['email', 'mail']),
+      addr: plPick(o, ['address', 'full_address', 'location', 'city', 'province', 'dia_chi']),
+      web: plPick(o, ['website', 'url', 'link', 'web']),
+      kind: plPick(o, ['category', 'industry', 'product', 'products', 'need', 'type', 'nganh']),
+      status: plPick(o, ['status', 'stage', 'state']),
+      note: plPick(o, ['note', 'notes', 'description', 'message', 'content', 'summary']),
+      src: plPick(o, ['source', 'channel', 'origin']),
+      at: plTime(plPick(o, ['created_at', 'inserted_at', 'createdAt', 'date', 'updated_at'])),
+    });
+    const plAgo = (t) => {
+      if (!t) return '';
+      const s = (Date.now() - t) / 1000;
+      if (s < 3600) return `${Math.max(1, Math.floor(s / 60))} phút trước`;
+      if (s < 86400) return `${Math.floor(s / 3600)} giờ trước`;
+      if (s < 86400 * 30) return `${Math.floor(s / 86400)} ngày trước`;
+      return new Date(t).toLocaleDateString('vi-VN');
+    };
+    const plLoad = async () => {
+      const d = (await rawCall({ type: 'kv.get', key: 'packagingLeads' }).catch(() => null)) || {};
+      const sig = `${Object.keys(d).length}|${JSON.stringify(d).length}`;
+      if (sig === pl.sig) return false;
+      pl.sig = sig;
+      pl.rows = Object.entries(d)
+        .filter(([, o]) => o && typeof o === 'object' && !o._deleted)
+        .map(([id, o]) => plMap(id, o))
+        .sort((a, b) => b.at - a.at);
+      return true;
+    };
+    const plCss = () => {
+      if (document.getElementById('dg-pl-css')) return;
+      document.head.insertAdjacentHTML(
+        'beforeend',
+        '<style id="dg-pl-css">#dg-pl{font:13px/1.4 -apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#0f172a}#dg-pl button{font:inherit;cursor:pointer}#dg-pl .pl-r{padding:7px 10px;border-top:1px solid #e2e8f0}#dg-pl .pl-r:hover{background:#f0fdfa}#dg-pl .pl-c{display:inline-block;border-radius:999px;padding:0 7px;font-size:10.5px;font-weight:800;margin-right:4px}#dg-pl a{color:#0f766e;text-decoration:none}#dg-pl a:hover{text-decoration:underline}#dg-pl input{font:inherit;font-size:12.5px;width:100%;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:8px;padding:5px 8px}</style>'
+      );
+    };
+    const plRender = () => {
+      if (/^\/login/.test(location.pathname)) return document.getElementById('dg-pl')?.remove();
+      plCss();
+      let box = document.getElementById('dg-pl');
+      if (!box) {
+        box = document.createElement('div');
+        box.id = 'dg-pl';
+        document.body.appendChild(box);
+        box.addEventListener('click', (e) => {
+          const b = e.target.closest('[data-pl]');
+          if (!b) return;
+          pl.open = b.dataset.pl === 'open';
+          localStorage.setItem('dgPlOpen', pl.open ? '1' : '0');
+          plRender();
+        });
+        box.addEventListener('input', (e) => {
+          if (!e.target.matches('[data-pl-q]')) return;
+          pl.q = e.target.value;
+          plList(box);
+        });
+      }
+      const n = pl.rows.length;
+      const today = pl.rows.filter((r) => r.at && Date.now() - r.at < 86400e3).length;
+      if (!pl.open) {
+        box.style.cssText = 'position:fixed;z-index:2147481999;left:0;top:42%;';
+        box.innerHTML = `<button data-pl="open" title="Mở danh sách Packaging leads (Supabase)" style="writing-mode:vertical-rl;transform:rotate(180deg);border:0;border-radius:0 10px 10px 0;padding:10px 5px;background:linear-gradient(180deg,#0d9488,#0f766e);color:#fff;font-weight:900;font-size:12px;box-shadow:3px 4px 14px rgba(15,23,42,.25)">📦 Leads ${n}${today ? ` · 🆕${today}` : ''}</button>`;
+        return;
+      }
+      box.style.cssText = 'position:fixed;z-index:2147481999;left:0;top:8px;bottom:8px;width:340px;max-width:calc(100vw - 16px);display:flex;flex-direction:column;background:#fff;border:1.5px solid #5eead4;border-left:0;border-radius:0 14px 14px 0;box-shadow:6px 0 24px rgba(15,23,42,.22);overflow:hidden';
+      box.innerHTML = `<div style="display:flex;align-items:center;gap:6px;padding:8px 10px;background:linear-gradient(90deg,#0d9488,#0f766e);color:#fff"><b style="flex:1">📦 Packaging leads <span style="opacity:.85">(${n})</span></b>${today ? `<span style="background:#f59e0b;border-radius:999px;padding:0 7px;font-size:11px;font-weight:900">🆕 ${today} hôm nay</span>` : ''}<button data-pl="close" title="Thu gọn" style="border:0;background:rgba(255,255,255,.2);color:#fff;border-radius:6px;padding:1px 8px;font-weight:900">◂ Thu</button></div>
+<div style="padding:7px 10px;background:#f0fdfa;border-bottom:1px solid #ccfbf1"><input data-pl-q placeholder="🔍 Tìm công ty, SĐT, địa chỉ, nhu cầu…" value="${esc(pl.q)}"></div>
+<div data-pl-list style="flex:1;overflow:auto"></div>`;
+      plList(box);
+    };
+    const plList = (box) => {
+      const el = box.querySelector('[data-pl-list]');
+      if (!el) return;
+      const q = plUn(pl.q).trim();
+      const rows = q ? pl.rows.filter((r) => plUn(Object.values(r.o).join(' ')).includes(q)) : pl.rows;
+      if (!pl.rows.length) {
+        el.innerHTML = '<div style="padding:16px;color:#64748b;font-size:12.5px">Chưa có dữ liệu. Cần chạy <b>supabase/packaging-leads-sync.sql</b> trên Supabase 1 lần, rồi chờ extension đồng bộ (vài phút) hoặc bấm <b>Đồng bộ ngay</b> trong popup.</div>';
+        return;
+      }
+      el.innerHTML = rows.length
+        ? rows
+            .slice(0, 300)
+            .map((r) => {
+              const tip = Object.entries(r.o)
+                .filter(([, v]) => v != null && v !== '' && typeof v !== 'object')
+                .map(([k, v]) => `${k}: ${String(v).slice(0, 200)}`)
+                .join('\n');
+              const web = r.web ? String(r.web) : '';
+              return `<div class="pl-r" title="${esc(tip)}">
+<div style="display:flex;gap:6px;align-items:baseline"><b style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r.name || '(không tên)')}</b><small style="flex:none;color:#94a3b8">${esc(plAgo(r.at))}</small></div>
+${r.status || r.src || r.kind ? `<div style="margin-top:2px">${r.status ? `<span class="pl-c" style="background:#ccfbf1;color:#0f766e">${esc(r.status)}</span>` : ''}${r.src ? `<span class="pl-c" style="background:#e0e7ff;color:#3730a3">${esc(r.src)}</span>` : ''}${r.kind ? `<span class="pl-c" style="background:#fef3c7;color:#92400e">${esc(String(r.kind).slice(0, 60))}</span>` : ''}</div>` : ''}
+${r.contact || r.phone || r.email ? `<div style="font-size:12px;margin-top:2px">${r.contact ? `👤 ${esc(r.contact)} ` : ''}${r.phone ? `📞 <a href="tel:${esc(String(r.phone).replace(/[^\d+]/g, ''))}">${esc(r.phone)}</a> ` : ''}${r.email ? `✉️ <a href="mailto:${esc(r.email)}">${esc(r.email)}</a>` : ''}</div>` : ''}
+${r.addr ? `<div style="font-size:11.5px;color:#475569;margin-top:1px">📍 ${esc(r.addr)}</div>` : ''}
+${web && /^https?:\/\//i.test(web) ? `<div style="font-size:11.5px;margin-top:1px">🌐 <a href="${esc(web)}" target="_blank" rel="noopener">${esc(web.replace(/^https?:\/\/(www\.)?/i, '').slice(0, 50))}</a></div>` : ''}
+${r.note ? `<div style="font-size:11.5px;color:#334155;margin-top:2px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">📝 ${esc(r.note)}</div>` : ''}
+</div>`;
+            })
+            .join('') + (rows.length > 300 ? `<div style="padding:8px 10px;color:#64748b;font-size:11.5px">… còn ${rows.length - 300} lead – gõ ô tìm để lọc</div>` : '')
+        : '<div style="padding:16px;color:#64748b">Không có lead khớp.</div>';
+    };
+    const plTick = async () => {
+      try {
+        const changed = await plLoad();
+        if (changed || !document.getElementById('dg-pl')) plRender();
+      } catch {}
+    };
+    setTimeout(plTick, 2500);
+    setInterval(plTick, 30e3);
+  }
+  // ---------- 🎯 Khách Offset cần thúc: panel nổi (kéo thả, ẩn 30 phút) – danh sách công ty mua offset cần liên hệ để ra đơn ----------
   // Danh sách dùng chung (kv 'offsetPush', đồng bộ cloud). Mỗi giờ (giờ làm việc T2–T7 7:30–17:30) panel tự hiện + rung,
   // nhắc các khách chưa liên hệ trong 1 giờ qua. Bấm ✅ Đã liên hệ → ghi giờ + ghi chú. Vị trí / ẩn / giờ nhắc lưu trên máy.
   if (IS_TOP) {
