@@ -1,6 +1,17 @@
 const $ = (id) => document.getElementById(id);
 const form = $('form');
 
+// ⤢ mở popup to trong tab riêng (popup bị Chrome giới hạn 800 × 600)
+if (/[?&]full\b/.test(location.search)) {
+  document.body.classList.add('full');
+  $('expand').hidden = true;
+} else {
+  $('expand').addEventListener('click', () => {
+    chrome.tabs.create({ url: chrome.runtime.getURL('popup.html?full=1') });
+    window.close();
+  });
+}
+
 // "vừa xong", "3 phút trước", "2 giờ trước"…
 function ago(ts) {
   if (!ts) return '–';

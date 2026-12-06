@@ -74,7 +74,12 @@
     .collect button { padding: 5px 10px; font-size: 12px; }
     .hint { font-size: 12px; color: var(--muted); }
     /* Khung do script trên trang gửi tới (kv 'popupCards') – thêm/sửa nội dung không cần cài lại extension */
-    body.wide { width: 560px; }
+    body.wide { width: 800px; } /* tối đa Chrome cho popup: 800 × 600 */
+    /* ⤢ mở to trong tab riêng (popup.html?full) – không giới hạn kích thước */
+    body.full, body.full.wide { width: auto; max-width: 1280px; margin: 0 auto; }
+    body.full .pc-list { max-height: calc(100vh - 300px); }
+    .expand { flex: none; cursor: pointer; border: 0; border-radius: 8px; padding: 3px 9px; font-size: 15px; font-weight: 800; color: #fff; background: rgba(255,255,255,.2); }
+    .expand:hover { background: rgba(255,255,255,.35); }
     .pc-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 6px; }
     .pc-chip { font-size: 11.5px; font-weight: 700; padding: 1px 9px; border-radius: 999px; border: 1px solid var(--line); background: #fff; }
     .pc-list { display: grid; gap: 3px; max-height: 440px; overflow: auto; }
@@ -107,6 +112,7 @@
       <div class="sub" id="repo"></div>
     </div>
     <span class="pill" id="pill"><i></i><span id="pillText">Đang chạy</span></span>
+    <button class="expand" id="expand" title="Mở to trong tab riêng">⤢</button>
   </header>
 
   <main>
