@@ -25914,7 +25914,7 @@ ${full && r.links.length ? `<div style="font-size:11px;margin-top:3px">🔗 ${r.
       const q = plUn(pl.q).trim();
       const rows = (q ? pl.rows.filter((r) => plUn(JSON.stringify(r.o)).includes(q)) : pl.rows).filter((r) => (pl.f === 'unread' ? !plIsRead(r) : pl.f === 'read' ? plIsRead(r) : true));
       if (!pl.rows.length) {
-        el.innerHTML = '<div style="padding:16px;color:#64748b;font-size:12.5px">Chưa có dữ liệu. Cần chạy <b>supabase/packaging-leads-sync.sql</b> trên Supabase 1 lần, rồi chờ extension đồng bộ (vài phút) hoặc bấm <b>Đồng bộ ngay</b> trong popup.</div>';
+        el.innerHTML = '<div style="padding:16px;color:#64748b;font-size:12.5px">Chưa có dữ liệu. Cần chạy <b>supabase/' + (SITE.key === 'daiduong' ? 'packaging-leads-dd-sync.sql</b> (bảng <b>packaging_leads_dd</b>)' : 'packaging-leads-sync.sql</b>') + ' trên Supabase 1 lần, rồi chờ extension đồng bộ (vài phút) hoặc bấm <b>Đồng bộ ngay</b> trong popup.</div>';
         return;
       }
       el.innerHTML = rows.length
