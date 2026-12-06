@@ -1795,6 +1795,17 @@ ${list.map((c, i) => `<div style="padding:6px 0;border-top:1px solid #f1f5f9"><d
     }
   });
   let sideCalcKey = '';
+  // lớp Xưởng lớn (xuong.js) vừa gắn diện tích → cập nhật bộ nhớ đệm + bảng bên phải ngay (không chờ tải lại)
+  addEventListener('dg-places', (e) => {
+    try {
+      const cp = JSON.parse(e.detail || '{}');
+      if (!cache) return;
+      for (const [id, v] of Object.entries(cp)) cache[id] = { ...(cache[id] || v), area: v.area, areaSrc: v.areaSrc, xgId: v.xgId, areaDist: v.areaDist, areaTry: v.areaTry };
+      sideCalcKey = '';
+      sideKey = '';
+      sideDraw();
+    } catch {}
+  });
   let sideInView = -1;
   let sideList = []; // số công ty đã lưu trong khung đang xem (0 → tự quét ngầm)
   function sideDraw() {

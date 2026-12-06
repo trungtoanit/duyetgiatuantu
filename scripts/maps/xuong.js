@@ -381,6 +381,38 @@
     }
     return by;
   };
+  // ghim công ty hay nằm ở cổng / đường nội bộ, không nằm trên mái → lấy nhà CHỨA ghim, không có thì nhà có mép gần ghim nhất trong 50 m
+  const NEAR = 50;
+  // rings: các vòng [[x,y]…] theo mét, gốc = ghim công ty → 0 nếu ghim nằm trong, ngược lại khoảng cách tới mép gần nhất
+  const ringDist = (rings) => {
+    let inside = false;
+    let d = Infinity;
+    for (const r of rings)
+      for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+        const [ax, ay] = r[j];
+        const [bx, by2] = r[i];
+        if (ay > 0 !== by2 > 0 && 0 < ((bx - ax) * (0 - ay)) / (by2 - ay) + ax) inside = !inside;
+        const dx = bx - ax;
+        const dy = by2 - ay;
+        const t = dx || dy ? Math.max(0, Math.min(1, (-ax * dx - ay * dy) / (dx * dx + dy * dy))) : 0;
+        d = Math.min(d, Math.hypot(ax + t * dx, ay + t * dy));
+      }
+    return inside ? 0 : d;
+  };
+  // có nên ghi diện tích xưởng (khoảng cách dist m) cho công ty c không
+  const canSet = (c, m2, dist, xid) => {
+    if (c.areaSrc === 'tay') return false; // số nhập tay giữ nguyên
+    if (c.areaSrc === 'overture' || c.areaSrc === 'xg-tay') return c.xgId === xid ? c.area !== m2 || (c.areaDist ?? 0) !== dist : dist < (c.areaDist ?? 0) - 1;
+    if (c.areaSrc === 'osm' && c.area > 0) return dist === 0 && c.area < m2 * 0.98;
+    return true;
+  };
+  const setArea = (c, m2, src, xid, dist) => ({ ...c, area: m2, areaSrc: src, xgId: xid, areaDist: Math.round(dist), areaTry: Date.now() });
+  async function savePlaces(cp) {
+    if (!Object.keys(cp).length) return 0;
+    await call({ type: 'kv.merge', key: 'mapsPlaces', patch: cp });
+    dispatchEvent(new CustomEvent('dg-places', { detail: JSON.stringify(cp) })); // bảng "Công ty trong khung bản đồ" (maps.js) cập nhật ngay
+    return Object.keys(cp).length;
+  }
   let sent = null; // id → m2 đã có trên máy chủ
   let upBusy = false;
   let upTimer = 0;
@@ -434,7 +466,7 @@
       const places = (await call({ type: 'kv.get', key: 'mapsPlaces' }).catch(() => null)) || {};
       const cp = {};
       for (const c of Object.values(places)) {
-        if (!c?.id || !(c.lat && c.lng) || c.areaSrc === 'tay' || c.areaSrc === 'overture' || c.areaSrc === 'xg-tay') continue;
+        if (!c?.id || !(c.lat && c.lng) || c.areaSrc === 'tay' || c.areaSrc === 'xg-tay') continue;
         const s = Math.min(Math.max(Math.sin((c.lat * Math.PI) / 180), -0.9999), 0.9999);
         const fx = ((c.lng + 180) / 360) * W;
         const fy = (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * W;
@@ -444,14 +476,23 @@
         if (!list) continue;
         const px = (fx - tx) * EXT;
         const py = (fy - ty) * EXT;
+        const mpu = (40075016.686 * Math.cos((c.lat * Math.PI) / 180)) / W / EXT;
         let hit = null;
-        for (const it of list) for (const r of it[3]) if (inRing(r, px, py) && (!hit || it[1] > hit[1])) hit = it;
-        if (!hit) continue;
-        const m2 = hit[2] ? by.get(hit[0])?.m2 || hit[1] : hit[1];
-        if (c.area > 0 && c.areaSrc === 'osm' && c.area >= m2 * 0.98) continue;
-        cp[c.id] = { ...c, area: m2, areaSrc: 'overture', xgId: hit[0], areaTry: Date.now() };
+        let hd = Infinity;
+        for (const it of list) {
+          const m2 = it[2] ? by.get(it[0])?.m2 || it[1] : it[1];
+          const rings = it[3].map((r) => {
+            const q = [];
+            for (let i = 0; i < r.length; i += 2) q.push([(r[i] - px) * mpu, (r[i + 1] - py) * mpu]);
+            return q;
+          });
+          const d = ringDist(rings);
+          if (d <= NEAR && (d < hd - 0.5 || (Math.abs(d - hd) <= 0.5 && m2 > hit[1]))) (hit = [it[0], m2]), (hd = d);
+        }
+        if (!hit || !canSet(c, hit[1], Math.round(hd), hit[0])) continue;
+        cp[c.id] = setArea(c, hit[1], 'overture', hit[0], hd);
       }
-      if (Object.keys(cp).length) await call({ type: 'kv.merge', key: 'mapsPlaces', patch: cp });
+      await savePlaces(cp);
       if (n || Object.keys(cp).length) upMsg = `☁️ +${n} xưởng${Object.keys(cp).length ? ` · 📐 ${Object.keys(cp).length} cty` : ''}`;
       chip();
     } finally {
@@ -867,12 +908,24 @@
     manual = m;
   }
   // công ty nằm trong xưởng vẽ tay → gắn diện tích (giữ số công ty nhập tay)
-  async function matchManual(rec) {
+  // recs: các xưởng vẽ tay cần dò (mặc định tất cả) – mỗi công ty lấy xưởng chứa ghim / mép gần nhất ≤ 50 m
+  async function matchManual(recs = Object.values(manual)) {
+    if (!recs.length) return 0;
     const places = (await call({ type: 'kv.get', key: 'mapsPlaces' }).catch(() => null)) || {};
     const cp = {};
-    for (const c of Object.values(places)) if (c?.id && c.lat && c.lng && c.areaSrc !== 'tay' && inLL(rec.poly, c.lat, c.lng)) cp[c.id] = { ...c, area: rec.m2, areaSrc: 'xg-tay', xgId: rec.id, areaTry: Date.now() };
-    if (Object.keys(cp).length) await call({ type: 'kv.merge', key: 'mapsPlaces', patch: cp });
-    return Object.keys(cp).length;
+    for (const c of Object.values(places)) {
+      if (!c?.id || !c.lat || !c.lng || c.areaSrc === 'tay') continue;
+      const kx = 111320 * Math.cos((c.lat * Math.PI) / 180);
+      let hit = null;
+      let hd = Infinity;
+      for (const m of recs) {
+        if (Math.abs(m.lat - c.lat) > 0.01 || Math.abs(m.lng - c.lng) > 0.01) continue;
+        const d = ringDist([m.poly.map(([la, ln]) => [(ln - c.lng) * kx, (la - c.lat) * 110540])]);
+        if (d <= NEAR && d < hd) (hit = m), (hd = d);
+      }
+      if (hit && canSet(c, hit.m2, Math.round(hd), hit.id)) cp[c.id] = setArea(c, hit.m2, 'xg-tay', hit.id, hd);
+    }
+    return savePlaces(cp);
   }
   async function saveDrawing() {
     if (!drawing || drawing.length < 3) return;
@@ -886,7 +939,7 @@
     manual[id] = { ...rec, id };
     draw();
     await call({ type: 'kv.merge', key: 'xuongLon', patch: { [id]: rec } });
-    const n = await matchManual({ ...rec, id }).catch(() => 0);
+    const n = await matchManual().catch(() => 0);
     upMsg = `✋ Đã lưu xưởng ${fmt(rec.m2)} m²${n ? ` · 📐 ${n} cty` : ''}`;
     chip();
   }
@@ -1268,6 +1321,9 @@
   setTimeout(() => {
     draw();
     fetchView().then(draw).catch(() => {});
-    loadManual().then(draw).catch(() => {});
+    loadManual()
+      .then(() => (draw(), matchManual()))
+      .then((n) => n && ((upMsg = `📐 ${n} cty nhận diện tích xưởng vẽ tay`), chip()))
+      .catch(() => {});
   }, 1500);
 })();
