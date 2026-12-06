@@ -1,5 +1,5 @@
 {
-  "version": "1.2.953",
+  "version": "1.2.954",
   "scripts": [
     {
       "id": "bao-gia-hook",
@@ -177,6 +177,7 @@
     "ordersNew",
     "packagingLeads",
     "perms",
+    "plRead",
     "popupPrefs",
     "qbank",
     "quickLearn",

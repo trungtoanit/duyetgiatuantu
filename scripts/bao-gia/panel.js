@@ -25669,7 +25669,16 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
   // Dữ liệu: trigger trên Supabase chép packaging_leads → dg_items (ns 'packagingLeads', xem supabase/packaging-leads-sync.sql),
   // extension tự đồng bộ về kv 'packagingLeads' (khai báo trong manifest "sync"). Chỉ đọc. Cột không cố định → tự nhận tên cột phổ biến.
   if (IS_TOP) {
-    const pl = { open: localStorage.getItem('dgPlOpen') === '1', q: '', rows: [], sig: '', exp: new Set() };
+    const pl = { open: localStorage.getItem('dgPlOpen') === '1', q: '', rows: [], sig: '', exp: new Set(), read: {}, me: '', f: localStorage.getItem('dgPlF') || '' };
+    // ✉️ đã đọc / chưa đọc như email – riêng từng người (kv 'plRead', đồng bộ cloud: id = "<tài khoản>|<lead_no>")
+    const plRk = (id) => `${pl.me || 'local'}|${id}`;
+    const plIsRead = (r) => pl.read[plRk(r.id)]?.read === true;
+    const plSetRead = (ids, v) => {
+      const patch = {};
+      for (const id of ids) patch[plRk(id)] = { read: v, at: Date.now() };
+      Object.assign(pl.read, patch);
+      rawCall({ type: 'kv.merge', key: 'plRead', patch }).catch(() => {});
+    };
     const plPick = (o, ks) => {
       for (const k of ks) if (o[k] != null && String(o[k]).trim() !== '') return o[k];
       return '';
@@ -25744,7 +25753,9 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
     };
     const plLoad = async () => {
       const d = (await rawCall({ type: 'kv.get', key: 'packagingLeads' }).catch(() => null)) || {};
-      const sig = `${Object.keys(d).length}|${JSON.stringify(d).length}`;
+      pl.read = (await rawCall({ type: 'kv.get', key: 'plRead' }).catch(() => null)) || {};
+      if (!pl.me) pl.me = norm(state.meReal || (await rawCall({ type: 'kv.get', key: 'me' }).catch(() => null))?.name || '');
+      const sig = `${Object.keys(d).length}|${JSON.stringify(d).length}|${JSON.stringify(pl.read).length}`;
       if (sig === pl.sig) return false;
       pl.sig = sig;
       pl.rows = Object.entries(d)
@@ -25769,10 +25780,35 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
         box.id = 'dg-pl';
         document.body.appendChild(box);
         box.addEventListener('click', (e) => {
+          const rd = e.target.closest('[data-pl-rd]');
+          if (rd) {
+            const r = pl.rows.find((x) => x.id === rd.dataset.plRd);
+            if (r) plSetRead([r.id], !plIsRead(r));
+            plRender();
+            return;
+          }
+          const fb = e.target.closest('[data-pl-f]');
+          if (fb) {
+            pl.f = fb.dataset.plF;
+            localStorage.setItem('dgPlF', pl.f);
+            plRender();
+            return;
+          }
+          if (e.target.closest('[data-pl-all]')) {
+            const ids = pl.rows.filter((r) => !plIsRead(r)).map((r) => r.id);
+            if (ids.length) plSetRead(ids, true);
+            plRender();
+            return;
+          }
           const x = e.target.closest('[data-pl-x]');
           if (x && !e.target.closest('a')) {
             const id = x.dataset.plX;
-            pl.exp.has(id) ? pl.exp.delete(id) : pl.exp.add(id);
+            if (pl.exp.has(id)) pl.exp.delete(id);
+            else {
+              pl.exp.add(id);
+              const r = pl.rows.find((y) => y.id === id);
+              if (r && !plIsRead(r)) return plSetRead([id], true), plRender(); // mở xem → tự đánh dấu đã đọc
+            }
             plList(box);
             return;
           }
@@ -25790,14 +25826,16 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
       }
       const n = pl.rows.length;
       const today = pl.rows.filter((r) => r.at && Date.now() - r.at < 86400e3).length;
+      const unread = pl.rows.filter((r) => !plIsRead(r)).length;
       if (!pl.open) {
         box.style.cssText = 'position:fixed;z-index:2147481999;left:0;top:42%;';
-        box.innerHTML = `<button data-pl="open" title="Mở danh sách Packaging leads (Supabase)" style="writing-mode:vertical-rl;transform:rotate(180deg);border:0;border-radius:0 10px 10px 0;padding:10px 5px;background:linear-gradient(180deg,#0d9488,#0f766e);color:#fff;font-weight:900;font-size:12px;box-shadow:3px 4px 14px rgba(15,23,42,.25)">📦 Leads ${n}${today ? ` · 🆕${today}` : ''}</button>`;
+        box.innerHTML = `<button data-pl="open" title="Mở danh sách Packaging leads (Supabase)" style="writing-mode:vertical-rl;transform:rotate(180deg);border:0;border-radius:0 10px 10px 0;padding:10px 5px;background:linear-gradient(180deg,#0d9488,#0f766e);color:#fff;font-weight:900;font-size:12px;box-shadow:3px 4px 14px rgba(15,23,42,.25)">📦 Leads ${n}${unread ? ` · ✉️${unread}` : ''}</button>`;
         return;
       }
       box.style.cssText = 'position:fixed;z-index:2147481999;left:0;top:8px;bottom:8px;width:340px;max-width:calc(100vw - 16px);display:flex;flex-direction:column;background:#fff;border:1.5px solid #5eead4;border-left:0;border-radius:0 14px 14px 0;box-shadow:6px 0 24px rgba(15,23,42,.22);overflow:hidden';
-      box.innerHTML = `<div style="display:flex;align-items:center;gap:6px;padding:8px 10px;background:linear-gradient(90deg,#0d9488,#0f766e);color:#fff"><b style="flex:1">📦 Packaging leads <span style="opacity:.85">(${n})</span></b>${today ? `<span style="background:#f59e0b;border-radius:999px;padding:0 7px;font-size:11px;font-weight:900">🆕 ${today} hôm nay</span>` : ''}<button data-pl="close" title="Thu gọn" style="border:0;background:rgba(255,255,255,.2);color:#fff;border-radius:6px;padding:1px 8px;font-weight:900">◂ Thu</button></div>
-<div style="padding:7px 10px;background:#f0fdfa;border-bottom:1px solid #ccfbf1"><input data-pl-q placeholder="🔍 Tìm công ty, MST, SĐT, địa chỉ, báo cáo…" value="${esc(pl.q)}"></div>
+      box.innerHTML = `<div style="display:flex;align-items:center;gap:6px;padding:8px 10px;background:linear-gradient(90deg,#0d9488,#0f766e);color:#fff"><b style="flex:1">📦 Packaging leads <span style="opacity:.85">(${n})</span></b>${today ? `<span title="Lead mới trong 24 giờ" style="background:#f59e0b;border-radius:999px;padding:0 7px;font-size:11px;font-weight:900">🆕 ${today}</span>` : ''}${unread ? `<span title="Lead chưa đọc" style="background:#dc2626;border-radius:999px;padding:0 7px;font-size:11px;font-weight:900">✉️ ${unread}</span>` : ''}<button data-pl="close" title="Thu gọn" style="border:0;background:rgba(255,255,255,.2);color:#fff;border-radius:6px;padding:1px 8px;font-weight:900">◂ Thu</button></div>
+<div style="padding:7px 10px;background:#f0fdfa;border-bottom:1px solid #ccfbf1"><input data-pl-q placeholder="🔍 Tìm công ty, MST, SĐT, địa chỉ, báo cáo…" value="${esc(pl.q)}">
+<div style="display:flex;gap:5px;align-items:center;margin-top:6px;font-size:11.5px">${[['', `Tất cả ${n}`], ['unread', `✉️ Chưa đọc ${unread}`], ['read', `Đã đọc ${n - unread}`]].map(([k, t]) => `<button data-pl-f="${k}" style="border:1px solid ${pl.f === k ? '#0f766e' : '#cbd5e1'};background:${pl.f === k ? '#0f766e' : '#fff'};color:${pl.f === k ? '#fff' : '#334155'};border-radius:999px;padding:1px 8px;font-weight:800">${t}</button>`).join('')}<span style="flex:1"></span>${unread ? '<button data-pl-all title="Đánh dấu tất cả lead là đã đọc" style="border:0;background:transparent;color:#0f766e;font-weight:800;padding:0">✓ Đọc hết</button>' : ''}</div></div>
 <div data-pl-list style="flex:1;overflow:auto"></div>`;
       plList(box);
     };
@@ -25805,7 +25843,7 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
       const el = box.querySelector('[data-pl-list]');
       if (!el) return;
       const q = plUn(pl.q).trim();
-      const rows = q ? pl.rows.filter((r) => plUn(JSON.stringify(r.o)).includes(q)) : pl.rows;
+      const rows = (q ? pl.rows.filter((r) => plUn(JSON.stringify(r.o)).includes(q)) : pl.rows).filter((r) => (pl.f === 'unread' ? !plIsRead(r) : pl.f === 'read' ? plIsRead(r) : true));
       if (!pl.rows.length) {
         el.innerHTML = '<div style="padding:16px;color:#64748b;font-size:12.5px">Chưa có dữ liệu. Cần chạy <b>supabase/packaging-leads-sync.sql</b> trên Supabase 1 lần, rồi chờ extension đồng bộ (vài phút) hoặc bấm <b>Đồng bộ ngay</b> trong popup.</div>';
         return;
@@ -25819,9 +25857,10 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
                 .map(([k, v]) => `${k}: ${String(v).slice(0, 200)}`)
                 .join('\n');
               const open = pl.exp.has(r.id);
+              const rd = plIsRead(r);
               const clamp = (n) => (open ? '' : `display:-webkit-box;-webkit-line-clamp:${n};-webkit-box-orient:vertical;overflow:hidden;`);
-              return `<div class="pl-r" data-pl-x="${esc(r.id)}" title="${esc(open ? 'Bấm để thu gọn' : 'Bấm để xem đầy đủ báo cáo lead')}" style="cursor:pointer${open ? ';background:#f0fdfa' : ''}">
-<div style="display:flex;gap:6px;align-items:baseline">${r.no != null ? `<small style="flex:none;color:#0f766e;font-weight:900">#${esc(r.no)}</small>` : ''}<b style="flex:1;min-width:0;${open ? '' : 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap'}">${esc(r.name || '(không tên)')}</b><small style="flex:none;color:#94a3b8">${esc(plAgo(r.at))}</small></div>
+              return `<div class="pl-r" data-pl-x="${esc(r.id)}" title="${esc(open ? 'Bấm để thu gọn' : 'Bấm để xem đầy đủ báo cáo lead')}" style="cursor:pointer;border-left:3px solid ${rd ? 'transparent' : '#0d9488'};${open ? 'background:#f0fdfa;' : rd ? 'background:#f8fafc;' : ''}">
+<div style="display:flex;gap:6px;align-items:baseline">${rd ? '' : '<span title="Chưa đọc" style="flex:none;width:8px;height:8px;border-radius:50%;background:#2563eb;align-self:center"></span>'}${r.no != null ? `<small style="flex:none;color:${rd ? '#94a3b8' : '#0f766e'};font-weight:900">#${esc(r.no)}</small>` : ''}<b style="flex:1;min-width:0;font-weight:${rd ? 600 : 900};color:${rd ? '#475569' : '#0f172a'};${open ? '' : 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap'}">${esc(r.name || '(không tên)')}</b><small style="flex:none;color:#94a3b8;font-weight:${rd ? 400 : 800}">${esc(plAgo(r.at))}</small><button data-pl-rd="${esc(r.id)}" title="${rd ? 'Đánh dấu chưa đọc' : 'Đánh dấu đã đọc'}" style="flex:none;border:1px solid #e2e8f0;background:#fff;border-radius:6px;padding:0 5px;font-size:11px;line-height:18px;color:#475569">${rd ? '✉️' : '✓'}</button></div>
 ${r.aliases.length ? `<div style="font-size:11px;color:#64748b;${open ? '' : 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap'}">aka ${esc(r.aliases.join(' · '))}</div>` : ''}
 <div style="margin-top:2px">${r.tax ? `<span class="pl-c" style="background:#e0e7ff;color:#3730a3" title="${esc(r.taxNote)}">MST ${esc(r.tax)}</span>` : ''}${r.status ? `<span class="pl-c" style="background:#ccfbf1;color:#0f766e">${esc(r.status)}</span>` : ''}${r.maps ? `<a class="pl-c" style="background:#dcfce7;color:#15803d" href="${esc(r.maps)}" target="_blank" rel="noopener">🗺 Maps</a>` : ''}</div>
 ${r.phone || r.email ? `<div style="font-size:12px;margin-top:2px">${r.phone ? `📞 <a href="tel:${esc(String(r.phone).replace(/[^\d+]/g, ''))}">${esc(r.phone)}</a> ` : ''}${r.email ? `✉️ <a href="mailto:${esc(r.email)}">${esc(r.email)}</a>` : ''}</div>` : ''}
