@@ -25913,10 +25913,8 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
     const plZaloGo = (id, z, web) => {
       const r = pl.rows.find((x) => x.id === id);
       if (!r) return;
-      const txt = [`📦 GIAO LEAD: ${r.name || '(không tên)'}`, r.tax && `MST: ${r.tax}`, r.addr && `Địa chỉ: ${r.addr}`, r.phone && `SĐT: ${r.phone}`, r.pitch && `Nhu cầu: ${r.pitch}`, r.links[0] && `Nguồn: ${r.links[0].url}`]
-        .filter(Boolean)
-        .join('\n');
-      plCopy(txt);
+      // Zalo không cho điền sẵn tin nhắn (zalo:// chỉ nhận phone/username/id) → copy sẵn đúng mẫu 📋 để dán
+      plCopy(plInfo(r));
       if (web) window.open(`https://zalo.me/${encodeURIComponent(z.p)}`, '_blank', 'noopener');
       else {
         const a = document.createElement('a');
@@ -25930,7 +25928,7 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
       localStorage.setItem('dgPlZaloSent', JSON.stringify(sent));
       if (!plIsRead(r)) plSetRead([id], true);
       plRender();
-      plToast(`🎲 Giao cho ${plZName(z)}${z.n ? ` (${z.p})` : ''} – đã copy thông tin lead, dán (Ctrl/⌘+V) vào khung chat Zalo`);
+      plToast(`🎲 Giao cho ${plZName(z)}${z.n ? ` (${z.p})` : ''} – đã copy thông tin công ty, bấm vào khung chat Zalo rồi Ctrl/⌘+V`);
     };
     const plToast = (msg) => {
       const t = document.createElement('div');
