@@ -25696,11 +25696,15 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
   // ---------- 📦 Packaging leads (Supabase packaging_leads) – panel bên trái ----------
   // Dữ liệu: trigger trên Supabase chép packaging_leads → dg_items (ns 'packagingLeads', xem supabase/packaging-leads-sync.sql),
   // extension tự đồng bộ về kv 'packagingLeads' (khai báo trong manifest "sync"). Chỉ đọc. Cột không cố định → tự nhận tên cột phổ biến.
-  // Đại Dương: bảng riêng packaging_leads_dd → ns 'dd.packagingLeads' (supabase/packaging-leads-dd-sync.sql), đã đọc riêng 'dd.plRead'
+  // Đại Dương: đã đọc riêng 'dd.plRead'; danh sách lead đọc thẳng carton_leads của project daiduong-crm (xem PL_DD bên dưới)
   const PL_KEY = SITE.key === 'daiduong' ? 'dd.packagingLeads' : 'packagingLeads';
   const PL_READ = SITE.key === 'daiduong' ? 'dd.plRead' : 'plRead';
+  // Đại Dương: lead thật nằm ở project Supabase riêng (daiduong-crm → bảng carton_leads) → đọc thẳng qua REST.
+  // URL + anon key + mật khẩu nhóm chỉ lưu trên máy (chrome.storage.local 'ddLeadsCfg'); SQL mở quyền đọc: supabase/carton-leads-dd-read.sql
+  const PL_DD = SITE.key === 'daiduong';
+  const PL_DDCFG = 'ddLeadsCfg';
   if (IS_TOP) {
-    const pl = { open: localStorage.getItem('dgPlOpen') === '1', q: '', rows: [], sig: '', exp: new Set(), read: {}, me: '', f: localStorage.getItem('dgPlF') || '' };
+    const pl = { open: localStorage.getItem('dgPlOpen') === '1', q: '', rows: [], sig: '', exp: new Set(), read: {}, me: '', f: localStorage.getItem('dgPlF') || '', dd: { cfg: undefined, data: null, at: 0, err: '', form: false } };
     // ✉️ đã đọc / chưa đọc như email – riêng từng người (kv 'plRead', đồng bộ cloud: id = "<tài khoản>|<lead_no>")
     const plRk = (id) => `${pl.me || 'local'}|${id}`;
     const plIsRead = (r) => pl.read[plRk(r.id)]?.read === true;
@@ -25782,11 +25786,47 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
       if (s < 86400 * 30) return `${Math.floor(s / 86400)} ngày trước`;
       return new Date(t).toLocaleDateString('vi-VN');
     };
-    const plLoad = async () => {
-      const d = (await rawCall({ type: 'kv.get', key: PL_KEY }).catch(() => null)) || {};
+    const plTxt = (v) => (v == null ? '' : typeof v === 'string' ? v : JSON.stringify(v));
+    const plDdFetch = async (force) => {
+      const s = pl.dd;
+      if (s.cfg === undefined) s.cfg = (await rawCall({ type: 'store.get', keys: [PL_DDCFG] }).catch(() => ({})))?.[PL_DDCFG] || null;
+      if (!s.cfg?.url || !s.cfg?.key) return {};
+      if (!force && s.data && Date.now() - s.at < 55e3) return s.data;
+      try {
+        const r = await rawCall({
+          type: 'http',
+          url: `${s.cfg.url}/rest/v1/carton_leads?select=*&order=created_at.desc&limit=3000`,
+          headers: { apikey: s.cfg.key, Authorization: `Bearer ${s.cfg.key}`, 'x-team-secret': s.cfg.secret || '', Accept: 'application/json' },
+        });
+        if (!r?.ok) throw new Error(`HTTP ${r?.status} ${String(r?.text || '').slice(0, 180)}`);
+        const arr = JSON.parse(r.text || '[]');
+        const out = {};
+        for (const o of Array.isArray(arr) ? arr : []) {
+          const id = String(o.id ?? o.lead_key ?? '');
+          if (!id) continue;
+          const fu = o.next_follow_up_at ? new Date(o.next_follow_up_at) : null;
+          out[id] = {
+            ...o,
+            lead_no: null,
+            packaging_pitch: plTxt(o.carton_evidence),
+            factory_address: [o.factory_address, o.industrial_park].filter(Boolean).join(' · '),
+            source_links: o.source_url ? [o.source_url] : [],
+            lead_report: fu && !isNaN(fu) ? `⏰ Hẹn liên hệ: ${fu.toLocaleString('vi-VN')}` : '',
+          };
+        }
+        s.data = out;
+        s.err = Object.keys(out).length ? '' : 'Kết nối được nhưng đọc 0 lead – kiểm tra đã chạy supabase/carton-leads-dd-read.sql và mật khẩu nhóm đúng chưa.';
+      } catch (e) {
+        s.err = String(e?.message || e);
+      }
+      s.at = Date.now();
+      return s.data || {};
+    };
+    const plLoad = async (force) => {
+      const d = PL_DD ? await plDdFetch(force) : (await rawCall({ type: 'kv.get', key: PL_KEY }).catch(() => null)) || {};
       pl.read = (await rawCall({ type: 'kv.get', key: PL_READ }).catch(() => null)) || {};
       if (!pl.me) pl.me = norm(state.meReal || (await rawCall({ type: 'kv.get', key: 'me' }).catch(() => null))?.name || '');
-      const sig = `${Object.keys(d).length}|${JSON.stringify(d).length}|${JSON.stringify(pl.read).length}`;
+      const sig = `${Object.keys(d).length}|${JSON.stringify(d).length}|${JSON.stringify(pl.read).length}|${pl.dd.err}`;
       if (sig === pl.sig) return false;
       pl.sig = sig;
       pl.rows = Object.entries(d)
@@ -25801,6 +25841,21 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
         'beforeend',
         '<style id="dg-pl-css">#dg-pl{font:13px/1.4 -apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#0f172a}#dg-pl button{font:inherit;cursor:pointer}#dg-pl .pl-r{padding:7px 10px;border-top:1px solid #e2e8f0}#dg-pl .pl-r:hover{background:#f0fdfa}#dg-pl .pl-rd{filter:grayscale(1);opacity:.6}#dg-pl .pl-rd *{color:#64748b!important;font-weight:400!important}#dg-pl .pl-rd b{font-weight:600!important}#dg-pl .pl-un,#dg-pl .pl-un *{font-weight:700!important}#dg-pl .pl-un,#dg-pl .pl-un div{color:#0f172a}#dg-pl .pl-un b{font-weight:900!important;color:#000}#dg-pl .pl-c{display:inline-block;border-radius:999px;padding:0 7px;font-size:10.5px;font-weight:800;margin-right:4px}#dg-pl a{color:#0f766e;text-decoration:none}#dg-pl a:hover{text-decoration:underline}#dg-pl input{font:inherit;font-size:12.5px;width:100%;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:8px;padding:5px 8px}</style>'
       );
+    };
+    // ⚙ ô kết nối Supabase Đại Dương (hiện khi chưa cấu hình / bấm ⚙) + dòng lỗi
+    const plDdForm = () => {
+      if (!PL_DD) return '';
+      const c = pl.dd.cfg || {};
+      const err = pl.dd.err ? `<div style="padding:5px 10px;background:#fef2f2;color:#b91c1c;font-size:11.5px;border-bottom:1px solid #fecaca">⚠️ ${esc(pl.dd.err)}</div>` : '';
+      if (!pl.dd.form && c.url) return err;
+      const inp = 'width:100%;box-sizing:border-box;margin-top:4px;padding:4px 7px;border:1px solid #fcd34d;border-radius:6px;font:inherit;font-size:12px';
+      return `${err}<div style="padding:8px 10px;background:#fffbeb;border-bottom:1px solid #fde68a;font-size:12px">
+<b>Kết nối Supabase Đại Dương</b> <span style="color:#92400e">(project daiduong-crm · bảng carton_leads · chỉ lưu trên máy này)</span>
+<input data-pl-dd="url" placeholder="Project URL – https://xxxx.supabase.co" value="${esc(c.url || '')}" style="${inp}">
+<input data-pl-dd="key" type="password" autocomplete="off" placeholder="anon public key" value="${esc(c.key || '')}" style="${inp}">
+<input data-pl-dd="secret" type="password" autocomplete="off" placeholder="Mật khẩu nhóm (kết quả khi chạy SQL)" value="${esc(c.secret || '')}" style="${inp}">
+<div style="display:flex;gap:6px;margin-top:6px"><button data-pl-ddsave style="border:0;background:#0d9488;color:#fff;border-radius:6px;padding:3px 10px;font-weight:800">Lưu & tải lead</button>${c.url ? '<button data-pl-ddoff style="border:1px solid #fca5a5;background:#fff;color:#b91c1c;border-radius:6px;padding:3px 10px">Ngắt kết nối</button>' : ''}</div>
+<div style="color:#78716c;font-size:11px;margin-top:5px;line-height:1.45">1) Supabase → project <b>daiduong-crm</b> → SQL Editor: chạy <b>supabase/carton-leads-dd-read.sql</b> 1 lần, copy <b>mat_khau_nhom</b> ở kết quả.<br>2) Project URL + anon key: Project Settings → API (Data API / API Keys).</div></div>`;
     };
     const plRender = () => {
       if (/^\/login/.test(location.pathname)) return document.getElementById('dg-pl')?.remove();
@@ -25844,6 +25899,36 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
             plList(box);
             return;
           }
+          if (e.target.closest('[data-pl-cfg]')) {
+            pl.dd.form = !pl.dd.form;
+            plRender();
+            return;
+          }
+          if (e.target.closest('[data-pl-ddsave]')) {
+            const v = (k) => (box.querySelector(`[data-pl-dd="${k}"]`)?.value || '').trim();
+            const cfg = { url: v('url').replace(/\/+(rest\/v1\/?)?$/i, '').replace(/\/+$/, ''), key: v('key'), secret: v('secret') };
+            if (!/^https:\/\/[^\s/]+$/i.test(cfg.url) || !cfg.key) return alert('Cần Project URL dạng https://xxxx.supabase.co và anon key.');
+            Object.assign(pl.dd, { cfg, data: null, err: '', form: false });
+            pl.sig = '';
+            rawCall({ type: 'store.set', values: { [PL_DDCFG]: cfg } })
+              .then(() => plLoad(true))
+              .finally(plRender);
+            return;
+          }
+          if (e.target.closest('[data-pl-ddoff]')) {
+            if (!confirm('Xoá kết nối Supabase Đại Dương trên máy này?')) return;
+            Object.assign(pl.dd, { cfg: null, data: null, err: '', form: true });
+            pl.rows = [];
+            pl.sig = '';
+            rawCall({ type: 'store.set', values: { [PL_DDCFG]: null } }).catch(() => {});
+            plRender();
+            return;
+          }
+          if (e.target.closest('[data-pl-ddre]')) {
+            pl.sig = '';
+            plLoad(true).finally(plRender);
+            return;
+          }
           const b = e.target.closest('[data-pl]');
           if (!b) return;
           pl.open = b.dataset.pl === 'open';
@@ -25874,7 +25959,7 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
         return;
       }
       box.style.cssText = `position:fixed;z-index:2147481999;left:0;top:8px;bottom:8px;width:${Math.max(300, Number(localStorage.getItem('dgPlW')) || 480)}px;min-width:300px;max-width:calc(100vw - 16px);resize:horizontal;display:flex;flex-direction:column;background:#fff;border:1.5px solid #5eead4;border-left:0;border-radius:0 14px 14px 0;box-shadow:6px 0 24px rgba(15,23,42,.22);overflow:hidden`;
-      box.innerHTML = `<div style="display:flex;align-items:center;gap:6px;padding:8px 10px;background:linear-gradient(90deg,#0d9488,#0f766e);color:#fff"><b style="flex:1">📦 Packaging leads <span style="opacity:.85">(${n})</span></b>${today ? `<span title="Lead mới trong 24 giờ" style="background:#f59e0b;border-radius:999px;padding:0 7px;font-size:11px;font-weight:900">🆕 ${today}</span>` : ''}${unread ? `<span title="Lead chưa đọc" style="background:#dc2626;border-radius:999px;padding:0 7px;font-size:11px;font-weight:900">✉️ ${unread}</span>` : ''}<button data-pl="close" title="Thu gọn" style="border:0;background:rgba(255,255,255,.2);color:#fff;border-radius:6px;padding:1px 8px;font-weight:900">◂ Thu</button></div>
+      box.innerHTML = `<div style="display:flex;align-items:center;gap:6px;padding:8px 10px;background:linear-gradient(90deg,#0d9488,#0f766e);color:#fff"><b style="flex:1">📦 Packaging leads <span style="opacity:.85">(${n})</span></b>${today ? `<span title="Lead mới trong 24 giờ" style="background:#f59e0b;border-radius:999px;padding:0 7px;font-size:11px;font-weight:900">🆕 ${today}</span>` : ''}${unread ? `<span title="Lead chưa đọc" style="background:#dc2626;border-radius:999px;padding:0 7px;font-size:11px;font-weight:900">✉️ ${unread}</span>` : ''}${PL_DD ? `<button data-pl-ddre title="Tải lại từ Supabase Đại Dương" style="border:0;background:rgba(255,255,255,.2);color:#fff;border-radius:6px;padding:1px 6px">⟳</button><button data-pl-cfg title="Kết nối Supabase Đại Dương (daiduong-crm)" style="border:0;background:rgba(255,255,255,.2);color:#fff;border-radius:6px;padding:1px 6px">⚙</button>` : ''}<button data-pl="close" title="Thu gọn" style="border:0;background:rgba(255,255,255,.2);color:#fff;border-radius:6px;padding:1px 8px;font-weight:900">◂ Thu</button></div>${plDdForm()}
 <div style="padding:7px 10px;background:#f0fdfa;border-bottom:1px solid #ccfbf1"><input data-pl-q placeholder="🔍 Tìm công ty, MST, SĐT, địa chỉ, báo cáo…" value="${esc(pl.q)}">
 <div style="display:flex;gap:5px;align-items:center;margin-top:6px;font-size:11.5px">${[['', `Tất cả ${n}`], ['unread', `✉️ Chưa đọc ${unread}`], ['read', `Đã đọc ${n - unread}`]].map(([k, t]) => `<button data-pl-f="${k}" style="border:1px solid ${pl.f === k ? '#0f766e' : '#cbd5e1'};background:${pl.f === k ? '#0f766e' : '#fff'};color:${pl.f === k ? '#fff' : '#334155'};border-radius:999px;padding:1px 8px;font-weight:800">${t}</button>`).join('')}<span style="flex:1"></span>${unread ? '<button data-pl-all title="Đánh dấu tất cả lead là đã đọc" style="border:0;background:transparent;color:#0f766e;font-weight:800;padding:0">✓ Đọc hết</button>' : ''}</div></div>
 <div data-pl-list style="flex:1;overflow:auto"></div>`;
@@ -25914,6 +25999,10 @@ ${full && r.links.length ? `<div style="font-size:11px;margin-top:3px">🔗 ${r.
       const q = plUn(pl.q).trim();
       const rows = (q ? pl.rows.filter((r) => plUn(JSON.stringify(r.o)).includes(q)) : pl.rows).filter((r) => (pl.f === 'unread' ? !plIsRead(r) : pl.f === 'read' ? plIsRead(r) : true));
       if (!pl.rows.length) {
+        if (PL_DD) {
+          el.innerHTML = `<div style="padding:16px;color:#64748b;font-size:12.5px">${pl.dd.cfg?.url ? (pl.dd.err ? 'Chưa đọc được lead – xem dòng lỗi ở trên, bấm ⚙ để sửa kết nối.' : 'Đang tải lead từ Supabase Đại Dương…') : 'Chưa kết nối – điền ô <b>Kết nối Supabase Đại Dương</b> ở trên.'}</div>`;
+          return;
+        }
         el.innerHTML = '<div style="padding:16px;color:#64748b;font-size:12.5px">Chưa có dữ liệu. Cần chạy <b>supabase/' + (SITE.key === 'daiduong' ? 'packaging-leads-dd-sync.sql</b> (bảng <b>packaging_leads_dd</b>)' : 'packaging-leads-sync.sql</b>') + ' trên Supabase 1 lần, rồi chờ extension đồng bộ (vài phút) hoặc bấm <b>Đồng bộ ngay</b> trong popup.</div>';
         return;
       }
@@ -25935,6 +26024,7 @@ ${open ? plDetail(r, true) : ''}
     const plTick = async () => {
       try {
         const changed = await plLoad();
+        if (document.activeElement?.closest?.('#dg-pl [data-pl-dd]')) return; // đang gõ ô kết nối → không vẽ lại
         if (changed || !document.getElementById('dg-pl')) plRender();
       } catch {}
     };

@@ -1,3 +1,5 @@
+-- ⚠️ KHÔNG CÒN DÙNG: lead Đại Dương thật nằm ở project daiduong-crm (bảng carton_leads) → dùng supabase/carton-leads-dd-read.sql
+
 -- 📦 Packaging leads của ĐẠI DƯƠNG → panel bên trái CRM quanly.baobidaiduong.com (Trợ lý ERP).
 -- Chạy trong Supabase → SQL Editor → Run. Chạy lại bao nhiêu lần cũng được.
 -- Bảng riêng: public.packaging_leads_dd (cùng cột với packaging_leads, khoá lead_no). Chưa có thì tạo theo mẫu packaging_leads.
