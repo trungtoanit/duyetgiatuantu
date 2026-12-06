@@ -25824,6 +25824,10 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
           if (row !== pl.hov) plPop(box, (pl.hov = row));
         });
         box.addEventListener('mouseleave', () => plPop(box, (pl.hov = null)));
+        // kéo góc phải dưới để đổi độ rộng – nhớ trên máy
+        box.addEventListener('mouseup', () => {
+          if (pl.open && box.offsetWidth >= 300) localStorage.setItem('dgPlW', String(box.offsetWidth));
+        });
         box.addEventListener('input', (e) => {
           if (!e.target.matches('[data-pl-q]')) return;
           pl.q = e.target.value;
@@ -25838,7 +25842,7 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
         box.innerHTML = `<button data-pl="open" title="Mở danh sách Packaging leads (Supabase)" style="writing-mode:vertical-rl;transform:rotate(180deg);border:0;border-radius:0 10px 10px 0;padding:10px 5px;background:linear-gradient(180deg,#0d9488,#0f766e);color:#fff;font-weight:900;font-size:12px;box-shadow:3px 4px 14px rgba(15,23,42,.25)">📦 Leads ${n}${unread ? ` · ✉️${unread}` : ''}</button>`;
         return;
       }
-      box.style.cssText = 'position:fixed;z-index:2147481999;left:0;top:8px;bottom:8px;width:340px;max-width:calc(100vw - 16px);display:flex;flex-direction:column;background:#fff;border:1.5px solid #5eead4;border-left:0;border-radius:0 14px 14px 0;box-shadow:6px 0 24px rgba(15,23,42,.22);overflow:hidden';
+      box.style.cssText = `position:fixed;z-index:2147481999;left:0;top:8px;bottom:8px;width:${Math.max(300, Number(localStorage.getItem('dgPlW')) || 480)}px;min-width:300px;max-width:calc(100vw - 16px);resize:horizontal;display:flex;flex-direction:column;background:#fff;border:1.5px solid #5eead4;border-left:0;border-radius:0 14px 14px 0;box-shadow:6px 0 24px rgba(15,23,42,.22);overflow:hidden`;
       box.innerHTML = `<div style="display:flex;align-items:center;gap:6px;padding:8px 10px;background:linear-gradient(90deg,#0d9488,#0f766e);color:#fff"><b style="flex:1">📦 Packaging leads <span style="opacity:.85">(${n})</span></b>${today ? `<span title="Lead mới trong 24 giờ" style="background:#f59e0b;border-radius:999px;padding:0 7px;font-size:11px;font-weight:900">🆕 ${today}</span>` : ''}${unread ? `<span title="Lead chưa đọc" style="background:#dc2626;border-radius:999px;padding:0 7px;font-size:11px;font-weight:900">✉️ ${unread}</span>` : ''}<button data-pl="close" title="Thu gọn" style="border:0;background:rgba(255,255,255,.2);color:#fff;border-radius:6px;padding:1px 8px;font-weight:900">◂ Thu</button></div>
 <div style="padding:7px 10px;background:#f0fdfa;border-bottom:1px solid #ccfbf1"><input data-pl-q placeholder="🔍 Tìm công ty, MST, SĐT, địa chỉ, báo cáo…" value="${esc(pl.q)}">
 <div style="display:flex;gap:5px;align-items:center;margin-top:6px;font-size:11.5px">${[['', `Tất cả ${n}`], ['unread', `✉️ Chưa đọc ${unread}`], ['read', `Đã đọc ${n - unread}`]].map(([k, t]) => `<button data-pl-f="${k}" style="border:1px solid ${pl.f === k ? '#0f766e' : '#cbd5e1'};background:${pl.f === k ? '#0f766e' : '#fff'};color:${pl.f === k ? '#fff' : '#334155'};border-radius:999px;padding:1px 8px;font-weight:800">${t}</button>`).join('')}<span style="flex:1"></span>${unread ? '<button data-pl-all title="Đánh dấu tất cả lead là đã đọc" style="border:0;background:transparent;color:#0f766e;font-weight:800;padding:0">✓ Đọc hết</button>' : ''}</div></div>
