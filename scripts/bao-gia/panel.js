@@ -25857,14 +25857,23 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
 <div style="display:flex;gap:6px;margin-top:6px"><button data-pl-ddsave style="border:0;background:#0d9488;color:#fff;border-radius:6px;padding:3px 10px;font-weight:800">Lưu & tải lead</button>${c.url ? '<button data-pl-ddoff style="border:1px solid #fca5a5;background:#fff;color:#b91c1c;border-radius:6px;padding:3px 10px">Ngắt kết nối</button>' : ''}</div>
 <div style="color:#78716c;font-size:11px;margin-top:5px;line-height:1.45">1) Supabase → project <b>daiduong-crm</b> → SQL Editor: chạy <b>supabase/carton-leads-dd-read.sql</b> 1 lần, copy <b>mat_khau_nhom</b> ở kết quả.<br>2) Project URL + anon key: Project Settings → API (Data API / API Keys).</div></div>`;
     };
+    // nút 📊 Trợ lý ERP (góc trái dưới) né sang phải khi panel leads đang mở – không che danh sách
+    const plFab = () => {
+      const fab = document.getElementById('dg-root')?.shadowRoot?.querySelector('.fab');
+      if (!fab) return;
+      const box = document.getElementById('dg-pl');
+      const left = pl.open && box?.isConnected ? `${Math.round(box.getBoundingClientRect().right + 12)}px` : '';
+      if (fab.style.left !== left) fab.style.left = left;
+    };
     const plRender = () => {
-      if (/^\/login/.test(location.pathname)) return document.getElementById('dg-pl')?.remove();
+      if (/^\/login/.test(location.pathname)) return document.getElementById('dg-pl')?.remove(), plFab();
       plCss();
       let box = document.getElementById('dg-pl');
       if (!box) {
         box = document.createElement('div');
         box.id = 'dg-pl';
         document.body.appendChild(box);
+        if (window.ResizeObserver) new ResizeObserver(plFab).observe(box); // kéo đổi độ rộng → nút ERP né theo
         box.addEventListener('click', (e) => {
           const rd = e.target.closest('[data-pl-rd]');
           if (rd) {
@@ -25956,7 +25965,7 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
       if (!pl.open) {
         box.style.cssText = 'position:fixed;z-index:2147481999;left:0;top:42%;';
         box.innerHTML = `<button data-pl="open" title="Mở danh sách Packaging leads (Supabase)" style="writing-mode:vertical-rl;transform:rotate(180deg);border:0;border-radius:0 10px 10px 0;padding:10px 5px;background:linear-gradient(180deg,#0d9488,#0f766e);color:#fff;font-weight:900;font-size:12px;box-shadow:3px 4px 14px rgba(15,23,42,.25)">📦 Leads ${n}${unread ? ` · ✉️${unread}` : ''}</button>`;
-        return;
+        return plFab();
       }
       box.style.cssText = `position:fixed;z-index:2147481999;left:0;top:8px;bottom:8px;width:${Math.max(300, Number(localStorage.getItem('dgPlW')) || 480)}px;min-width:300px;max-width:calc(100vw - 16px);resize:horizontal;display:flex;flex-direction:column;background:#fff;border:1.5px solid #5eead4;border-left:0;border-radius:0 14px 14px 0;box-shadow:6px 0 24px rgba(15,23,42,.22);overflow:hidden`;
       box.innerHTML = `<div style="display:flex;align-items:center;gap:6px;padding:8px 10px;background:linear-gradient(90deg,#0d9488,#0f766e);color:#fff"><b style="flex:1">📦 Packaging leads <span style="opacity:.85">(${n})</span></b>${today ? `<span title="Lead mới trong 24 giờ" style="background:#f59e0b;border-radius:999px;padding:0 7px;font-size:11px;font-weight:900">🆕 ${today}</span>` : ''}${unread ? `<span title="Lead chưa đọc" style="background:#dc2626;border-radius:999px;padding:0 7px;font-size:11px;font-weight:900">✉️ ${unread}</span>` : ''}${PL_DD ? `<button data-pl-ddre title="Tải lại từ Supabase Đại Dương" style="border:0;background:rgba(255,255,255,.2);color:#fff;border-radius:6px;padding:1px 6px">⟳</button><button data-pl-cfg title="Kết nối Supabase Đại Dương (daiduong-crm)" style="border:0;background:rgba(255,255,255,.2);color:#fff;border-radius:6px;padding:1px 6px">⚙</button>` : ''}<button data-pl="close" title="Thu gọn" style="border:0;background:rgba(255,255,255,.2);color:#fff;border-radius:6px;padding:1px 8px;font-weight:900">◂ Thu</button></div>${plDdForm()}
@@ -25964,6 +25973,7 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
 <div style="display:flex;gap:5px;align-items:center;margin-top:6px;font-size:11.5px">${[['', `Tất cả ${n}`], ['unread', `✉️ Chưa đọc ${unread}`], ['read', `Đã đọc ${n - unread}`]].map(([k, t]) => `<button data-pl-f="${k}" style="border:1px solid ${pl.f === k ? '#0f766e' : '#cbd5e1'};background:${pl.f === k ? '#0f766e' : '#fff'};color:${pl.f === k ? '#fff' : '#334155'};border-radius:999px;padding:1px 8px;font-weight:800">${t}</button>`).join('')}<span style="flex:1"></span>${unread ? '<button data-pl-all title="Đánh dấu tất cả lead là đã đọc" style="border:0;background:transparent;color:#0f766e;font-weight:800;padding:0">✓ Đọc hết</button>' : ''}</div></div>
 <div data-pl-list style="flex:1;overflow:auto"></div>`;
       plList(box);
+      plFab();
     };
     const plDetail = (r, full) => {
       const clamp = (n) => (full ? '' : `display:-webkit-box;-webkit-line-clamp:${n};-webkit-box-orient:vertical;overflow:hidden;`);
@@ -26026,6 +26036,7 @@ ${open ? plDetail(r, true) : ''}
         const changed = await plLoad();
         if (document.activeElement?.closest?.('#dg-pl [data-pl-dd]')) return; // đang gõ ô kết nối → không vẽ lại
         if (changed || !document.getElementById('dg-pl')) plRender();
+        plFab();
       } catch {}
     };
     setTimeout(plTick, 2500);
