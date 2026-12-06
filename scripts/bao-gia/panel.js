@@ -22021,6 +22021,9 @@ ${zero.length ? `<div style="margin:12px 24px 0;padding:14px;border-radius:16px;
   // Quản trị xem báo cáo của tất cả; NVKD chỉ xem của chính mình
   const ADMIN_NAMES = ['Nguyễn Trung Toán'];
   const IS_OWNER = () => !!state.meReal && norm(state.meReal) === norm('Nguyễn Trung Toán');
+  // 📈 popup Chênh lệch 2 hệ thống: Nguyễn Trung Toán + Nguyễn Trí Thức (tài khoản trên cả Tuấn Tú và Đại Dương)
+  const GAP_VIEWERS = ['Nguyễn Trung Toán', 'Nguyễn Trí Thức'];
+  const IS_GAP_VIEWER = () => !!state.meReal && GAP_VIEWERS.some((x) => norm(x) === norm(state.meReal));
   // ---------- 📈 Chênh lệch 2 hệ thống (Tuấn Tú + Đại Dương), chỉ Nguyễn Trung Toán ----------
   // Đọc dữ liệu cả 2 domain (Tuấn Tú: tên gốc, Đại Dương: tiền tố dd.), tính chênh lệch theo margins của từng domain.
   async function gapRows() {
@@ -22129,7 +22132,7 @@ ${zero.length ? `<div style="margin:12px 24px 0;padding:14px;border-radius:16px;
   async function gapToPopup() {
     if (!IS_TOP) return;
     if (!state.meReal) state.meReal = (await kvGet('me'))?.name || ''; // bảng chưa mở vẫn biết tài khoản
-    if (!IS_OWNER()) return;
+    if (!IS_GAP_VIEWER()) return;
     const all = await gapRows();
     const byDiff = lsGet('dgGapSort') === 'diff';
     const rows = all.slice().sort((a, b) => (byDiff ? b.v - a.v : gapOrder(a, b)));
