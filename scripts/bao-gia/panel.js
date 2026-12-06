@@ -25802,6 +25802,7 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
           }
           const x = e.target.closest('[data-pl-x]');
           if (x && !e.target.closest('a')) {
+            plPop(box, (pl.hov = null));
             const id = x.dataset.plX;
             if (pl.exp.has(id)) pl.exp.delete(id);
             else {
@@ -25818,6 +25819,11 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
           localStorage.setItem('dgPlOpen', pl.open ? '1' : '0');
           plRender();
         });
+        box.addEventListener('mouseover', (e) => {
+          const row = e.target.closest('[data-pl-x]');
+          if (row !== pl.hov) plPop(box, (pl.hov = row));
+        });
+        box.addEventListener('mouseleave', () => plPop(box, (pl.hov = null)));
         box.addEventListener('input', (e) => {
           if (!e.target.matches('[data-pl-q]')) return;
           pl.q = e.target.value;
@@ -25839,6 +25845,34 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
 <div data-pl-list style="flex:1;overflow:auto"></div>`;
       plList(box);
     };
+    const plDetail = (r, full) => {
+      const clamp = (n) => (full ? '' : `display:-webkit-box;-webkit-line-clamp:${n};-webkit-box-orient:vertical;overflow:hidden;`);
+      return `${r.no != null ? `<div style="font-size:11px;color:#0f766e;font-weight:900">Lead #${esc(r.no)}</div>` : ''}
+${r.aliases.length ? `<div style="font-size:11px;color:#64748b">aka ${esc(r.aliases.join(' · '))}</div>` : ''}
+<div style="margin-top:2px">${r.tax ? `<span class="pl-c" style="background:#e0e7ff;color:#3730a3" title="${esc(r.taxNote)}">MST ${esc(r.tax)}</span>` : ''}${r.status ? `<span class="pl-c" style="background:#ccfbf1;color:#0f766e">${esc(r.status)}</span>` : ''}${r.maps ? `<a class="pl-c" style="background:#dcfce7;color:#15803d" href="${esc(r.maps)}" target="_blank" rel="noopener">🗺 Maps</a>` : ''}</div>
+${r.phone || r.email ? `<div style="font-size:12px;margin-top:2px">${r.phone ? `📞 <a href="tel:${esc(String(r.phone).replace(/[^\d+]/g, ''))}">${esc(r.phone)}</a> ` : ''}${r.email ? `✉️ <a href="mailto:${esc(r.email)}">${esc(r.email)}</a>` : ''}</div>` : ''}
+${r.addr ? `<div style="font-size:11.5px;color:#475569;margin-top:1px">🏭 ${esc(r.addr)}</div>` : ''}
+${r.pitch ? `<div style="font-size:11.5px;color:#92400e;background:#fffbeb;border-radius:6px;padding:3px 6px;margin-top:3px">${plMd(`📦 ${r.pitch}`)}</div>` : ''}
+${r.report ? `<div style="font-size:12px;line-height:1.5;color:#334155;margin-top:4px;border-left:3px solid #5eead4;padding-left:8px;${clamp(10)}">${full ? plMd(r.report) : esc(String(r.report).replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/[*#`]/g, ''))}</div>` : ''}
+${full && r.taxNote ? `<div style="font-size:11px;color:#64748b;margin-top:2px">🧾 ${esc(r.taxNote)}</div>` : ''}
+${full && r.links.length ? `<div style="font-size:11px;margin-top:3px">🔗 ${r.links.map((l, i) => `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.t || l.url.replace(/^https?:\/\/(www\.)?/i, '').slice(0, 40) || `nguồn ${i + 1}`)}</a>`).join(' · ')}</div>` : ''}`;
+    };
+    // popup xem nhanh khi rê chuột (nằm bên phải panel, không bấm được – bấm vào dòng để mở đầy đủ)
+    const plPop = (box, row) => {
+      let pop = box.querySelector('#dg-pl-pop');
+      const r = row && !pl.exp.has(row.dataset.plX) && pl.rows.find((x) => x.id === row.dataset.plX);
+      if (!r) return pop?.remove();
+      if (!pop) {
+        pop = document.createElement('div');
+        pop.id = 'dg-pl-pop';
+        box.appendChild(pop);
+      }
+      pop.innerHTML = `<div style="font-weight:900;font-size:13.5px;color:#0f172a;margin-bottom:2px">${esc(r.name || '(không tên)')}</div><div style="font-size:11px;color:#94a3b8;margin-bottom:3px">${esc(plAgo(r.at))}${plIsRead(r) ? ' · đã đọc' : ' · chưa đọc – bấm để đánh dấu đã đọc'}</div>${plDetail(r, false)}`;
+      const br = box.getBoundingClientRect();
+      const rr = row.getBoundingClientRect();
+      pop.style.cssText = `position:fixed;z-index:2147482001;left:${Math.round(br.right + 8)}px;top:0;width:380px;max-width:calc(100vw - ${Math.round(br.right + 16)}px);background:#fff;border:1.5px solid #5eead4;border-radius:12px;box-shadow:0 14px 36px rgba(15,23,42,.28);padding:10px 12px;pointer-events:none`;
+      pop.style.top = `${Math.round(Math.max(8, Math.min(rr.top, window.innerHeight - pop.offsetHeight - 8)))}px`;
+    };
     const plList = (box) => {
       const el = box.querySelector('[data-pl-list]');
       if (!el) return;
@@ -25852,23 +25886,12 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
         ? rows
             .slice(0, 300)
             .map((r) => {
-              const tip = Object.entries(r.o)
-                .filter(([, v]) => v != null && v !== '' && typeof v !== 'object')
-                .map(([k, v]) => `${k}: ${String(v).slice(0, 200)}`)
-                .join('\n');
               const open = pl.exp.has(r.id);
               const rd = plIsRead(r);
-              const clamp = (n) => (open ? '' : `display:-webkit-box;-webkit-line-clamp:${n};-webkit-box-orient:vertical;overflow:hidden;`);
-              return `<div data-pl-x="${esc(r.id)}" title="${esc(open ? 'Bấm để thu gọn' : 'Bấm để xem đầy đủ báo cáo lead')}" class="pl-r ${open ? '' : rd ? 'pl-rd' : 'pl-un'}" style="cursor:pointer;border-left:3px solid ${rd ? 'transparent' : '#0d9488'};${open ? 'background:#f0fdfa;' : rd ? 'background:#f8fafc;' : ''}">
-<div style="display:flex;gap:6px;align-items:baseline">${rd ? '' : '<span title="Chưa đọc" style="flex:none;width:8px;height:8px;border-radius:50%;background:#2563eb;align-self:center"></span>'}${r.no != null ? `<small style="flex:none;color:${rd ? '#94a3b8' : '#0f766e'};font-weight:900">#${esc(r.no)}</small>` : ''}<b style="flex:1;min-width:0;font-weight:${rd ? 600 : 900};color:${rd ? '#475569' : '#0f172a'};${open ? '' : 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap'}">${esc(r.name || '(không tên)')}</b><small style="flex:none;color:#94a3b8;font-weight:${rd ? 400 : 800}">${esc(plAgo(r.at))}</small><button data-pl-rd="${esc(r.id)}" title="${rd ? 'Đánh dấu chưa đọc' : 'Đánh dấu đã đọc'}" style="flex:none;border:1px solid #e2e8f0;background:#fff;border-radius:6px;padding:0 5px;font-size:11px;line-height:18px;color:#475569">${rd ? '✉️' : '✓'}</button></div>
-${r.aliases.length ? `<div style="font-size:11px;color:#64748b;${open ? '' : 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap'}">aka ${esc(r.aliases.join(' · '))}</div>` : ''}
-<div style="margin-top:2px">${r.tax ? `<span class="pl-c" style="background:#e0e7ff;color:#3730a3" title="${esc(r.taxNote)}">MST ${esc(r.tax)}</span>` : ''}${r.status ? `<span class="pl-c" style="background:#ccfbf1;color:#0f766e">${esc(r.status)}</span>` : ''}${r.maps ? `<a class="pl-c" style="background:#dcfce7;color:#15803d" href="${esc(r.maps)}" target="_blank" rel="noopener">🗺 Maps</a>` : ''}</div>
-${r.phone || r.email ? `<div style="font-size:12px;margin-top:2px">${r.phone ? `📞 <a href="tel:${esc(String(r.phone).replace(/[^\d+]/g, ''))}">${esc(r.phone)}</a> ` : ''}${r.email ? `✉️ <a href="mailto:${esc(r.email)}">${esc(r.email)}</a>` : ''}</div>` : ''}
-${r.addr ? `<div style="font-size:11.5px;color:#475569;margin-top:1px;${clamp(1)}">🏭 ${esc(r.addr)}</div>` : ''}
-${r.pitch ? `<div style="font-size:11.5px;color:#92400e;background:#fffbeb;border-radius:6px;padding:3px 6px;margin-top:3px;${clamp(2)}">${plMd(`📦 ${r.pitch}`)}</div>` : ''}
-${r.report ? `<div style="font-size:12px;line-height:1.5;color:#334155;margin-top:4px;${open ? 'border-left:3px solid #5eead4;padding-left:8px;' : ''}${clamp(3)}">${open ? plMd(r.report) : esc(String(r.report).replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/[*#`]/g, ''))}</div>` : ''}
-${open && r.taxNote ? `<div style="font-size:11px;color:#64748b;margin-top:2px">🧾 ${esc(r.taxNote)}</div>` : ''}
-${open && r.links.length ? `<div style="font-size:11px;margin-top:3px">🔗 ${r.links.map((l, i) => `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.t || l.url.replace(/^https?:\/\/(www\.)?/i, '').slice(0, 40) || `nguồn ${i + 1}`)}</a>`).join(' · ')}</div>` : ''}
+              // gọn: chỉ tên công ty + bao lâu trước; rê chuột → popup chi tiết; bấm → đã đọc + mở đầy đủ
+              return `<div data-pl-x="${esc(r.id)}" class="pl-r ${open ? '' : rd ? 'pl-rd' : 'pl-un'}" style="cursor:pointer;padding:6px 10px;border-left:3px solid ${rd ? 'transparent' : '#0d9488'};${open ? 'background:#f0fdfa;' : rd ? 'background:#f8fafc;' : ''}">
+<div style="display:flex;gap:6px;align-items:baseline">${rd ? '' : '<span title="Chưa đọc" style="flex:none;width:8px;height:8px;border-radius:50%;background:#2563eb;align-self:center"></span>'}<b style="flex:1;min-width:0;font-weight:${rd ? 600 : 900};color:${rd ? '#475569' : '#0f172a'};${open ? '' : 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap'}">${esc(r.name || '(không tên)')}</b><small style="flex:none;color:#94a3b8;font-weight:${rd ? 400 : 800}">${esc(plAgo(r.at))}</small><button data-pl-rd="${esc(r.id)}" title="${rd ? 'Đánh dấu chưa đọc' : 'Đánh dấu đã đọc'}" style="flex:none;border:1px solid #e2e8f0;background:#fff;border-radius:6px;padding:0 5px;font-size:11px;line-height:18px;color:#475569">${rd ? '✉️' : '✓'}</button></div>
+${open ? plDetail(r, true) : ''}
 </div>`;
             })
             .join('') + (rows.length > 300 ? `<div style="padding:8px 10px;color:#64748b;font-size:11.5px">… còn ${rows.length - 300} lead – gõ ô tìm để lọc</div>` : '')
