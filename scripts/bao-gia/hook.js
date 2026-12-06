@@ -942,6 +942,31 @@
         const lv = data[li];
         const cur = ss.find((x) => x.name === VAT_NAME);
         const sig = JSON.stringify(data);
+        // 📍 mốc giữa đường: cứ ~3 ngày hiện 1 con số (đếm lùi từ đỉnh, bỏ 2 điểm sát đỉnh cho khỏi chồng nhãn)
+        for (let i = li - 3; i >= 0; i -= 3) {
+          const v = data[i];
+          if (v == null || v <= 0) continue;
+          data[i] = {
+            value: v,
+            symbol: 'circle',
+            symbolSize: 6,
+            itemStyle: { color: '#fff', borderColor: '#e3141b', borderWidth: 2 },
+            label: {
+              show: true,
+              position: 'top',
+              distance: 6,
+              formatter: v >= 1e9 ? `${(v / 1e9).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} tỷ` : `${Math.round(v / 1e6).toLocaleString('vi-VN')} tr`,
+              color: '#b91c1c',
+              fontSize: 11,
+              fontWeight: 'bold',
+              backgroundColor: 'rgba(255,255,255,.92)',
+              borderColor: '#fecaca',
+              borderWidth: 1,
+              borderRadius: 4,
+              padding: [2, 5],
+            },
+          };
+        }
         if (lv != null) {
           const txt = lv >= 1e9 ? `${(lv / 1e9).toLocaleString('vi-VN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} tỷ` : `${(lv / 1e6).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} tr`;
           inst.__dgHero = { li, lv, txt, xi: base.xAxisIndex || 0, yi: base.yAxisIndex || 0 };
