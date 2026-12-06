@@ -25875,6 +25875,32 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
         document.body.appendChild(box);
         if (window.ResizeObserver) new ResizeObserver(plFab).observe(box); // kéo đổi độ rộng → nút ERP né theo
         box.addEventListener('click', (e) => {
+          const cp = e.target.closest('[data-pl-cp]');
+          if (cp) {
+            const r = pl.rows.find((x) => x.id === cp.dataset.plCp);
+            if (!r) return;
+            const txt = [r.name, r.tax && `MST: ${r.tax}`, r.addr && `Địa chỉ: ${r.addr}`, r.phone && `SĐT: ${r.phone}`].filter(Boolean).join('\n');
+            const done = () => {
+              cp.textContent = '✓';
+              cp.style.color = '#16a34a';
+              setTimeout(() => ((cp.textContent = '📋'), (cp.style.color = '#475569')), 1500);
+            };
+            const fallback = () => {
+              const ta = document.createElement('textarea');
+              ta.value = txt;
+              ta.style.cssText = 'position:fixed;left:-9999px;top:0';
+              document.body.appendChild(ta);
+              ta.select();
+              try {
+                document.execCommand('copy');
+              } catch {}
+              ta.remove();
+              done();
+            };
+            if (navigator.clipboard?.writeText) navigator.clipboard.writeText(txt).then(done, fallback);
+            else fallback();
+            return;
+          }
           const rd = e.target.closest('[data-pl-rd]');
           if (rd) {
             const r = pl.rows.find((x) => x.id === rd.dataset.plRd);
@@ -26024,7 +26050,7 @@ ${full && r.links.length ? `<div style="font-size:11px;margin-top:3px">🔗 ${r.
               const rd = plIsRead(r);
               // gọn: chỉ tên công ty + bao lâu trước; rê chuột → popup chi tiết; bấm → đã đọc + mở đầy đủ
               return `<div data-pl-x="${esc(r.id)}" class="pl-r ${open ? '' : rd ? 'pl-rd' : 'pl-un'}" style="cursor:pointer;padding:6px 10px;border-left:3px solid ${rd ? 'transparent' : '#0d9488'};${open ? 'background:#f0fdfa;' : rd ? 'background:#f8fafc;' : ''}">
-<div style="display:flex;gap:6px;align-items:baseline">${rd ? '' : '<span title="Chưa đọc" style="flex:none;width:8px;height:8px;border-radius:50%;background:#2563eb;align-self:center"></span>'}<b style="flex:1;min-width:0;font-weight:${rd ? 600 : 900};color:${rd ? '#475569' : '#0f172a'};${open ? '' : 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap'}">${esc(r.name || '(không tên)')}</b><small style="flex:none;color:#94a3b8;font-weight:${rd ? 400 : 800}">${esc(plAgo(r.at))}</small><button data-pl-rd="${esc(r.id)}" title="${rd ? 'Đánh dấu chưa đọc' : 'Đánh dấu đã đọc'}" style="flex:none;border:1px solid #e2e8f0;background:#fff;border-radius:6px;padding:0 5px;font-size:11px;line-height:18px;color:#475569">${rd ? '✉️' : '✓'}</button></div>
+<div style="display:flex;gap:6px;align-items:baseline">${rd ? '' : '<span title="Chưa đọc" style="flex:none;width:8px;height:8px;border-radius:50%;background:#2563eb;align-self:center"></span>'}<b style="flex:1;min-width:0;font-weight:${rd ? 600 : 900};color:${rd ? '#475569' : '#0f172a'};${open ? '' : 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap'}">${esc(r.name || '(không tên)')}</b><small style="flex:none;color:#94a3b8;font-weight:${rd ? 400 : 800}">${esc(plAgo(r.at))}</small><button data-pl-cp="${esc(r.id)}" title="Copy tên công ty, MST, địa chỉ, SĐT" style="flex:none;border:1px solid #e2e8f0;background:#fff;border-radius:6px;padding:0 5px;font-size:11px;line-height:18px;color:#475569">📋</button><button data-pl-rd="${esc(r.id)}" title="${rd ? 'Đánh dấu chưa đọc' : 'Đánh dấu đã đọc'}" style="flex:none;border:1px solid #e2e8f0;background:#fff;border-radius:6px;padding:0 5px;font-size:11px;line-height:18px;color:#475569">${rd ? '✉️' : '✓'}</button></div>
 ${open ? plDetail(r, true) : ''}
 </div>`;
             })
