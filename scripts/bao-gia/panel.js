@@ -12123,6 +12123,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
     if (new URLSearchParams(location.search).has('dgNoPanel')) sessionStorage.setItem('dgNoPanel', '1');
   } catch {}
   const noAutoPanel = () => {
+    if (/^\/login\b/.test(location.pathname)) return true; // trang đăng nhập: không che form
     try {
       return sessionStorage.getItem('dgNoPanel') === '1';
     } catch {
@@ -25628,8 +25629,35 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
   // Chỉ bấm khi cả 2 ô đã có giá trị; tối đa 1 lần / 2 phút để không bấm lặp (vd. sai mật khẩu → khoá tài khoản).
   const isLogin = () => /^\/login\b/.test(location.pathname);
   let credTried = false;
+  let wasLogin = false;
   function autoLogin() {
-    if (!IS_TOP || !isLogin()) return;
+    if (!IS_TOP) return;
+    if (!isLogin()) {
+      if (!wasLogin) return;
+      // vừa đăng nhập xong (CRM chuyển trang không tải lại) → về đúng trang ?redirect=… và mở lại bảng Trợ lý nếu đang để mở
+      wasLogin = false;
+      let to = '';
+      try {
+        const a = JSON.parse(sessionStorage.getItem('dgAfterLogin') || 'null');
+        sessionStorage.removeItem('dgAfterLogin');
+        if (a && Date.now() - a.at < 10 * 60e3) to = a.to;
+      } catch {}
+      const norm = (u) => String(u || '').replace(/\/+$/, '') || '/';
+      if (to && norm(to) !== norm(location.pathname + location.search) && norm(to) !== norm(location.pathname)) return location.replace(to);
+      if (lsGet('dgPanelOpen') === '1' && !noAutoPanel() && root?.querySelector('.panel')?.hidden) {
+        root.querySelector('.panel').hidden = false;
+        render();
+      }
+      return;
+    }
+    wasLogin = true;
+    // bảng Trợ lý đang mở (nhớ từ trước) che form đăng nhập → ẩn tạm (không đổi lựa chọn đã lưu)
+    const pnl = root?.querySelector('.panel');
+    if (pnl && !pnl.hidden) pnl.hidden = true;
+    try {
+      const to = new URLSearchParams(location.search).get('redirect');
+      if (to && /^\/(?!\/|login\b)/.test(to)) sessionStorage.setItem('dgAfterLogin', JSON.stringify({ to, at: Date.now() }));
+    } catch {}
     hideLoading();
     try {
       sessionStorage.removeItem('dgNav');
