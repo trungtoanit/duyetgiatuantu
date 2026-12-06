@@ -26035,7 +26035,7 @@ ${done && x.logs?.length ? `<div style="margin-top:6px;border-top:1px dashed #bb
 <button data-op="add" title="Thêm công ty" style="border:0;background:rgba(255,255,255,.2);color:#fff;border-radius:6px;padding:1px 7px;font-weight:900">＋</button>
 <button data-op="dock" hidden title="${op.dock ? 'Bỏ ghim – thành panel nổi kéo thả được' : 'Ghim bên phải (trang dời sang trái)'}" style="border:0;background:rgba(255,255,255,${op.dock ? '.45' : '.2'});color:#fff;border-radius:6px;padding:1px 6px;font-size:11.5px">📌</button>
 <button data-op="hide" title="Ẩn 30 phút" style="border:0;background:rgba(255,255,255,.2);color:#fff;border-radius:6px;padding:1px 7px;font-weight:800;font-size:11.5px">😴 30′</button>
-<button data-op="min" title="${op.open ? 'Thu gọn' : 'Mở rộng'}" style="border:0;background:rgba(255,255,255,.2);color:#fff;border-radius:6px;padding:1px 7px;font-weight:900">${op.open ? '▁' : '▢'}</button></div>`;
+<button data-op="min" title="${op.open ? 'Thu gọn' : 'Mở rộng'}" style="border:0;background:rgba(255,255,255,.2);color:#fff;border-radius:6px;padding:1px 7px;font-weight:900">${op.open ? '▴ Thu' : '▾ Mở'}</button></div>`;
       if (!op.open) {
         box.innerHTML = head;
         return;
