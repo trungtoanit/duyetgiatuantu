@@ -4,6 +4,9 @@
 // Mỗi ô: giải nén → đọc vector tile → cắt đa giác theo mép ô → tính diện tích (m²) → chỉ giữ nhà ≥ 500 m² (lưu chrome.storage 60 ngày).
 // Nhà nằm vắt 2 ô: cộng diện tích các mảnh cùng id. Vẽ lớp SVG theo phép chiếu Web Mercator từ tâm + zoom trên URL (@lat,lng,zoom);
 // đang kéo / cuộn thì ẩn, dừng thì vẽ lại. Bấm vào 1 xưởng → thẻ diện tích + toạ độ (copy / mở điểm đó).
+// 🛰 Bù chỗ dữ liệu thiếu: tự dò mái xưởng từ ảnh vệ tinh mở (Esri World Imagery, zoom 17 – chỉ tải ô ảnh của vùng đang xem):
+// làm mượt → gom vùng màu đồng đều → khớp hình chữ nhật → ghép 2 nửa mái → bỏ cây / đất / vùng méo. Mái dò được vẽ viền CHẤM, diện tích ghi "~"
+// (ước đoán, có thể sót hoặc nhầm sân bê tông); chỗ đã có ranh nhà trong dữ liệu / đã vẽ tay thì không vẽ chồng. Bấm vào → "💾 Lưu xưởng này" để lưu như xưởng vẽ tay.
 (() => {
   if (window.top !== window || window.__dgXuong) return;
   window.__dgXuong = true;
@@ -29,6 +32,9 @@
   const REL_DEF = '2026-11-18.0';
   let on = localStorage.getItem('dgXgOn') === '1';
   let minArea = Number(localStorage.getItem('dgXgMin')) || 2000;
+  let detOn = localStorage.getItem('dgXgDet') !== '0'; // 🛰 dò thêm từ ảnh vệ tinh
+  const DET_MAX_TILES = 9;
+  const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
   // ---------- đọc PMTiles v3 ----------
   let pmUrl = '';
@@ -453,6 +459,344 @@
     }
   }
 
+  // ---------- 🛰 dò mái xưởng từ ảnh vệ tinh (bù chỗ nguồn ranh nhà thiếu) ----------
+  // detect(ảnh RGBA w×h, mét/px, ngưỡng) → [{ m2, fill, rect: 4 góc (px) }]
+  function detect(src, w, h, mpp, T_EDGE, T_JOIN, MIN_M2) {
+    const N = w * h;
+    let a = new Float32Array(N * 3);
+    for (let i = 0; i < N; i++) {
+      a[i * 3] = src[i * 4];
+      a[i * 3 + 1] = src[i * 4 + 1];
+      a[i * 3 + 2] = src[i * 4 + 2];
+    }
+    // làm mượt 2 lượt hộp 3×3 (tách ngang / dọc)
+    const blur = (inp) => {
+      const tmp = new Float32Array(N * 3);
+      const out = new Float32Array(N * 3);
+      for (let y = 0; y < h; y++)
+        for (let x = 0; x < w; x++) {
+          const i = (y * w + x) * 3;
+          const l = x > 0 ? i - 3 : i;
+          const r = x < w - 1 ? i + 3 : i;
+          tmp[i] = (inp[l] + inp[i] + inp[r]) / 3;
+          tmp[i + 1] = (inp[l + 1] + inp[i + 1] + inp[r + 1]) / 3;
+          tmp[i + 2] = (inp[l + 2] + inp[i + 2] + inp[r + 2]) / 3;
+        }
+      const w3 = w * 3;
+      for (let y = 0; y < h; y++)
+        for (let x = 0; x < w; x++) {
+          const i = (y * w + x) * 3;
+          const u = y > 0 ? i - w3 : i;
+          const d = y < h - 1 ? i + w3 : i;
+          out[i] = (tmp[u] + tmp[i] + tmp[d]) / 3;
+          out[i + 1] = (tmp[u + 1] + tmp[i + 1] + tmp[d + 1]) / 3;
+          out[i + 2] = (tmp[u + 2] + tmp[i + 2] + tmp[d + 2]) / 3;
+        }
+      return out;
+    };
+    a = blur(blur(a));
+    // vùng "phẳng" (độ dốc màu thấp), co 1px để cắt cầu nối mảnh
+    const flat = new Uint8Array(N);
+    for (let y = 1; y < h - 1; y++)
+      for (let x = 1; x < w - 1; x++) {
+        const i = y * w + x;
+        let g = 0;
+        for (let c = 0; c < 3; c++) {
+          const v = Math.abs(a[(i + 1) * 3 + c] - a[(i - 1) * 3 + c]) + Math.abs(a[(i + w) * 3 + c] - a[(i - w) * 3 + c]);
+          if (v > g) g = v;
+        }
+        flat[i] = g < T_EDGE ? 1 : 0;
+      }
+    const er = new Uint8Array(N);
+    for (let y = 1; y < h - 1; y++)
+      for (let x = 1; x < w - 1; x++) {
+        const i = y * w + x;
+        er[i] = flat[i] & flat[i - 1] & flat[i + 1] & flat[i - w] & flat[i + w];
+      }
+    // gom pixel phẳng kề nhau có màu gần nhau (union-find)
+    const par = new Int32Array(N);
+    for (let i = 0; i < N; i++) par[i] = i;
+    const find = (i) => {
+      while (par[i] !== i) {
+        par[i] = par[par[i]];
+        i = par[i];
+      }
+      return i;
+    };
+    const near = (i, j) => Math.abs(a[i * 3] - a[j * 3]) + Math.abs(a[i * 3 + 1] - a[j * 3 + 1]) + Math.abs(a[i * 3 + 2] - a[j * 3 + 2]) < T_JOIN;
+    for (let y = 1; y < h - 1; y++)
+      for (let x = 1; x < w - 1; x++) {
+        const i = y * w + x;
+        if (!er[i]) continue;
+        if (er[i + 1] && near(i, i + 1)) {
+          const p = find(i);
+          const q = find(i + 1);
+          if (p !== q) par[q] = p;
+        }
+        if (er[i + w] && near(i, i + w)) {
+          const p = find(i);
+          const q = find(i + w);
+          if (p !== q) par[q] = p;
+        }
+      }
+    const minPx = (MIN_M2 * 0.35) / (mpp * mpp);
+    const cnt = new Int32Array(N);
+    for (let i = 0; i < N; i++) if (er[i]) cnt[find(i)]++;
+    const regs = new Map();
+    for (let i = 0; i < N; i++) {
+      if (!er[i]) continue;
+      const r = find(i);
+      if (cnt[r] < minPx) continue;
+      let g = regs.get(r);
+      if (!g) regs.set(r, (g = { n: 0, col: [0, 0, 0], px: [] }));
+      g.n++;
+      g.col[0] += a[i * 3];
+      g.col[1] += a[i * 3 + 1];
+      g.col[2] += a[i * 3 + 2];
+      g.px.push(i);
+    }
+    // hình bao lồi (từ 2 đầu mỗi hàng) → hình chữ nhật xoay nhỏ nhất
+    const cross = (o, p, q) => (p[0] - o[0]) * (q[1] - o[1]) - (p[1] - o[1]) * (q[0] - o[0]);
+    const minRect = (px) => {
+      const rows = new Map();
+      for (const i of px) {
+        const y = (i / w) | 0;
+        const x = i - y * w;
+        const r = rows.get(y);
+        if (!r) rows.set(y, [x, x]);
+        else {
+          if (x < r[0]) r[0] = x;
+          if (x > r[1]) r[1] = x;
+        }
+      }
+      const pts = [];
+      for (const [y, r] of rows) pts.push([r[0] - 1, y], [r[1] + 1, y]);
+      pts.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+      const lo = [];
+      for (const p of pts) {
+        while (lo.length >= 2 && cross(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop();
+        lo.push(p);
+      }
+      const up = [];
+      for (let i = pts.length - 1; i >= 0; i--) {
+        const p = pts[i];
+        while (up.length >= 2 && cross(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop();
+        up.push(p);
+      }
+      lo.pop();
+      up.pop();
+      const hl = lo.concat(up);
+      let best = null;
+      for (let i = 0; i < hl.length; i++) {
+        const p = hl[i];
+        const q = hl[(i + 1) % hl.length];
+        const L = Math.hypot(q[0] - p[0], q[1] - p[1]);
+        if (!L) continue;
+        const ux = (q[0] - p[0]) / L;
+        const uy = (q[1] - p[1]) / L;
+        let a0 = 1e9;
+        let a1 = -1e9;
+        let b0 = 1e9;
+        let b1 = -1e9;
+        for (const t of hl) {
+          const u = t[0] * ux + t[1] * uy;
+          const v = -t[0] * uy + t[1] * ux;
+          if (u < a0) a0 = u;
+          if (u > a1) a1 = u;
+          if (v < b0) b0 = v;
+          if (v > b1) b1 = v;
+        }
+        const ar = (a1 - a0) * (b1 - b0);
+        if (!best || ar < best.ar)
+          best = {
+            ar,
+            L: Math.max(a1 - a0, b1 - b0),
+            S: Math.min(a1 - a0, b1 - b0),
+            ux: a1 - a0 >= b1 - b0 ? ux : -uy,
+            uy: a1 - a0 >= b1 - b0 ? uy : ux,
+            pts: [
+              [a0, b0],
+              [a1, b0],
+              [a1, b1],
+              [a0, b1],
+            ].map(([u, v]) => [u * ux - v * uy, u * uy + v * ux]),
+          };
+      }
+      return best;
+    };
+    // màu: bỏ cây cỏ / đất (sắc vàng–nâu–lục đậm); giữ xám, trắng, xanh dương, xanh ngọc, đỏ
+    const hueOk = (c) => {
+      const mx = Math.max(c[0], c[1], c[2]);
+      const mn = Math.min(c[0], c[1], c[2]);
+      if (!mx || (mx - mn) / mx < 0.17) return true;
+      let hu;
+      if (mx === c[0]) hu = ((c[1] - c[2]) / (mx - mn)) % 6;
+      else if (mx === c[1]) hu = 2 + (c[2] - c[0]) / (mx - mn);
+      else hu = 4 + (c[0] - c[1]) / (mx - mn);
+      hu = (hu * 60 + 360) % 360;
+      return !(hu >= 20 && hu <= 140);
+    };
+    const cand = [];
+    for (const g of regs.values()) {
+      g.col = g.col.map((v) => v / g.n);
+      if (!hueOk(g.col)) continue;
+      g.rect = minRect(g.px);
+      if (!g.rect) continue;
+      g.fill = (g.n * 1.12) / g.rect.ar;
+      if (g.fill < 0.62) continue;
+      g.alive = true;
+      g.used = false;
+      cand.push(g);
+    }
+    // ghép 2 nửa mái: 2 hình chữ nhật song song, dài gần bằng nhau, sát cạnh dài của nhau – mỗi vùng ghép 1 lần, khe hẹp nhất trước
+    const prs = [];
+    for (let i = 0; i < cand.length; i++)
+      for (let j = i + 1; j < cand.length; j++) {
+        const A = cand[i].rect;
+        const B = cand[j].rect;
+        if (Math.abs(A.ux * B.ux + A.uy * B.uy) < 0.985) continue;
+        if (Math.min(A.L, B.L) / Math.max(A.L, B.L) < 0.8 || Math.max(A.S, B.S) / Math.min(A.S, B.S) > 1.8) continue;
+        const dx = (B.pts[0][0] + B.pts[2][0] - A.pts[0][0] - A.pts[2][0]) / 2;
+        const dy = (B.pts[0][1] + B.pts[2][1] - A.pts[0][1] - A.pts[2][1]) / 2;
+        const along = Math.abs(dx * A.ux + dy * A.uy);
+        const gap = Math.abs(-dx * A.uy + dy * A.ux) - (A.S + B.S) / 2;
+        if (along > 0.12 * Math.max(A.L, B.L) || gap > 5 || gap < -3) continue;
+        prs.push([gap, i, j]);
+      }
+    prs.sort((p, q) => p[0] - q[0]);
+    for (const [, i, j] of prs) {
+      const A = cand[i];
+      const B = cand[j];
+      if (A.used || B.used) continue;
+      A.used = B.used = true;
+      A.px = A.px.concat(B.px);
+      A.n = A.px.length;
+      A.rect = minRect(A.px);
+      A.fill = (A.n * 1.15) / A.rect.ar;
+      B.alive = false;
+    }
+    const out = [];
+    for (const g of cand) {
+      if (!g.alive || g.fill < 0.74) continue;
+      if (g.n * 1.12 * mpp * mpp < MIN_M2 || g.rect.S * mpp < 18 || g.rect.L / g.rect.S > 7) continue;
+      out.push({ m2: Math.round(g.rect.ar * mpp * mpp), fill: g.fill, rect: g.rect.pts });
+    }
+    return out;
+  }
+  const inPoly = (pts, x, y) => {
+    let c = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const xi = pts[i][0];
+      const yi = pts[i][1];
+      const xj = pts[j][0];
+      const yj = pts[j][1];
+      if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c;
+    }
+    return c;
+  };
+  // 3 lượt ngưỡng (mái đồng đều → mái loang lổ), khi trùng nhau giữ hình vuông vức + lớn hơn
+  async function detectMulti(src, w, h, mpp) {
+    const all = [];
+    for (const [e, j] of [
+      [14, 9],
+      [22, 14],
+      [32, 20],
+    ]) {
+      all.push(...detect(src, w, h, mpp, e, j, 900));
+      await pause(0);
+    }
+    all.sort((p, q) => q.fill * Math.sqrt(q.m2) - p.fill * Math.sqrt(p.m2));
+    const keep = [];
+    const mid = (d) => [(d.rect[0][0] + d.rect[2][0]) / 2, (d.rect[0][1] + d.rect[2][1]) / 2];
+    for (const d of all) {
+      const [cx, cy] = mid(d);
+      if (keep.some((k) => inPoly(k.rect, cx, cy) || inPoly(d.rect, ...mid(k)))) continue;
+      keep.push(d);
+    }
+    return keep;
+  }
+  const IMG_Z = 17; // ~1,17 m/px – zoom 16 (2,3 m/px) sót các mái 2 dốc hẹp
+  const imgs = new Map(); // ô ảnh zoom 17 "x:y" → Promise<ImageBitmap | null>
+  const getImg = (x, y) => {
+    const k = `${x}:${y}`;
+    if (imgs.has(k)) return imgs.get(k);
+    const p = fetch(`https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${IMG_Z}/${y}/${x}`)
+      .then((r) => (r.ok ? r.blob() : null))
+      .then((b) => (b ? createImageBitmap(b) : null))
+      .catch(() => null);
+    imgs.set(k, p);
+    if (imgs.size > 260) for (const old of [...imgs.keys()].slice(0, 80)) imgs.delete(old);
+    return p;
+  };
+  const est = new Map(); // "x:y" (ô zoom 14) → [[id, m², 2, [vòng]]] – mái ước đoán từ ảnh
+  const estBusy = new Set();
+  const dKey = (k) => `xd1:${k}`;
+  async function detectTile(x, y) {
+    const k = `${x}:${y}`;
+    if (est.has(k) || estBusy.has(k) || !tiles.has(k)) return;
+    estBusy.add(k);
+    try {
+      const c = (await call({ type: 'store.get', keys: [dKey(k)] }).catch(() => null))?.[dKey(k)];
+      if (c?.list && Date.now() - c.at < TTL) {
+        est.set(k, c.list);
+        return;
+      }
+      const mpp = (156543.03392 * Math.cos((tileLat(y + 0.5) * Math.PI) / 180)) / 2 ** IMG_Z;
+      // ranh nhà đã có của ô (đơn vị ô) – để khỏi vẽ chồng
+      const known = (tiles.get(k) || []).map((it) =>
+        it[3].map((r) => {
+          const pts = [];
+          for (let t = 0; t < r.length; t += 2) pts.push([r[t], r[t + 1]]);
+          return pts;
+        }),
+      );
+      const list = [];
+      const M = 128; // lề 128px (~150 m) quanh khối 512px (1 ô zoom 16) – mái vắt mép khối vẫn trọn vẹn; chỉ nhận mái có tâm trong khối
+      const cv = new OffscreenCanvas(512 + 2 * M, 512 + 2 * M);
+      const ctx = cv.getContext('2d', { willReadFrequently: true });
+      for (let by = 0; by < 4; by++)
+        for (let bx = 0; bx < 4; bx++) {
+          if (!on || !detOn) return; // tắt giữa chừng → bỏ, lần sau dò lại
+          const X0 = 8 * x + 2 * bx;
+          const Y0 = 8 * y + 2 * by;
+          const jobs = [];
+          for (let i = -1; i <= 2; i++) for (let j = -1; j <= 2; j++) jobs.push(getImg(X0 + i, Y0 + j).then((im) => [i, j, im]));
+          const got = await Promise.all(jobs);
+          if (got.filter((g) => g[2]).length < 12) throw new Error('Không tải được ảnh vệ tinh');
+          ctx.fillStyle = '#000';
+          ctx.fillRect(0, 0, cv.width, cv.height);
+          for (const [i, j, im] of got) if (im) ctx.drawImage(im, i * 256 + M, j * 256 + M);
+          const data = ctx.getImageData(0, 0, cv.width, cv.height).data;
+          await pause(0);
+          for (const d of await detectMulti(data, cv.width, cv.height, mpp)) {
+            const cx = (d.rect[0][0] + d.rect[2][0]) / 2;
+            const cy = (d.rect[0][1] + d.rect[2][1]) / 2;
+            if (cx < M || cx >= M + 512 || cy < M || cy >= M + 512) continue;
+            // px khối → đơn vị ô zoom 14 (1 ô = 2048px ảnh zoom 17 = 4096 đơn vị)
+            const ring = d.rect.map(([px, py]) => [Math.round(((X0 - 8 * x) * 256 + px - M) * 2), Math.round(((Y0 - 8 * y) * 256 + py - M) * 2)]);
+            // đã có ranh nhà trong dữ liệu (≥ 3/9 điểm mẫu nằm trong) → bỏ
+            let hit = 0;
+            for (let u = 1; u <= 3; u++)
+              for (let v = 1; v <= 3; v++) {
+                const qx = ring[0][0] + ((ring[1][0] - ring[0][0]) * u) / 4 + ((ring[3][0] - ring[0][0]) * v) / 4;
+                const qy = ring[0][1] + ((ring[1][1] - ring[0][1]) * u) / 4 + ((ring[3][1] - ring[0][1]) * v) / 4;
+                if (known.some((rings) => rings.reduce((inn, pts) => inn !== inPoly(pts, qx, qy), false))) hit++;
+              }
+            if (hit >= 3) continue;
+            list.push([`e${list.length}`, d.m2, 2, [ring.flat()]]);
+          }
+          await pause(0);
+        }
+      est.set(k, list);
+      call({ type: 'store.set', values: { [dKey(k)]: { at: Date.now(), list } } }).catch(() => {});
+    } catch (e) {
+      fail = String(e?.message || e);
+      failAt = Date.now();
+    } finally {
+      estBusy.delete(k);
+    }
+  }
+
   // ---------- khung nhìn + phép chiếu (giống lớp Viền KCN) ----------
   function mapView() {
     const m = decodeURIComponent(location.href).match(/@(-?\d+\.\d+),(-?\d+\.\d+),(\d+(?:\.\d+)?)(z|m)/);
@@ -576,10 +920,10 @@
       for (let y = f.y0; y <= f.y1; y++) {
         const list = tiles.get(`${x}:${y}`);
         if (!list) continue;
-        for (const it of list) {
-          const key = it[2] ? it[0] : `${x}:${y}:${it[0]}`;
+        for (const it of detOn && est.has(`${x}:${y}`) ? list.concat(est.get(`${x}:${y}`)) : list) {
+          const key = it[2] === 1 ? it[0] : `${x}:${y}:${it[0]}`;
           let g = by.get(key);
-          if (!g) by.set(key, (g = { id: it[0], m2: 0, parts: [] }));
+          if (!g) by.set(key, (g = { id: it[0], m2: 0, parts: [], est: it[2] === 2 }));
           g.m2 += it[1];
           g.parts.push([x, y, it[3]]);
         }
@@ -589,6 +933,7 @@
     let labels = '';
     shown = [];
     const R = v.r;
+    const manScr = Object.values(manual).map((m) => m.poly.map((p) => toScr(v, p[0], p[1])));
     for (const g of by.values()) {
       if (g.m2 < minArea) continue;
       let fill = '';
@@ -636,13 +981,16 @@
         }
       }
       if (bx1 < R.left || bx0 > R.right || by1 < R.top || by0 > R.bottom) continue;
+      if (g.est && manScr.some((mp) => inPoly(mp, (bx0 + bx1) / 2, (by0 + by1) / 2))) continue; // đã vẽ tay chỗ này
       const col = color(g.m2);
+      if (g.est) html += `<path d="${fill}" fill="${col}" fill-opacity=".2" fill-rule="evenodd"/><path d="${line}" fill="none" stroke="#fff" stroke-width="4.5" stroke-linejoin="round" stroke-opacity=".8"/><path d="${line}" fill="none" stroke="${col}" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="1 5"/>`;
+      else
       html += `<path d="${fill}" fill="${col}" fill-opacity=".3" fill-rule="evenodd"/><path d="${line}" fill="none" stroke="#fff" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round" stroke-opacity=".85"/><path d="${line}" fill="none" stroke="${col}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>`;
       const cx = (bx0 + bx1) / 2;
       const cy = (by0 + by1) / 2;
-      const t = `${fmt(g.m2)} m²`;
+      const t = `${g.est ? '~' : ''}${fmt(g.m2)} m²`;
       if (bx1 - bx0 > t.length * 7.5 && by1 - by0 > 18) labels += `<text x="${cx.toFixed(1)}" y="${(cy + 4).toFixed(1)}" text-anchor="middle" font-size="12" font-weight="800" font-family="Roboto,Arial,sans-serif" fill="#fff" stroke="#0f172a" stroke-width="3" paint-order="stroke">${t}</text>`;
-      shown.push({ m2: g.m2, scr, bx0, by0, bx1, by1, cx, cy });
+      shown.push({ m2: g.m2, est: g.est, scr, bx0, by0, bx1, by1, cx, cy });
     }
     for (const m of Object.values(manual)) {
       const pts = m.poly.map((p) => toScr(v, p[0], p[1]));
@@ -671,7 +1019,12 @@
     for (let x = f.x0; x <= f.x1; x++) for (let y = f.y0; y <= f.y1; y++) if (tiles.has(`${x}:${y}`)) have++;
     if (need > MAX_TILES && have < need) state = `🔎 Phóng gần hơn để tải ranh nhà${shown.length ? ` · đang vẽ ${shown.length} xưởng đã tải` : ''}`;
     else if (have < need) state = fail && Date.now() - failAt < 20e3 ? `⚠️ ${fail}` : `⏳ Đang tải ranh nhà ${have}/${need} ô…${shown.length ? ` · ${shown.length} xưởng` : ''}`;
-    else state = `${shown.length} xưởng ≥ ${fmt(minArea)} m² trong màn hình`;
+    else {
+      const nEst = shown.filter((q) => q.est).length;
+      let dHave = 0;
+      for (let x = f.x0; x <= f.x1; x++) for (let y = f.y0; y <= f.y1; y++) if (est.has(`${x}:${y}`)) dHave++;
+      state = `${shown.length} xưởng ≥ ${fmt(minArea)} m²${nEst ? ` (${nEst} dò từ ảnh)` : ''}${!detOn || dHave >= need ? '' : need > DET_MAX_TILES ? ' · 🛰 phóng gần hơn để dò ảnh' : fail && Date.now() - failAt < 20e3 ? ` · ⚠️ ${fail}` : ` · 🛰 đang dò ảnh ${dHave}/${need}…`}`;
+    }
     chip();
   }
   let fetching = false;
@@ -681,12 +1034,20 @@
     if (!v) return;
     const f = frame(v);
     const want = [];
-    for (let x = f.x0; x <= f.x1; x++) for (let y = f.y0; y <= f.y1; y++) if (!tiles.has(`${x}:${y}`)) want.push([x, y]);
-    if (!want.length || (f.x1 - f.x0 + 1) * (f.y1 - f.y0 + 1) > MAX_TILES || (fail && Date.now() - failAt < 20e3)) return;
+    const wantDet = [];
+    const nTiles = (f.x1 - f.x0 + 1) * (f.y1 - f.y0 + 1);
+    for (let x = f.x0; x <= f.x1; x++)
+      for (let y = f.y0; y <= f.y1; y++) {
+        if (!tiles.has(`${x}:${y}`)) want.push([x, y]);
+        if (detOn && nTiles <= DET_MAX_TILES && !est.has(`${x}:${y}`)) wantDet.push([x, y]);
+      }
+    if ((!want.length && !wantDet.length) || nTiles > MAX_TILES || (fail && Date.now() - failAt < 20e3)) return;
     // ô gần tâm trước
     const mx = (f.x0 + f.x1) / 2;
     const my = (f.y0 + f.y1) / 2;
-    want.sort((a, b) => Math.hypot(a[0] - mx, a[1] - my) - Math.hypot(b[0] - mx, b[1] - my));
+    const byMid = (a, b) => Math.hypot(a[0] - mx, a[1] - my) - Math.hypot(b[0] - mx, b[1] - my);
+    want.sort(byMid);
+    wantDet.sort(byMid);
     fetching = true;
     const href = location.href;
     try {
@@ -699,6 +1060,12 @@
         }
       };
       await Promise.all([worker(), worker(), worker(), worker()]);
+      // 🛰 dò ảnh từng ô (ô gần tâm trước) – sau khi đã có ranh nhà của ô đó để khỏi vẽ chồng
+      for (const [x, y] of wantDet) {
+        if (!on || !detOn || location.href !== href || (fail && Date.now() - failAt < 20e3)) break;
+        await detectTile(x, y);
+        if (location.href === href && svg.style.visibility !== 'hidden') draw();
+      }
     } finally {
       fetching = false;
     }
@@ -712,7 +1079,7 @@
     box.setAttribute('style', 'position:fixed;left:50%;bottom:26px;transform:translateX(-50%);z-index:2147482000;display:flex;align-items:center;gap:6px;background:#fff;border:1.5px solid ' + (on ? '#22c55e' : '#cbd5e1') + ';border-radius:999px;padding:4px 6px 4px 10px;box-shadow:0 4px 14px rgba(15,23,42,.25);font:600 12.5px Roboto,Arial,sans-serif;color:#0f172a;max-width:92vw;white-space:nowrap');
     const html = `<span data-x="tg" title="Bật / tắt vẽ viền nhà xưởng lớn" style="cursor:pointer">🏭 Xưởng lớn: <b style="color:${on ? '#16a34a' : '#64748b'}">${on ? 'Bật' : 'Tắt'}</b></span>${
       on
-        ? `<select data-x="min" title="Diện tích tối thiểu" style="border:1px solid #cbd5e1;border-radius:999px;padding:2px 4px;font:inherit;background:#f8fafc;cursor:pointer">${[1000, 2000, 5000, 10000].map((n) => `<option value="${n}"${n === minArea ? ' selected' : ''}>≥ ${fmt(n)} m²</option>`).join('')}</select><span style="color:#475569;font-weight:500;overflow:hidden;text-overflow:ellipsis">${esc(state)}</span>${upMsg ? `<span title="Đã đẩy xưởng lớn lên Supabase (Trợ lý ERP)" style="color:#0369a1;font-weight:700">${esc(upMsg)}</span>` : ''}${drawing ? `<span style="color:#4f46e5;font-weight:700">Bấm các góc xưởng trên bản đồ (${drawing.length} điểm)</span><span data-x="ok" title="Lưu xưởng (Enter)" style="border:1px solid #a5b4fc;background:#4f46e5;color:#fff;border-radius:999px;padding:2px 8px;cursor:pointer;font-weight:700">✓ Lưu</span><span data-x="un" title="Bỏ điểm cuối" style="border:1px solid #a5b4fc;background:#eef2ff;color:#3730a3;border-radius:999px;padding:2px 8px;cursor:pointer;font-weight:700">↶</span><span data-x="cn" title="Huỷ (Esc)" style="border:1px solid #a5b4fc;background:#eef2ff;color:#3730a3;border-radius:999px;padding:2px 8px;cursor:pointer;font-weight:700">✕</span>` : `<span data-x="dr" title="Xưởng chưa có viền (nguồn dữ liệu thiếu) → bấm từng góc trên bản đồ để vẽ, lưu lên Supabase cho cả nhóm" style="border:1px solid #a5b4fc;background:#eef2ff;color:#3730a3;border-radius:999px;padding:2px 8px;cursor:pointer;font-weight:700">✏️ Vẽ thêm</span>`}<span title="Màu theo diện tích" style="display:inline-flex;gap:3px;align-items:center;font-size:11px;color:#475569;font-weight:500"><i style="width:9px;height:9px;border-radius:2px;background:#22c55e;display:inline-block"></i>&lt;5k<i style="width:9px;height:9px;border-radius:2px;background:#f59e0b;display:inline-block"></i>5–10k<i style="width:9px;height:9px;border-radius:2px;background:#ef4444;display:inline-block"></i>&gt;10k m²</span>`
+        ? `<select data-x="min" title="Diện tích tối thiểu" style="border:1px solid #cbd5e1;border-radius:999px;padding:2px 4px;font:inherit;background:#f8fafc;cursor:pointer">${[1000, 2000, 5000, 10000].map((n) => `<option value="${n}"${n === minArea ? ' selected' : ''}>≥ ${fmt(n)} m²</option>`).join('')}</select><span data-x="det" title="Tự dò thêm mái xưởng từ ảnh vệ tinh mở (Esri World Imagery) cho chỗ dữ liệu ranh nhà bị thiếu – viền chấm, diện tích ước đoán (~)" style="cursor:pointer;border:1px solid ${detOn ? '#86efac' : '#cbd5e1'};background:${detOn ? '#dcfce7' : '#f8fafc'};border-radius:999px;padding:2px 7px">🛰 Dò ảnh: <b>${detOn ? 'Bật' : 'Tắt'}</b></span><span style="color:#475569;font-weight:500;overflow:hidden;text-overflow:ellipsis">${esc(state)}</span>${upMsg ? `<span title="Đã đẩy xưởng lớn lên Supabase (Trợ lý ERP)" style="color:#0369a1;font-weight:700">${esc(upMsg)}</span>` : ''}${drawing ? `<span style="color:#4f46e5;font-weight:700">Bấm các góc xưởng trên bản đồ (${drawing.length} điểm)</span><span data-x="ok" title="Lưu xưởng (Enter)" style="border:1px solid #a5b4fc;background:#4f46e5;color:#fff;border-radius:999px;padding:2px 8px;cursor:pointer;font-weight:700">✓ Lưu</span><span data-x="un" title="Bỏ điểm cuối" style="border:1px solid #a5b4fc;background:#eef2ff;color:#3730a3;border-radius:999px;padding:2px 8px;cursor:pointer;font-weight:700">↶</span><span data-x="cn" title="Huỷ (Esc)" style="border:1px solid #a5b4fc;background:#eef2ff;color:#3730a3;border-radius:999px;padding:2px 8px;cursor:pointer;font-weight:700">✕</span>` : `<span data-x="dr" title="Xưởng chưa có viền (nguồn dữ liệu thiếu) → bấm từng góc trên bản đồ để vẽ, lưu lên Supabase cho cả nhóm" style="border:1px solid #a5b4fc;background:#eef2ff;color:#3730a3;border-radius:999px;padding:2px 8px;cursor:pointer;font-weight:700">✏️ Vẽ thêm</span>`}<span title="Màu theo diện tích" style="display:inline-flex;gap:3px;align-items:center;font-size:11px;color:#475569;font-weight:500"><i style="width:9px;height:9px;border-radius:2px;background:#22c55e;display:inline-block"></i>&lt;5k<i style="width:9px;height:9px;border-radius:2px;background:#f59e0b;display:inline-block"></i>5–10k<i style="width:9px;height:9px;border-radius:2px;background:#ef4444;display:inline-block"></i>&gt;10k m²</span>`
         : ''
     }`;
     if (box.dataset.h !== html) {
@@ -737,6 +1104,14 @@
       drawing = null;
       return draw();
     }
+    if (xb === 'det') {
+      detOn = !detOn;
+      localStorage.setItem('dgXgDet', detOn ? '1' : '0');
+      tip.remove();
+      draw();
+      fetchView().then(draw).catch(() => {});
+      return;
+    }
     if (xb !== 'tg') return;
     drawing = null;
     on = !on;
@@ -756,6 +1131,7 @@
   // ---------- bấm vào 1 xưởng → thẻ diện tích + toạ độ ----------
   const tip = document.createElement('div');
   tip.id = 'dg-xuong-tip';
+  let tipHit = null;
   const inRing = (pts, x, y) => {
     let c = false;
     for (let i = 0, j = pts.length / 2 - 1; i < pts.length / 2; j = i++) {
@@ -807,7 +1183,8 @@
       const lat = (Math.atan(Math.sinh(Math.PI * (1 - (2 * wy) / s))) * 180) / Math.PI;
       const ll = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
       tip.setAttribute('style', `position:fixed;left:${Math.min(e.clientX + 12, innerWidth - 250)}px;top:${Math.min(e.clientY + 12, innerHeight - 120)}px;z-index:2147482001;background:#fff;border:1.5px solid ${color(hit.m2)};border-radius:12px;box-shadow:0 12px 30px rgba(15,23,42,.3);padding:8px 10px;font:13px Roboto,Arial,sans-serif;color:#0f172a;width:230px`);
-      tip.innerHTML = `<div style="display:flex;align-items:center;gap:6px"><b style="flex:1;font-size:14.5px">🏭 ${fmt(hit.m2)} m²</b><span data-t="x" style="cursor:pointer;color:#64748b;font-weight:900">✕</span></div><div style="color:#475569;font-size:12px;margin:2px 0 6px">${ll}</div><div style="display:flex;gap:6px"><button data-t="cp" data-v="${ll}" style="cursor:pointer;border:1px solid #cbd5e1;background:#f8fafc;border-radius:8px;padding:3px 8px;font:inherit;font-size:12px">📋 Copy toạ độ</button><a href="https://www.google.com/maps/search/?api=1&query=${lat.toFixed(6)}%2C${lng.toFixed(6)}" target="_blank" rel="noopener" style="border:1px solid #93c5fd;background:#eff6ff;color:#1d4ed8;border-radius:8px;padding:3px 8px;font-size:12px;text-decoration:none">📍 Mở điểm này</a></div>${hit.id ? `<div style="display:flex;align-items:center;gap:6px;margin-top:6px;font-size:11.5px;color:#64748b"><span style="flex:1">✋ Vẽ tay${hit.by ? ` · ${esc(hit.by)}` : ''}</span><button data-t="del" data-id="${esc(hit.id)}" style="cursor:pointer;border:1px solid #fecaca;background:#fef2f2;color:#b91c1c;border-radius:8px;padding:2px 8px;font:inherit;font-size:11.5px">🗑 Xoá</button></div>` : ''}`;
+      tip.innerHTML = `<div style="display:flex;align-items:center;gap:6px"><b style="flex:1;font-size:14.5px">🏭 ${hit.est ? '~' : ''}${fmt(hit.m2)} m²</b><span data-t="x" style="cursor:pointer;color:#64748b;font-weight:900">✕</span></div>${hit.est ? '<div style="color:#b45309;font-size:11.5px">🛰 Ước đoán từ ảnh vệ tinh (Esri) – có thể lệch</div>' : ''}<div style="color:#475569;font-size:12px;margin:2px 0 6px">${ll}</div><div style="display:flex;gap:6px"><button data-t="cp" data-v="${ll}" style="cursor:pointer;border:1px solid #cbd5e1;background:#f8fafc;border-radius:8px;padding:3px 8px;font:inherit;font-size:12px">📋 Copy toạ độ</button><a href="https://www.google.com/maps/search/?api=1&query=${lat.toFixed(6)}%2C${lng.toFixed(6)}" target="_blank" rel="noopener" style="border:1px solid #93c5fd;background:#eff6ff;color:#1d4ed8;border-radius:8px;padding:3px 8px;font-size:12px;text-decoration:none">📍 Mở điểm này</a></div>${hit.id ? `<div style="display:flex;align-items:center;gap:6px;margin-top:6px;font-size:11.5px;color:#64748b"><span style="flex:1">✋ Vẽ tay${hit.by ? ` · ${esc(hit.by)}` : ''}</span><button data-t="del" data-id="${esc(hit.id)}" style="cursor:pointer;border:1px solid #fecaca;background:#fef2f2;color:#b91c1c;border-radius:8px;padding:2px 8px;font:inherit;font-size:11.5px">🗑 Xoá</button></div>` : ''}${hit.est ? '<button data-t="keep" title="Lưu viền này như xưởng vẽ tay: đẩy lên Supabase, cả nhóm cùng thấy" style="cursor:pointer;margin-top:6px;width:100%;border:1px solid #a5b4fc;background:#eef2ff;color:#3730a3;border-radius:8px;padding:3px 8px;font:inherit;font-size:12px;font-weight:700">💾 Lưu xưởng này</button>' : ''}`;
+      tipHit = hit;
       document.body.append(tip);
     },
     true,
@@ -816,6 +1193,15 @@
     const b = e.target.closest('[data-t]');
     if (!b) return;
     if (b.dataset.t === 'x') return tip.remove();
+    if (b.dataset.t === 'keep') {
+      const v = mapView();
+      const pts = tipHit?.scr?.[0];
+      if (!v || !pts) return;
+      drawing = [];
+      for (let i = 0; i < pts.length; i += 2) drawing.push(scrLL(v, pts[i], pts[i + 1]));
+      tip.remove();
+      return saveDrawing().catch(() => {});
+    }
     if (b.dataset.t === 'del') {
       const m = manual[b.dataset.id];
       if (!m || !confirm(`Xoá xưởng vẽ tay ${fmt(m.m2)} m²?`)) return;
