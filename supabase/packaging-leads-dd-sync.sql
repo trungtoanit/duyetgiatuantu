@@ -5,6 +5,14 @@
 -- Tuấn Tú vẫn đọc packaging_leads như cũ. Không mở quyền đọc bảng cho anon.
 -- Bảng của anh/chị tên khác → thay mọi chữ packaging_leads_dd bên dưới bằng tên đó.
 
+-- Kiểm tra đúng project: phải là project mà extension đang đồng bộ (có bảng dg_items và packaging_leads của Tuấn Tú)
+do $$
+begin
+  if to_regclass('public.dg_items') is null or to_regclass('public.packaging_leads') is null then
+    raise exception 'SAI PROJECT: project này không có bảng dg_items / packaging_leads. Đổi sang project Supabase mà extension đang dùng (project có bảng packaging_leads của Tuấn Tú) rồi chạy lại.';
+  end if;
+end $$;
+
 create table if not exists public.packaging_leads_dd (like public.packaging_leads including all);
 
 create or replace function public.dg_leads_dd_mirror() returns trigger
