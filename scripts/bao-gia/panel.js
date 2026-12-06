@@ -25895,14 +25895,22 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
       return { p: (v && !Array.isArray(v) && v.p) || PL_ZALO_DEF };
     };
     const plZSent = () => plLsJ('dgPlZaloSent', {});
-    const plZaloGo = (id, z) => {
+    // mở app Zalo trên máy tính (giao thức zalo://conversation?phone=… do Zalo PC đăng ký); Shift/Alt+bấm → Zalo web (zalo.me)
+    const plZaloGo = (id, z, web) => {
       const r = pl.rows.find((x) => x.id === id);
       if (!r) return;
       const txt = [`📦 GIAO LEAD: ${r.name || '(không tên)'}`, r.tax && `MST: ${r.tax}`, r.addr && `Địa chỉ: ${r.addr}`, r.phone && `SĐT: ${r.phone}`, r.pitch && `Nhu cầu: ${r.pitch}`, r.links[0] && `Nguồn: ${r.links[0].url}`]
         .filter(Boolean)
         .join('\n');
       plCopy(txt);
-      window.open(`https://zalo.me/${encodeURIComponent(z.p)}`, '_blank', 'noopener');
+      if (web) window.open(`https://zalo.me/${encodeURIComponent(z.p)}`, '_blank', 'noopener');
+      else {
+        const a = document.createElement('a');
+        a.href = `zalo://conversation?phone=${String(z.p).replace(/\D/g, '').replace(/^0/, '84')}`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      }
       const sent = plZSent();
       sent[id] = { p: z.p, at: Date.now() };
       localStorage.setItem('dgPlZaloSent', JSON.stringify(sent));
@@ -25944,7 +25952,7 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
           }
           // 💬 Zalo: giao lead – copy thông tin rồi mở zalo.me/<SĐT> để dán (zalo.me không cho điền sẵn tin nhắn)
           const zb = e.target.closest('[data-pl-zl]');
-          if (zb) return plZaloGo(zb.dataset.plZl, plZ());
+          if (zb) return plZaloGo(zb.dataset.plZl, plZ(), e.shiftKey || e.altKey);
           if (e.target.closest('[data-pl-zcfg]')) {
             pl.zform = !pl.zform;
             plRender();
@@ -26114,7 +26122,7 @@ ${full && r.links.length ? `<div style="font-size:11px;margin-top:3px">🔗 ${r.
               const zs = zsent[r.id];
               // gọn: chỉ tên công ty + bao lâu trước; rê chuột → popup chi tiết; bấm → đã đọc + mở đầy đủ
               return `<div data-pl-x="${esc(r.id)}" class="pl-r ${open ? '' : rd ? 'pl-rd' : 'pl-un'}" style="cursor:pointer;padding:6px 10px;border-left:3px solid ${rd ? 'transparent' : '#0d9488'};${open ? 'background:#f0fdfa;' : rd ? 'background:#f8fafc;' : ''}">
-<div style="display:flex;gap:6px;align-items:baseline">${rd ? '' : '<span title="Chưa đọc" style="flex:none;width:8px;height:8px;border-radius:50%;background:#2563eb;align-self:center"></span>'}<b style="flex:1;min-width:0;font-weight:${rd ? 600 : 900};color:${rd ? '#475569' : '#0f172a'};${open ? '' : 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap'}">${esc(r.name || '(không tên)')}</b><small style="flex:none;color:#94a3b8;font-weight:${rd ? 400 : 800}">${esc(plAgo(r.at))}</small>${zs ? `<small title="Đã giao qua Zalo lúc ${esc(new Date(zs.at).toLocaleString('vi-VN'))}" style="flex:none;color:#0068ff;font-size:10.5px;font-weight:700;max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">→ Zalo</small>` : ''}<button data-pl-zl="${esc(r.id)}" title="Giao lead qua Zalo ${esc(plZ().p)} (copy thông tin + mở chat Zalo)" style="flex:none;border:0;background:#0068ff;border-radius:6px;padding:0 5px;font-size:10.5px;line-height:18px;color:#fff;font-weight:900">Zalo</button><button data-pl-cp="${esc(r.id)}" title="Copy tên công ty, MST, địa chỉ, SĐT" style="flex:none;border:1px solid #e2e8f0;background:#fff;border-radius:6px;padding:0 5px;font-size:11px;line-height:18px;color:#475569">📋</button><button data-pl-rd="${esc(r.id)}" title="${rd ? 'Đánh dấu chưa đọc' : 'Đánh dấu đã đọc'}" style="flex:none;border:1px solid #e2e8f0;background:#fff;border-radius:6px;padding:0 5px;font-size:11px;line-height:18px;color:#475569">${rd ? '✉️' : '✓'}</button></div>
+<div style="display:flex;gap:6px;align-items:baseline">${rd ? '' : '<span title="Chưa đọc" style="flex:none;width:8px;height:8px;border-radius:50%;background:#2563eb;align-self:center"></span>'}<b style="flex:1;min-width:0;font-weight:${rd ? 600 : 900};color:${rd ? '#475569' : '#0f172a'};${open ? '' : 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap'}">${esc(r.name || '(không tên)')}</b><small style="flex:none;color:#94a3b8;font-weight:${rd ? 400 : 800}">${esc(plAgo(r.at))}</small>${zs ? `<small title="Đã giao qua Zalo lúc ${esc(new Date(zs.at).toLocaleString('vi-VN'))}" style="flex:none;color:#0068ff;font-size:10.5px;font-weight:700;max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">→ Zalo</small>` : ''}<button data-pl-zl="${esc(r.id)}" title="Giao lead qua Zalo ${esc(plZ().p)}: copy thông tin + mở app Zalo trên máy tính (Shift+bấm: mở Zalo web)" style="flex:none;border:0;background:#0068ff;border-radius:6px;padding:0 5px;font-size:10.5px;line-height:18px;color:#fff;font-weight:900">Zalo</button><button data-pl-cp="${esc(r.id)}" title="Copy tên công ty, MST, địa chỉ, SĐT" style="flex:none;border:1px solid #e2e8f0;background:#fff;border-radius:6px;padding:0 5px;font-size:11px;line-height:18px;color:#475569">📋</button><button data-pl-rd="${esc(r.id)}" title="${rd ? 'Đánh dấu chưa đọc' : 'Đánh dấu đã đọc'}" style="flex:none;border:1px solid #e2e8f0;background:#fff;border-radius:6px;padding:0 5px;font-size:11px;line-height:18px;color:#475569">${rd ? '✉️' : '✓'}</button></div>
 ${open ? plDetail(r, true) : ''}
 </div>`;
             })
