@@ -25704,6 +25704,36 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
       src: plPick(o, ['source', 'channel', 'origin']),
       at: plTime(plPick(o, ['reported_at', 'created_at', 'inserted_at', 'createdAt', 'date', 'updated_at'])),
     });
+    // Markdown đơn giản của báo cáo lead → HTML an toàn (escape trước; chỉ nhận link http/https)
+    const plMd = (src) => {
+      const inline = (t) =>
+        esc(t)
+          .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (m, txt, url) => `<a href="${url}" target="_blank" rel="noopener">${txt}</a>`)
+          .replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, (m, pre, url) => `${pre}<a href="${url}" target="_blank" rel="noopener">${url.replace(/^https?:\/\/(www\.)?/i, '').slice(0, 40)}…</a>`)
+          .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
+          .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, '$1<i>$2</i>')
+          .replace(/`([^`]+)`/g, '<code style="background:#f1f5f9;border-radius:4px;padding:0 3px">$1</code>');
+      const out = [];
+      let list = null;
+      for (const raw of String(src || '').split(/\r?\n/)) {
+        const line = raw.trimEnd();
+        const li = line.match(/^\s*(?:[-*•]|\d+[.)])\s+(.*)$/);
+        if (li) {
+          (list ||= []).push(`<li>${inline(li[1])}</li>`);
+          continue;
+        }
+        if (list) {
+          out.push(`<ul style="margin:2px 0 4px;padding-left:18px">${list.join('')}</ul>`);
+          list = null;
+        }
+        const h = line.match(/^#{1,6}\s+(.*)$/);
+        if (h) out.push(`<div style="font-weight:900;color:#0f766e;margin-top:4px">${inline(h[1])}</div>`);
+        else if (!line.trim()) out.push('<div style="height:6px"></div>');
+        else out.push(`<div>${inline(line)}</div>`);
+      }
+      if (list) out.push(`<ul style="margin:2px 0 4px;padding-left:18px">${list.join('')}</ul>`);
+      return out.join('');
+    };
     const plAgo = (t) => {
       if (!t) return '';
       const s = (Date.now() - t) / 1000;
@@ -25796,8 +25826,8 @@ ${r.aliases.length ? `<div style="font-size:11px;color:#64748b;${open ? '' : 'ov
 <div style="margin-top:2px">${r.tax ? `<span class="pl-c" style="background:#e0e7ff;color:#3730a3" title="${esc(r.taxNote)}">MST ${esc(r.tax)}</span>` : ''}${r.status ? `<span class="pl-c" style="background:#ccfbf1;color:#0f766e">${esc(r.status)}</span>` : ''}${r.maps ? `<a class="pl-c" style="background:#dcfce7;color:#15803d" href="${esc(r.maps)}" target="_blank" rel="noopener">🗺 Maps</a>` : ''}</div>
 ${r.phone || r.email ? `<div style="font-size:12px;margin-top:2px">${r.phone ? `📞 <a href="tel:${esc(String(r.phone).replace(/[^\d+]/g, ''))}">${esc(r.phone)}</a> ` : ''}${r.email ? `✉️ <a href="mailto:${esc(r.email)}">${esc(r.email)}</a>` : ''}</div>` : ''}
 ${r.addr ? `<div style="font-size:11.5px;color:#475569;margin-top:1px;${clamp(1)}">🏭 ${esc(r.addr)}</div>` : ''}
-${r.pitch ? `<div style="font-size:11.5px;color:#92400e;background:#fffbeb;border-radius:6px;padding:3px 6px;margin-top:3px;white-space:pre-wrap;${clamp(2)}">📦 ${esc(r.pitch)}</div>` : ''}
-${r.report ? `<div style="font-size:11.5px;color:#334155;margin-top:3px;white-space:pre-wrap;${clamp(2)}">📝 ${esc(r.report)}</div>` : ''}
+${r.pitch ? `<div style="font-size:11.5px;color:#92400e;background:#fffbeb;border-radius:6px;padding:3px 6px;margin-top:3px;${clamp(2)}">${plMd(`📦 ${r.pitch}`)}</div>` : ''}
+${r.report ? `<div style="font-size:12px;line-height:1.5;color:#334155;margin-top:4px;${open ? 'border-left:3px solid #5eead4;padding-left:8px;' : ''}${clamp(3)}">${open ? plMd(r.report) : esc(String(r.report).replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/[*#`]/g, ''))}</div>` : ''}
 ${open && r.taxNote ? `<div style="font-size:11px;color:#64748b;margin-top:2px">🧾 ${esc(r.taxNote)}</div>` : ''}
 ${open && r.links.length ? `<div style="font-size:11px;margin-top:3px">🔗 ${r.links.map((l, i) => `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.t || l.url.replace(/^https?:\/\/(www\.)?/i, '').slice(0, 40) || `nguồn ${i + 1}`)}</a>`).join(' · ')}</div>` : ''}
 </div>`;
