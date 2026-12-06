@@ -26804,12 +26804,13 @@ ${direct || canSub ? `<textarea data-p-note rows="2" placeholder="Ghi chú kết
       const fv = (n) => String(f.elements.namedItem(n)?.value || '').trim();
       const names = String(f.querySelector('[data-op-name]')?.value || '').split(/\n+/).map((s) => s.trim()).filter(Boolean);
       const have = new Set(opList().map((x) => norm(x.name)));
+      let endKey = Math.max(0, ...opList().map(opKey)); // thêm mới → nằm CUỐI danh sách (ord lớn hơn mọi dòng hiện có)
       let n = 0;
       for (const nm of names) {
         if (have.has(norm(nm))) continue;
         const c = op.custs?.find((y) => norm(y.name) === norm(nm));
         const id = `op${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-        await opSave(id, { id, name: nm, code: c?.code || '', custId: c?.id || null, phone: (names.length === 1 && fv('phone')) || c?.phone || '', val: names.length === 1 ? fv('val') : '', note: fv('note'), addedAt: Date.now(), addedBy: meName, lastAt: 0 });
+        await opSave(id, { id, name: nm, code: c?.code || '', custId: c?.id || null, phone: (names.length === 1 && fv('phone')) || c?.phone || '', val: names.length === 1 ? fv('val') : '', note: fv('note'), addedAt: Date.now(), addedBy: meName, lastAt: 0, ord: ++endKey });
         n++;
       }
       op.add = false;
