@@ -25849,11 +25849,14 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
       const err = pl.dd.err ? `<div style="padding:5px 10px;background:#fef2f2;color:#b91c1c;font-size:11.5px;border-bottom:1px solid #fecaca">⚠️ ${esc(pl.dd.err)}</div>` : '';
       if (!pl.dd.form && c.url) return err;
       const inp = 'width:100%;box-sizing:border-box;margin-top:4px;padding:4px 7px;border:1px solid #fcd34d;border-radius:6px;font:inherit;font-size:12px';
+      // ô ẩn (••••) + nút 👁 bấm để hiện / ẩn, 📋 để copy
+      const pw = (k, ph, v) =>
+        `<div style="display:flex;gap:4px;align-items:center"><input data-pl-dd="${k}" type="password" autocomplete="off" placeholder="${ph}" value="${esc(v || '')}" style="${inp};flex:1;min-width:0"><button data-pl-eye="${k}" title="Hiện / ẩn" style="flex:none;margin-top:4px;border:1px solid #fcd34d;background:#fff;border-radius:6px;padding:2px 6px">👁</button><button data-pl-ddcp="${k}" title="Copy" style="flex:none;margin-top:4px;border:1px solid #fcd34d;background:#fff;border-radius:6px;padding:2px 6px">📋</button></div>`;
       return `${err}<div style="padding:8px 10px;background:#fffbeb;border-bottom:1px solid #fde68a;font-size:12px">
 <b>Kết nối Supabase Đại Dương</b> <span style="color:#92400e">(project daiduong-crm · bảng carton_leads · chỉ lưu trên máy này)</span>
 <input data-pl-dd="url" placeholder="Project URL – https://xxxx.supabase.co" value="${esc(c.url || '')}" style="${inp}">
-<input data-pl-dd="key" type="password" autocomplete="off" placeholder="anon public key" value="${esc(c.key || '')}" style="${inp}">
-<input data-pl-dd="secret" type="password" autocomplete="off" placeholder="Mật khẩu nhóm (kết quả khi chạy SQL)" value="${esc(c.secret || '')}" style="${inp}">
+${pw('key', 'anon public key', c.key)}
+${pw('secret', 'Mật khẩu nhóm (kết quả khi chạy SQL)', c.secret)}
 <div style="display:flex;gap:6px;margin-top:6px"><button data-pl-ddsave style="border:0;background:#0d9488;color:#fff;border-radius:6px;padding:3px 10px;font-weight:800">Lưu & tải lead</button>${c.url ? '<button data-pl-ddoff style="border:1px solid #fca5a5;background:#fff;color:#b91c1c;border-radius:6px;padding:3px 10px">Ngắt kết nối</button>' : ''}</div>
 <div style="color:#78716c;font-size:11px;margin-top:5px;line-height:1.45">1) Supabase → project <b>daiduong-crm</b> → SQL Editor: chạy <b>supabase/carton-leads-dd-read.sql</b> 1 lần, copy <b>mat_khau_nhom</b> ở kết quả.<br>2) Project URL + anon key: Project Settings → API (Data API / API Keys).</div></div>`;
     };
@@ -26024,6 +26027,22 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
               if (r && !plIsRead(r)) return plSetRead([id], true), plRender(); // mở xem → tự đánh dấu đã đọc
             }
             plList(box);
+            return;
+          }
+          const eye = e.target.closest('[data-pl-eye]');
+          if (eye) {
+            const i = box.querySelector(`[data-pl-dd="${eye.dataset.plEye}"]`);
+            if (i) i.type = i.type === 'password' ? 'text' : 'password';
+            eye.textContent = i?.type === 'text' ? '🙈' : '👁';
+            return;
+          }
+          const dcp = e.target.closest('[data-pl-ddcp]');
+          if (dcp) {
+            const v = box.querySelector(`[data-pl-dd="${dcp.dataset.plDdcp}"]`)?.value || '';
+            if (v && plCopy(v)) {
+              dcp.textContent = '✓';
+              setTimeout(() => (dcp.textContent = '📋'), 1500);
+            }
             return;
           }
           if (e.target.closest('[data-pl-cfg]')) {
