@@ -1478,7 +1478,7 @@ ${list.map((c, i) => `<div style="padding:6px 0;border-top:1px solid #f1f5f9"><d
   }
   setTimeout(() => areaTick().catch(() => {}), 30e3);
   setInterval(() => areaTick().catch(() => {}), 30e3);
-  const areaTag = (c) => (c.area > 0 ? ` <span title="Diện tích mái nhà xưởng (OpenStreetMap${c.areaSrc === 'osm-near' ? ', nhà gần nhất' : ''}) – gần đúng" style="display:inline-block;padding:0 6px;border-radius:6px;background:${c.area >= 5000 ? '#fef3c7' : '#f1f5f9'};border:1px solid ${c.area >= 5000 ? '#f59e0b' : '#e2e8f0'};color:${c.area >= 5000 ? '#92400e' : '#475569'};font-size:10.5px;font-weight:900;white-space:nowrap">📐 ${c.area.toLocaleString('vi-VN')} m²</span>` : '');
+  const areaTag = (c) => (c.area > 0 ? ` <span title="Diện tích mái nhà xưởng (${c.areaSrc === 'overture' ? 'Overture – lớp Xưởng lớn' : 'OpenStreetMap'}${c.areaSrc === 'osm-near' ? ', nhà gần nhất' : ''}) – gần đúng" style="display:inline-block;padding:0 6px;border-radius:6px;background:${c.area >= 5000 ? '#fef3c7' : '#f1f5f9'};border:1px solid ${c.area >= 5000 ? '#f59e0b' : '#e2e8f0'};color:${c.area >= 5000 ? '#92400e' : '#475569'};font-size:10.5px;font-weight:900;white-space:nowrap">📐 ${c.area.toLocaleString('vi-VN')} m²</span>` : '');
 
   // 📦 AI chấm khả năng dùng THÙNG CARTON / THÙNG OFFSET (in offset) số lượng lớn: A = cao · B = vừa · C = thấp (+ lý do ngắn)
   // mỗi phút 1 lô ≤ 25 công ty chưa chấm (chạy lệch 30 giây với gắn ngành) → c.box / c.boxWhy (lưu kv, đồng bộ). Lỗi → nghỉ 10 phút.

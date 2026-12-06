@@ -494,7 +494,7 @@ ${linkBox}${mpDetailBox()}</div>`;
     const ed = `${c.lat ? `<a href="#" data-mp="areadraw" data-id="${esc(c.id)}" title="Đo tay: mở ảnh vệ tinh tại công ty, bấm từng góc mái xưởng → tự tính m²" style="text-decoration:none;font-size:11px;font-weight:800;color:#b45309;margin-left:4px">✏️ Đo tay</a>` : ''} <a href="#" data-mp="area" data-id="${esc(c.id)}" title="Gõ số diện tích" style="text-decoration:none;font-size:11px">✎</a>`;
     if (c.area > 0) {
       const big = c.area >= 5000;
-      const src = c.areaSrc === 'tay' ? '✋ nhập tay' : c.areaSrc === 'osm-near' ? 'OSM · nhà gần nhất' : 'OSM';
+      const src = c.areaSrc === 'tay' ? '✋ nhập tay' : c.areaSrc === 'osm-near' ? 'OSM · nhà gần nhất' : c.areaSrc === 'overture' ? 'Overture · xưởng lớn' : 'OSM';
       return `<span title="Diện tích mái nhà xưởng – ${src} (gần đúng)" style="display:inline-block;padding:1px 8px;border-radius:7px;background:${big ? '#fef3c7' : '#f1f5f9'};border:1px solid ${big ? '#f59e0b' : '#e2e8f0'};color:${big ? '#92400e' : '#334155'};font-size:12.5px;font-weight:900">📐 ${c.area.toLocaleString('vi-VN')} m²</span> ${ed}<div style="font-size:10.5px;color:#94a3b8">${src}</div>`;
     }
     if (c.area === 0) return `<span style="font-size:11.5px;color:#94a3b8" title="Đã đo: OpenStreetMap chưa vẽ nhà xưởng ở vị trí này">OSM chưa vẽ</span> ${ed}`;

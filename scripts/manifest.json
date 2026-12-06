@@ -1,5 +1,5 @@
 {
-  "version": "1.2.972",
+  "version": "1.2.973",
   "scripts": [
     {
       "id": "bao-gia-hook",
@@ -197,6 +197,7 @@
     "teamTpl",
     "tpCheck",
     "zaloNames",
-    "zaloSent"
+    "zaloSent",
+    "xuongLon"
   ]
 }

@@ -332,11 +332,13 @@
         const c = (await call({ type: 'store.get', keys: [sKey(k)] }).catch(() => null))?.[sKey(k)];
         if (c?.list && Date.now() - c.at < TTL) {
           tiles.set(k, c.list);
+          upSoon();
           return;
         }
         const b = await pmTile(x, y);
         const list = b ? tileList(b, y) : [];
         tiles.set(k, list);
+        upSoon();
         call({ type: 'store.set', values: { [sKey(k)]: { at: Date.now(), list } } }).catch(() => {});
         fail = '';
       } catch (e) {
@@ -348,6 +350,107 @@
     })();
     pending.set(k, job);
     return job;
+  }
+
+  // ---------- ☁️ đẩy xưởng lớn đã tải lên Supabase (kv 'xuongLon' – đồng bộ dg_items) + gắn diện tích cho công ty (kv 'mapsPlaces') ----------
+  // Mỗi xưởng ≥ 2.000 m²: { m2, lat, lng (tâm khung bao), poly: vòng ngoài rút gọn [[lat,lng]…], at }. Chỉ gửi xưởng mới / đổi diện tích.
+  // Công ty có toạ độ nằm trong 1 nhà (≥ 500 m²) đã tải → area theo Overture (giữ số nhập tay; OSM thì chỉ thay khi chưa có / nhà gần nhất / nhỏ hơn).
+  const BIG = 2000;
+  const W = 2 ** Z;
+  const toLL = (tx, ty, px, py) => {
+    const wy = (ty + py / EXT) / W;
+    return [Math.round(((Math.atan(Math.sinh(Math.PI * (1 - 2 * wy))) * 180) / Math.PI) * 1e6) / 1e6, Math.round((((tx + px / EXT) / W) * 360 - 180) * 1e6) / 1e6];
+  };
+  const groupAll = () => {
+    const by = new Map();
+    for (const [k, list] of tiles) {
+      const [x, y] = k.split(':').map(Number);
+      for (const it of list) {
+        const key = it[2] ? it[0] : `${x}:${y}:${it[0]}`;
+        let g = by.get(key);
+        if (!g) by.set(key, (g = { id: it[0], m2: 0, parts: [] }));
+        g.m2 += it[1];
+        g.parts.push([x, y, it[3]]);
+      }
+    }
+    return by;
+  };
+  let sent = null; // id → m2 đã có trên máy chủ
+  let upBusy = false;
+  let upTimer = 0;
+  let upTiles = -1;
+  let upMsg = '';
+  const upSoon = () => {
+    clearTimeout(upTimer);
+    upTimer = setTimeout(() => upload().catch(() => {}), 4000);
+  };
+  async function upload() {
+    if (upBusy || tiles.size === upTiles) return;
+    upBusy = true;
+    try {
+      upTiles = tiles.size;
+      if (!sent) {
+        sent = {};
+        const cur = (await call({ type: 'kv.get', key: 'xuongLon' }).catch(() => null)) || {};
+        for (const [id, v] of Object.entries(cur)) if (v?.m2) sent[id] = v.m2;
+      }
+      const by = groupAll();
+      const patch = {};
+      let n = 0;
+      for (const g of by.values()) {
+        if (g.m2 < BIG || g.id.length < 6) continue;
+        const id = g.id;
+        if (sent[id] && Math.abs(sent[id] - g.m2) <= g.m2 * 0.02) continue;
+        let la0 = 90, la1 = -90, ln0 = 180, ln1 = -180;
+        let best = null;
+        let bestN = 0;
+        for (const [tx, ty, rings] of g.parts)
+          for (const r of rings) {
+            const pts = [];
+            for (let i = 0; i < r.length; i += 2) {
+              const ll = toLL(tx, ty, r[i], r[i + 1]);
+              pts.push(ll);
+              if (ll[0] < la0) la0 = ll[0];
+              if (ll[0] > la1) la1 = ll[0];
+              if (ll[1] < ln0) ln0 = ll[1];
+              if (ll[1] > ln1) ln1 = ll[1];
+            }
+            if (pts.length > bestN) (best = pts), (bestN = pts.length);
+          }
+        const step = Math.max(1, Math.ceil(bestN / 40));
+        patch[id] = { m2: g.m2, lat: Math.round(((la0 + la1) / 2) * 1e6) / 1e6, lng: Math.round(((ln0 + ln1) / 2) * 1e6) / 1e6, poly: (best || []).filter((_, i) => i % step === 0), src: 'overture', at: Date.now() };
+        sent[id] = g.m2;
+        n++;
+      }
+      const ids = Object.keys(patch);
+      for (let i = 0; i < ids.length; i += 200) await call({ type: 'kv.merge', key: 'xuongLon', patch: Object.fromEntries(ids.slice(i, i + 200).map((k) => [k, patch[k]])) });
+      // công ty nằm trong nhà đã tải
+      const places = (await call({ type: 'kv.get', key: 'mapsPlaces' }).catch(() => null)) || {};
+      const cp = {};
+      for (const c of Object.values(places)) {
+        if (!c?.id || !(c.lat && c.lng) || c.areaSrc === 'tay' || c.areaSrc === 'overture') continue;
+        const s = Math.min(Math.max(Math.sin((c.lat * Math.PI) / 180), -0.9999), 0.9999);
+        const fx = ((c.lng + 180) / 360) * W;
+        const fy = (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * W;
+        const tx = Math.floor(fx);
+        const ty = Math.floor(fy);
+        const list = tiles.get(`${tx}:${ty}`);
+        if (!list) continue;
+        const px = (fx - tx) * EXT;
+        const py = (fy - ty) * EXT;
+        let hit = null;
+        for (const it of list) for (const r of it[3]) if (inRing(r, px, py) && (!hit || it[1] > hit[1])) hit = it;
+        if (!hit) continue;
+        const m2 = hit[2] ? by.get(hit[0])?.m2 || hit[1] : hit[1];
+        if (c.area > 0 && c.areaSrc === 'osm' && c.area >= m2 * 0.98) continue;
+        cp[c.id] = { ...c, area: m2, areaSrc: 'overture', xgId: hit[0], areaTry: Date.now() };
+      }
+      if (Object.keys(cp).length) await call({ type: 'kv.merge', key: 'mapsPlaces', patch: cp });
+      if (n || Object.keys(cp).length) upMsg = `☁️ +${n} xưởng${Object.keys(cp).length ? ` · 📐 ${Object.keys(cp).length} cty` : ''}`;
+      chip();
+    } finally {
+      upBusy = false;
+    }
   }
 
   // ---------- khung nhìn + phép chiếu (giống lớp Viền KCN) ----------
@@ -529,7 +632,7 @@
     box.setAttribute('style', 'position:fixed;left:50%;bottom:26px;transform:translateX(-50%);z-index:2147482000;display:flex;align-items:center;gap:6px;background:#fff;border:1.5px solid ' + (on ? '#22c55e' : '#cbd5e1') + ';border-radius:999px;padding:4px 6px 4px 10px;box-shadow:0 4px 14px rgba(15,23,42,.25);font:600 12.5px Roboto,Arial,sans-serif;color:#0f172a;max-width:92vw;white-space:nowrap');
     const html = `<span data-x="tg" title="Bật / tắt vẽ viền nhà xưởng lớn" style="cursor:pointer">🏭 Xưởng lớn: <b style="color:${on ? '#16a34a' : '#64748b'}">${on ? 'Bật' : 'Tắt'}</b></span>${
       on
-        ? `<select data-x="min" title="Diện tích tối thiểu" style="border:1px solid #cbd5e1;border-radius:999px;padding:2px 4px;font:inherit;background:#f8fafc;cursor:pointer">${[1000, 2000, 5000, 10000].map((n) => `<option value="${n}"${n === minArea ? ' selected' : ''}>≥ ${fmt(n)} m²</option>`).join('')}</select><span style="color:#475569;font-weight:500;overflow:hidden;text-overflow:ellipsis">${esc(state)}</span><span title="Màu theo diện tích" style="display:inline-flex;gap:3px;align-items:center;font-size:11px;color:#475569;font-weight:500"><i style="width:9px;height:9px;border-radius:2px;background:#22c55e;display:inline-block"></i>&lt;5k<i style="width:9px;height:9px;border-radius:2px;background:#f59e0b;display:inline-block"></i>5–10k<i style="width:9px;height:9px;border-radius:2px;background:#ef4444;display:inline-block"></i>&gt;10k m²</span>`
+        ? `<select data-x="min" title="Diện tích tối thiểu" style="border:1px solid #cbd5e1;border-radius:999px;padding:2px 4px;font:inherit;background:#f8fafc;cursor:pointer">${[1000, 2000, 5000, 10000].map((n) => `<option value="${n}"${n === minArea ? ' selected' : ''}>≥ ${fmt(n)} m²</option>`).join('')}</select><span style="color:#475569;font-weight:500;overflow:hidden;text-overflow:ellipsis">${esc(state)}</span>${upMsg ? `<span title="Đã đẩy xưởng lớn lên Supabase (Trợ lý ERP)" style="color:#0369a1;font-weight:700">${esc(upMsg)}</span>` : ''}<span title="Màu theo diện tích" style="display:inline-flex;gap:3px;align-items:center;font-size:11px;color:#475569;font-weight:500"><i style="width:9px;height:9px;border-radius:2px;background:#22c55e;display:inline-block"></i>&lt;5k<i style="width:9px;height:9px;border-radius:2px;background:#f59e0b;display:inline-block"></i>5–10k<i style="width:9px;height:9px;border-radius:2px;background:#ef4444;display:inline-block"></i>&gt;10k m²</span>`
         : ''
     }`;
     if (box.dataset.h !== html) {
