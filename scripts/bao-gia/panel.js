@@ -20153,10 +20153,14 @@ ${msg.khen ? `<div style="margin:16px 30px 0;padding:12px 16px;border-radius:14p
         const opts = [`<option value="">Tự động → ${esc(auto || '(không ai)')}</option>`, ...names.map((n) => `<option value="${esc(n)}"${cur === n ? ' selected' : ''}>${esc(n)}</option>`), `<option value="-"${cur === '-' ? ' selected' : ''}>Không tính</option>`].join('');
         return `<tr><td style="padding:4px 6px">${esc(k)}</td><td style="padding:4px 6px;text-align:right;font-weight:700;white-space:nowrap">${esc(vdFmt(v))}</td><td style="padding:4px 6px"><select data-nh-map="${esc(k)}" style="max-width:220px;font:inherit;border:1px solid #cbd5e1;border-radius:6px;padding:2px 4px">${opts}</select></td></tr>`;
       }).join('');
+      // dòng Tổng: cả tháng trên Nhanh + (nếu có NV "Không tính" / không khớp ai) phần thực cộng vào bảng
+      const sumAll = Object.values(bySale).reduce((t, v) => t + v, 0);
+      const sumIn = Object.entries(bySale).reduce((t, [k, v]) => t + (nhTarget(k, names) ? v : 0), 0);
+      const foot = `<tfoot><tr style="border-top:2px solid #cbd5e1;font-weight:800"><td style="padding:6px 6px 2px">Tổng (${Object.keys(bySale).length} NV)</td><td style="padding:6px 6px 2px;text-align:right;white-space:nowrap;color:#1d4ed8">${esc(vdFmt(sumAll))}</td><td style="padding:6px 6px 2px;font-weight:400;color:#64748b;font-size:12px">${Math.abs(sumAll - sumIn) >= 1 ? `cộng vào bảng: <b>${esc(vdFmt(sumIn))}</b>` : ''}</td></tr></tfoot>`;
       const when = st.at ? new Date(st.at * 1000).toLocaleString('vi-VN') : nh.daily?._at ? `${new Date(nh.daily._at).toLocaleString('vi-VN')} (máy khác)` : 'chưa';
       box.querySelector('[data-nh-st]').innerHTML = `${nh.busy ? `⏳ Đang tải đơn… ${esc(nh.prog)}` : `☁️ Lần tải gần nhất: <b>${esc(when)}</b>${st.n != null ? ` · ${st.n} đơn 31 ngày trên máy` : ''}`}${nh.err ? `<div style="color:#dc2626;font-weight:700">⚠️ ${esc(nh.err)}</div>` : ''}`;
       box.querySelector('[data-nh-tb]').innerHTML = rows
-        ? `<table style="width:100%;border-collapse:collapse"><thead><tr style="color:#64748b;font-size:12px"><th style="text-align:left;padding:4px 6px">NV bán trên Nhanh</th><th style="text-align:right;padding:4px 6px">Tháng ${+m.slice(5, 7)}</th><th style="text-align:left;padding:4px 6px">Cộng vào</th></tr></thead><tbody>${rows}</tbody></table>`
+        ? `<table style="width:100%;border-collapse:collapse"><thead><tr style="color:#64748b;font-size:12px"><th style="text-align:left;padding:4px 6px">NV bán trên Nhanh</th><th style="text-align:right;padding:4px 6px">Tháng ${+m.slice(5, 7)}</th><th style="text-align:left;padding:4px 6px">Cộng vào</th></tr></thead><tbody>${rows}</tbody>${foot}</table>`
         : '<div style="color:#94a3b8;padding:6px 0">Chưa có doanh số Nhanh.vn tháng này.</div>';
     };
     const box = document.createElement('div');
