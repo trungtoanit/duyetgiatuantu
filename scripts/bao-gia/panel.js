@@ -25723,9 +25723,36 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
       const t = typeof v === 'number' ? (v < 1e12 ? v * 1000 : v) : Date.parse(v || '');
       return Number.isFinite(t) ? t : 0;
     };
-    const plMap = (id, o) => ({
+    // 📞 mọi SĐT của lead: cột SĐT + các số nằm trong ghi chú / bằng chứng (bỏ link, bỏ số đi sau "MST", bỏ số trùng mã số thuế)
+    const PL_TEL_RE = /(?<![\w+])(?:\(?(?:\+?84|0)\)?[ .\-]?(?:[35789](?:[ .\-]?\d){8}|\(?2(?:[ .\-()]{0,2}\d){9})|1[89]00(?:[ .\-]?\d){4,6})(?!\w)/g;
+    const plTels = (txt, skip) => {
+      const out = [];
+      const s = String(txt ?? '').replace(/https?:\/\/\S+/gi, ' ');
+      for (const m of s.matchAll(PL_TEL_RE)) {
+        if (/(mst|thu[ếe]|tax)\D{0,12}$/i.test(s.slice(Math.max(0, m.index - 24), m.index))) continue;
+        let d = m[0].replace(/\D/g, '');
+        if (/^84\d{9,10}$/.test(d)) d = `0${d.slice(2)}`;
+        if (skip && d === skip) continue;
+        out.push({ d, t: m[0].trim() });
+      }
+      return out;
+    };
+    const plTelAll = (o) => {
+      const main = String(plPick(o, ['public_phone', 'phone', 'phone_number', 'mobile', 'tel', 'sdt', 'hotline'])).trim();
+      const tax = String(o.tax_code || '').replace(/\D/g, '').slice(0, 10);
+      const tels = [];
+      const seen = new Set();
+      const add = (list) => list.forEach((x) => !seen.has(x.d) && seen.add(x.d) && tels.push(x));
+      add(plTels(main));
+      if (main && !tels.length) add([{ d: main.replace(/[^\d+]/g, ''), t: main }]);
+      for (const [k, v] of Object.entries(o)) if (typeof v === 'string' && v && !/tax|mst|url|link|web|maps|mail|_at$|^id$|_id$|key|address|park|name|alias/i.test(k)) add(plTels(v, tax));
+      return tels;
+    };
+    const plMap = (id, o) => plMap0(id, o, plTelAll(o));
+    const plMap0 = (id, o, tels) => ({
       id,
       o,
+      tels,
       no: o.lead_no,
       aliases: Array.isArray(o.aliases) ? o.aliases.filter(Boolean) : [],
       tax: o.tax_code || '',
@@ -25738,7 +25765,7 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
         .filter((x) => x && /^https?:\/\//i.test(x.url)),
       name: plPick(o, ['company_name', 'company', 'business_name', 'name', 'title', 'customer_name', 'ten_cong_ty']),
       contact: plPick(o, ['contact_name', 'contact', 'person', 'representative']),
-      phone: plPick(o, ['public_phone', 'phone', 'phone_number', 'mobile', 'tel', 'sdt', 'hotline']),
+      phone: tels.map((x) => x.t).join(' · '),
       email: plPick(o, ['public_email', 'email', 'mail']),
       addr: plPick(o, ['factory_address', 'address', 'full_address', 'location', 'city', 'province', 'dia_chi']),
       web: plPick(o, ['website', 'url', 'link', 'web']),
@@ -26117,7 +26144,7 @@ ${pw('secret', 'Mật khẩu nhóm (kết quả khi chạy SQL)', c.secret)}
       return `${r.no != null ? `<div style="font-size:11px;color:#0f766e;font-weight:900">Lead #${esc(r.no)}</div>` : ''}
 ${r.aliases.length ? `<div style="font-size:11px;color:#64748b">aka ${esc(r.aliases.join(' · '))}</div>` : ''}
 <div style="margin-top:2px">${r.tax ? `<span class="pl-c" style="background:#e0e7ff;color:#3730a3" title="${esc(r.taxNote)}">MST ${esc(r.tax)}</span>` : ''}${r.status ? `<span class="pl-c" style="background:#ccfbf1;color:#0f766e">${esc(r.status)}</span>` : ''}${r.maps ? `<a class="pl-c" style="background:#dcfce7;color:#15803d" href="${esc(r.maps)}" target="_blank" rel="noopener">🗺 Maps</a>` : ''}</div>
-${r.phone || r.email ? `<div style="font-size:12px;margin-top:2px">${r.phone ? `📞 <a href="tel:${esc(String(r.phone).replace(/[^\d+]/g, ''))}">${esc(r.phone)}</a> ` : ''}${r.email ? `✉️ <a href="mailto:${esc(r.email)}">${esc(r.email)}</a>` : ''}</div>` : ''}
+${r.phone || r.email ? `<div style="font-size:12px;margin-top:2px">${r.phone ? `📞 ${r.tels.map((x) => `<a href="tel:${esc(x.d)}">${esc(x.t)}</a>`).join(' · ')} ` : ''}${r.email ? `✉️ <a href="mailto:${esc(r.email)}">${esc(r.email)}</a>` : ''}</div>` : ''}
 ${r.addr ? `<div style="font-size:11.5px;color:#475569;margin-top:1px">🏭 ${esc(r.addr)}</div>` : ''}
 ${r.pitch ? `<div style="font-size:11.5px;color:#92400e;background:#fffbeb;border-radius:6px;padding:3px 6px;margin-top:3px">${plMd(`📦 ${r.pitch}`)}</div>` : ''}
 ${r.report ? `<div style="font-size:12px;line-height:1.5;color:#334155;margin-top:4px;border-left:3px solid #5eead4;padding-left:8px;${clamp(10)}">${full ? plMd(r.report) : esc(String(r.report).replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/[*#`]/g, ''))}</div>` : ''}
@@ -26144,7 +26171,7 @@ ${full && r.links.length ? `<div style="font-size:11px;margin-top:3px">🔗 ${r.
       const el = box.querySelector('[data-pl-list]');
       if (!el) return;
       const q = plUn(pl.q).trim();
-      const rows = (q ? pl.rows.filter((r) => plUn(JSON.stringify(r.o)).includes(q)) : pl.rows).filter((r) => (pl.f === 'unread' ? !plIsRead(r) : pl.f === 'read' ? plIsRead(r) : true));
+      const rows = (q ? pl.rows.filter((r) => plUn(`${JSON.stringify(r.o)} ${r.tels.map((x) => x.d).join(' ')}`).includes(q)) : pl.rows).filter((r) => (pl.f === 'unread' ? !plIsRead(r) : pl.f === 'read' ? plIsRead(r) : true));
       const zsent = plZSent();
       if (!pl.rows.length) {
         if (PL_DD) {
