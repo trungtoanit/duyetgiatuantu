@@ -20188,7 +20188,9 @@ ${msg.khen ? `<div style="margin:16px 30px 0;padding:12px 16px;border-radius:14p
       const sumIn = Object.entries(bySale).reduce((t, [k, v]) => t + (nhTarget(k, names) ? v : 0), 0);
       const foot = `<tfoot><tr style="border-top:2px solid #cbd5e1;font-weight:800"><td style="padding:6px 6px 2px">Tổng (${Object.keys(bySale).length} NV)</td><td style="padding:6px 6px 2px;text-align:right;white-space:nowrap;color:#1d4ed8">${esc(vdFmt(sumAll))}</td><td style="padding:6px 6px 2px;font-weight:400;color:#64748b;font-size:12px">${Math.abs(sumAll - sumIn) >= 1 ? `cộng vào bảng: <b>${esc(vdFmt(sumIn))}</b>` : ''}</td></tr></tfoot>`;
       const when = st.at ? new Date(st.at * 1000).toLocaleString('vi-VN') : nh.daily?._at ? `${new Date(nh.daily._at).toLocaleString('vi-VN')} (máy khác)` : 'chưa';
-      box.querySelector('[data-nh-st]').innerHTML = `${nh.busy ? `⏳ Đang tải đơn… ${esc(nh.prog)}` : `☁️ Lần tải gần nhất: <b>${esc(when)}</b>${st.n != null ? ` · ${st.n} đơn 31 ngày trên máy` : ''}`}${nh.err ? `<div style="color:#dc2626;font-weight:700">⚠️ ${esc(nh.err)}</div>` : ''}`;
+      box.querySelector('[data-nh-st]').innerHTML = `${nh.busy ? `⏳ Đang tải đơn… ${esc(nh.prog)}` : `☁️ Lần tải gần nhất: <b>${esc(when)}</b>${st.n != null ? ` · tháng này <b>${Object.values(st.ord || {}).filter((o) => vdYmd(o[0] * 1000).startsWith(m) && !NH_BAD.has(o[1]) && !o[4] && o[2] > 0).length}</b> đơn tính doanh số (máy giữ ${st.n} đơn 31 ngày gần nhất)` : ''}`}${nh.err ? `<div style="color:#dc2626;font-weight:700">⚠️ ${esc(nh.err)}</div>` : ''}`;
+      // kỳ tính: đơn LÊN (ngày tạo, giờ VN) từ 01 của tháng → hiện tại
+      box.querySelector('[data-nh-rng]').textContent = `– đơn lên từ 01/${m.slice(5, 7)} đến ${vdToday().slice(8)}/${m.slice(5, 7)} (hiện tại)`;
       box.querySelector('[data-nh-tb]').innerHTML = rows
         ? `<table style="width:100%;border-collapse:collapse"><thead><tr style="color:#64748b;font-size:12px"><th style="text-align:left;padding:4px 6px">NV bán trên Nhanh</th><th style="text-align:right;padding:4px 6px">Tháng ${+m.slice(5, 7)}</th><th style="text-align:left;padding:4px 6px">Cộng vào</th></tr></thead><tbody>${rows}</tbody>${foot}</table>`
         : '<div style="color:#94a3b8;padding:6px 0">Chưa có doanh số Nhanh.vn tháng này.</div>';
@@ -20201,7 +20203,7 @@ ${msg.khen ? `<div style="margin:16px 30px 0;padding:12px 16px;border-radius:14p
 <label style="display:block;margin-top:8px">Access token<input data-nh-f="token" type="password" style="${inp}" placeholder="${cfg.token ? 'Đã lưu – để trống nếu giữ nguyên' : 'Dán access token (v3)'}" autocomplete="off"></label>
 <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button data-nh="save" style="${btn('#2563eb')}">💾 Lưu & tải đơn</button>${cfg.token ? `<button data-nh="full" style="${btn('#0f766e')}">⟳ Tải lại toàn bộ</button><button data-nh="off" style="${btn('#fee2e2', '#b91c1c')}">Ngắt kết nối máy này</button>` : ''}</div>
 <div data-nh-st style="margin-top:10px;font-size:12.5px"></div>
-<div style="margin-top:10px;border-top:1px solid #e2e8f0;padding-top:8px"><b>Doanh số Nhanh.vn tháng này theo NV bán</b><div data-nh-tb style="margin-top:4px"></div></div>`;
+<div style="margin-top:10px;border-top:1px solid #e2e8f0;padding-top:8px"><b>Doanh số Nhanh.vn tháng này theo NV bán</b> <span data-nh-rng style="color:#64748b;font-size:12px"></span><div data-nh-tb style="margin-top:4px"></div></div>`;
     ov.append(box);
     document.documentElement.append(ov);
     ov.addEventListener('mousedown', (e) => {
