@@ -6,6 +6,44 @@
   window.__dgHooked = true;
   const COLLECTOR_FRAME = window.name === 'dg-collector';
 
+  // ---------- Đại Dương: KHÔNG gửi request nào tới máy chủ Tuấn Tú ----------
+  // CRM Đại Dương có vài tài khoản nhân viên lưu ảnh đại diện trỏ về sale.tuantu.com.vn:8080/staff/… → mỗi lần mở Dashboard
+  // trình duyệt tải ảnh từ máy chủ Tuấn Tú. Chặn ngay lúc trang gán src (trước khi trình duyệt gửi request), thay bằng hình người xám.
+  if (/(^|\.)baobidaiduong\.com$/i.test(location.hostname)) {
+    const TT_URL = /^(?:https?:)?\/\/(?:[\w-]+\.)*tuantu\.com\.vn(?::\d+)?(?:[/?#]|$)/i;
+    const TT_ANY = /(?:https?:)?\/\/(?:[\w-]+\.)*tuantu\.com\.vn(?::\d+)?\//i;
+    const NO_IMG = `data:image/svg+xml;charset=utf-8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" fill="#e2e8f0"/><circle cx="20" cy="15" r="7" fill="#94a3b8"/><path d="M6 40c1-10 7-14 14-14s13 4 14 14z" fill="#94a3b8"/></svg>')}`;
+    const safeSrc = (v) => (TT_URL.test(String(v ?? '').trim()) ? NO_IMG : v);
+    const safeSet = (v) => (TT_ANY.test(String(v ?? '')) ? '' : v);
+    try {
+      for (const [prop, fix] of [['src', safeSrc], ['srcset', safeSet]]) {
+        const d = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, prop);
+        if (d?.set) Object.defineProperty(HTMLImageElement.prototype, prop, { ...d, set(v) { d.set.call(this, fix(v)); } });
+      }
+      const setAttr = Element.prototype.setAttribute;
+      Element.prototype.setAttribute = function (name, value) {
+        if (this instanceof HTMLImageElement) {
+          const n = String(name).toLowerCase();
+          if (n === 'src') value = safeSrc(value);
+          else if (n === 'srcset') value = safeSet(value);
+        }
+        return setAttr.call(this, name, value);
+      };
+      // ảnh chèn bằng innerHTML (không qua 2 đường trên) → đổi ngay khi vừa vào trang
+      const sweep = (root) => {
+        if (root.nodeType !== 1) return;
+        const list = root.matches?.('img[src*="tuantu.com.vn"], img[srcset*="tuantu.com.vn"]') ? [root] : [];
+        for (const im of [...list, ...(root.querySelectorAll?.('img[src*="tuantu.com.vn"], img[srcset*="tuantu.com.vn"]') || [])]) {
+          if (im.hasAttribute('srcset')) im.setAttribute('srcset', im.getAttribute('srcset'));
+          if (im.hasAttribute('src')) im.setAttribute('src', im.getAttribute('src'));
+        }
+      };
+      new MutationObserver((ms) => { for (const m of ms) for (const nd of m.addedNodes) sweep(nd); }).observe(document, { childList: true, subtree: true });
+    } catch (e) {
+      console.warn('[DG] chặn ảnh Tuấn Tú:', e?.message);
+    }
+  }
+
   // Khung đọc ngầm dùng chung localStorage với tab đang xem: CRM lưu số trang / bộ lọc vào quote.query… nên đọc ngầm tới trang cuối
   // thì F5 tab thật nhảy về trang cuối. → trong khung, các khoá query chỉ giữ trong bộ nhớ của khung, luôn bắt đầu từ trang 1.
   if (COLLECTOR_FRAME) {

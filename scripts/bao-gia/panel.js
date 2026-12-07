@@ -60,6 +60,16 @@
   };
   const SITE = /(^|\.)baobidaiduong\.com$/i.test(location.hostname) ? SITES.daiduong : SITES.tuantu;
   const API_BASE = `${location.protocol}//${location.hostname}:8080`; // máy chủ API của CRM (cùng tên miền, cổng 8080)
+  // Đại Dương: KHÔNG gửi request nào tới máy chủ Tuấn Tú (ảnh đại diện vài nhân viên trên CRM Đại Dương trỏ về sale.tuantu.com.vn:8080).
+  // Trang CRM: hook.js chặn lúc gán src; ở đây chặn phần của bảng Trợ lý (ảnh đại diện, tải ảnh qua background).
+  const TT_HOST_RE = /^(?:https?:)?\/\/(?:[\w-]+\.)*tuantu\.com\.vn(?::\d+)?(?:[/?#]|$)/i;
+  const ttBlocked = (u) => SITE.key === 'daiduong' && TT_HOST_RE.test(String(u ?? '').trim());
+  if (SITE.key === 'daiduong') {
+    try {
+      const d = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
+      if (d?.set) Object.defineProperty(HTMLImageElement.prototype, 'src', { ...d, set(v) { d.set.call(this, ttBlocked(v) ? '' : v); } });
+    } catch {}
+  }
   // Dữ liệu dùng chung mọi domain (việc gửi Zalo, máy, file cài đặt) → không thêm tiền tố
   const SHARED_NS = new Set(['zaloJobs', 'zaloAlive', 'zaloDebug', 'zaloNames', 'zaloSent', 'machine', 'files', 'badge', 'popupCards', 'popupPrefs']);
   const siteNs = (k) => (SITE.prefix && k && !SHARED_NS.has(k) && !String(k).startsWith(SITE.prefix) ? SITE.prefix + k : k);
@@ -72,6 +82,7 @@
   };
   const rawCall = (msg) =>
     new Promise((resolve, reject) => {
+      if (/^http(\.|$)/.test(msg?.type || '') && ttBlocked(msg.url)) return reject(new Error('Đang ở Đại Dương: không gọi máy chủ Tuấn Tú'));
       if (typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) return reject(new Error(NEED_RELOAD));
       chrome.runtime.sendMessage(msg, (r) => {
         const err = chrome.runtime.lastError;
@@ -12444,7 +12455,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
   }
 
   // Avatar NVKD: ảnh trên server CRM (cổng 8080), không có thì hiện chữ cái đầu
-  const avatarUrl = (a) => (!a ? '' : /^https?:/.test(a) ? a : `${API_BASE}/${a.replace(/^\/+/, '')}`);
+  const avatarUrl = (a) => (!a || ttBlocked(a) ? '' : /^https?:/.test(a) ? a : `${API_BASE}/${a.replace(/^\/+/, '')}`);
   const avatarIndex = (quotes) => {
     const m = {};
     for (const q of Object.values(quotes)) if (q.staff?.name && q.staff.avatar) m[q.staff.name] = q.staff.avatar;
