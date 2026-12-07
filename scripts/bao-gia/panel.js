@@ -5847,6 +5847,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
     ['flexo', '', 'F', '#2563eb', (q) => (q.kinds || []).includes('flexo')],
     ['offset', '', 'O', '#9333ea', (q) => (q.kinds || (q.offset ? ['offset'] : [])).includes('offset') || ttLinksQ(q).length > 0],
     ['bossok', '<span style="display:inline-block;animation:dgLuckySpin 2.4s ease-in-out infinite">⭐</span>', 'Lấy đơn', '#16a34a', (q, c) => bossOkInfo(q, c)],
+    ['lendon', '<span style="display:inline-block;animation:dgLdCart 1.2s ease-in-out infinite">🛒</span>', 'Lên đơn', '#ea580c', (q, c) => lenDonInfo(q, c)],
     ['tgt', '💲', 'Khách cho giá', '#059669', (q, c) => targetPriceInfo(c)],
     ['buyer', '🤝', 'Thu mua %', '#a21caf', (q, c) => buyerInfo(q, c)],
     ['nobuyer', '🚫', 'Chưa cho thu mua', '#64748b', (q, c) => noBuyer(q, c)],
@@ -8152,7 +8153,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
         const c = q && renderCtx.comments?.[q.id];
         if (q && PROD_TAGS_ON && tr.matches('tr.ant-table-row') && ttLinksQ(q).length) ttTop.push(tr);
         const hot = q && renderCtx.hotSet?.has(q.id) && !CLOSED.has(q.quoteStatus) && !hasOrderFull(q, c) && !cancelInfo(c);
-        const html = q ? `${hot ? '<span class="dl-hotbadge sm">🔥 Ưu tiên</span>' : ''}${kindTag(q)}${noSheetTag(q)}${bossOkTag(q, c)}${targetTag(c)}${buyerTag(q, c)}${tmaiTag(q, c)}${noBuyerTag(q, c)}${noReplyTag(q, c)}${connectTag(q, c)}${highPriceTag(c)}${creditTag(c)}${promiseTag(q, c)}${contractTag(c)}${sampleTag(q, c)}${noDepositTag(c)}` : '';
+        const html = q ? `${hot ? '<span class="dl-hotbadge sm">🔥 Ưu tiên</span>' : ''}${kindTag(q)}${noSheetTag(q)}${bossOkTag(q, c)}${lenDonTag(q, c)}${targetTag(c)}${buyerTag(q, c)}${tmaiTag(q, c)}${noBuyerTag(q, c)}${noReplyTag(q, c)}${connectTag(q, c)}${highPriceTag(c)}${creditTag(c)}${promiseTag(q, c)}${contractTag(c)}${sampleTag(q, c)}${noDepositTag(c)}` : '';
         if (td.dataset.k !== `${code}|${html.length}`) {
           td.dataset.k = `${code}|${html.length}`;
           // 1 dòng, dài quá thì "…"; rê chuột vào ô thấy đủ các nhãn
@@ -9338,6 +9339,10 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
  background:linear-gradient(110deg,transparent 35%,rgba(255,255,255,.55) 50%,transparent 65%) 0 0/220% 100% no-repeat,linear-gradient(90deg,#16a34a,#ea580c);
  animation:dgLdIn .5s ease-out,dgLdPulse 1.6s ease-in-out .5s infinite,dgLdShine 2.4s ease-in-out infinite}
 .dg-lendon i{font-style:normal;display:inline-block;animation:dgLdCart 1.2s ease-in-out infinite}
+.ldn{margin-left:6px;display:inline-block;border-radius:999px;padding:1px 9px;font-size:12px;font-weight:800;vertical-align:1px;color:#fff;white-space:nowrap;
+ background:linear-gradient(110deg,transparent 35%,rgba(255,255,255,.55) 50%,transparent 65%) 0 0/220% 100% no-repeat,linear-gradient(90deg,#16a34a,#ea580c);
+ animation:dgLdPulse 1.6s ease-in-out infinite,dgLdShine 2.4s ease-in-out infinite}
+.ldn i{font-style:normal;display:inline-block;animation:dgLdCart 1.2s ease-in-out infinite}
 .dg-lendon-body{border-left:3px solid #ea580c!important;background:linear-gradient(90deg,#fff7ed,transparent 70%)!important}`;
       document.head.append(st);
     }
@@ -11340,6 +11345,13 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
     @keyframes dgLuckyShine { 0% { background-position: 0% 50%; } 100% { background-position: 250% 50%; } }
     @keyframes dgLuckyGlow { 0%, 100% { box-shadow: 0 0 0 0 rgba(245,158,11,.25); } 50% { box-shadow: 0 0 10px 3px rgba(250,204,21,.85); } }
     @keyframes dgLuckySpin { 0%, 100% { transform: rotate(-14deg) scale(1); } 50% { transform: rotate(196deg) scale(1.35); } }
+    @keyframes dgLdPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(234,88,12,.5); } 50% { box-shadow: 0 0 0 5px rgba(234,88,12,0); } }
+    @keyframes dgLdShine { 0% { background-position: -150% 0, 0 0; } 55%, 100% { background-position: 250% 0, 0 0; } }
+    @keyframes dgLdCart { 0%, 100% { transform: translateX(0) rotate(0); } 20% { transform: translateX(3px) rotate(-8deg); } 40% { transform: translateX(-2px) rotate(6deg); } 60% { transform: translateX(2px) rotate(-4deg); } }
+    .ldn { margin-left: 6px; display: inline-block; border-radius: 999px; padding: 1px 9px; font-size: 12px; font-weight: 800; vertical-align: 1px; color: #fff; white-space: nowrap;
+      background: linear-gradient(110deg, transparent 35%, rgba(255,255,255,.55) 50%, transparent 65%) 0 0 / 220% 100% no-repeat, linear-gradient(90deg, #16a34a, #ea580c);
+      animation: dgLdPulse 1.6s ease-in-out infinite, dgLdShine 2.4s ease-in-out infinite; }
+    .ldn i { font-style: normal; display: inline-block; animation: dgLdCart 1.2s ease-in-out infinite; }
     @keyframes dgLuckyTwinkle { 0%, 100% { opacity: 0; transform: scale(.3) rotate(0); } 50% { opacity: 1; transform: scale(1.2) rotate(90deg); } }
     .bok.star { position: relative; color: #854d0e; border-color: #f59e0b; background: linear-gradient(100deg, #fef3c7, #fde047, #fffbeb, #fbbf24, #fef3c7); background-size: 250% 100%; animation: dgLuckyShine 2.4s linear infinite, dgLuckyGlow 1.6s ease-in-out infinite; }
     .bokst { display: inline-block; animation: dgLuckySpin 2.4s ease-in-out infinite; }
@@ -12649,6 +12661,24 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
   const promiseTag = (q, c) => {
     const t = promiseInfo(q, c);
     return t ? ` <span class="prm" title="${esc(`${t.by || ''}: ${t.text}`.slice(0, 300))}">🤝 Hứa lên đơn</span>` : '';
+  };
+
+  // 🛒 Lên đơn: bình luận có chữ "lên đơn" (vd. "Sếp lên đơn này giúp chị giao về…") – mọi người trong luồng, bỏ dòng hệ thống CRM;
+  // chỉ khi báo giá chưa có đơn / chưa đóng (lên đơn xong thì nhãn tự mất)
+  function lenDonInfo(q, c) {
+    if (!q || hasOrderFull(q, c) || CLOSED.has(q?.quoteStatus)) return null;
+    let hit = null;
+    const walk = (t) => {
+      const tx = String(t.text || '').normalize('NFC');
+      if (LD_RE.test(tx) && !/lên đơn hàng với giá trị|mã đơn hàng misa/i.test(tx) && (!hit || t.createdAt > hit.createdAt)) hit = t;
+      (t.children || []).forEach(walk);
+    };
+    (c?.threads || []).forEach(walk);
+    return hit ? { at: hit.createdAt, by: hit.staff?.name, text: hit.text } : null;
+  }
+  const lenDonTag = (q, c) => {
+    const t = lenDonInfo(q, c);
+    return t ? ` <span class="ldn" title="${esc(`${t.by || ''}: ${t.text}`.slice(0, 300))}"><i>🛒</i> Lên đơn</span>` : '';
   };
 
   // Cắt mẫu / làm mẫu / chạy mẫu / gửi mẫu… (mọi người trong luồng) + đã thành đơn hàng chưa
@@ -23165,7 +23195,7 @@ ${zero.length ? `<div style="margin:12px 24px 0;padding:14px;border-radius:16px;
       const sg = suggests[qid];
       const last = lastComment(c);
       const mode = followMode(q, c);
-      const tags = `${kindTag(q)}${noSheetTag(q)}${bossOkTag(q, c)}${targetTag(c)}${buyerTag(q, c)}${tmaiTag(q, c)}${noBuyerTag(q, c)}${noReplyTag(q, c)}${connectTag(q, c)}${highPriceTag(c)}${creditTag(c)}${promiseTag(q, c)}${contractTag(c)}${sampleTag(q, c)}${noDepositTag(c)}`;
+      const tags = `${kindTag(q)}${noSheetTag(q)}${bossOkTag(q, c)}${lenDonTag(q, c)}${targetTag(c)}${buyerTag(q, c)}${tmaiTag(q, c)}${noBuyerTag(q, c)}${noReplyTag(q, c)}${connectTag(q, c)}${highPriceTag(c)}${creditTag(c)}${promiseTag(q, c)}${contractTag(c)}${sampleTag(q, c)}${noDepositTag(c)}`;
       current = `
         <div class="side-info">
           <div class="si-name">${esc(q?.name || '')}</div>
@@ -23222,6 +23252,7 @@ ${zero.length ? `<div style="margin:12px 24px 0;padding:14px;border-radius:16px;
       sample: ({ c }) => sampleInfo(c),
       contract: ({ c }) => contractInfo(c),
       bossok: ({ q, c }) => bossOkInfo(q, c),
+      lendon: ({ q, c }) => lenDonInfo(q, c),
       buyer: ({ q, c }) => !!buyerInfo(q, c),
       nosheet: ({ q }) => !!q?.noSheet,
       nocmt: ({ c }) => !c?.threads?.length,
@@ -23277,6 +23308,7 @@ ${zero.length ? `<div style="margin:12px 24px 0;padding:14px;border-radius:16px;
           ['buyer', 'violet', '🤝', 'Thu mua %', cnt(FILTERS.buyer)],
           ['promise', 'amber', '🤝', 'Hứa lên đơn', cnt(FILTERS.promise)],
           ['bossok', 'green', '✅', 'Lấy đơn', cnt(FILTERS.bossok)],
+          ['lendon', 'amber', '🛒', 'Lên đơn', cnt(FILTERS.lendon)],
           ['contract', 'sky', '📝', 'Hợp đồng', cnt(FILTERS.contract)],
           ['sample', 'pink', '✂️', 'Cắt mẫu', cnt(FILTERS.sample)],
           ['high', 'orange', '💸', 'Giá cao', cnt(FILTERS.high)],
@@ -23341,7 +23373,7 @@ ${zero.length ? `<div style="margin:12px 24px 0;padding:14px;border-radius:16px;
       <span class="it-no">${i + 1}</span>
       ${dateCell(q?.createdAt)}
       <span class="it-code">${esc(q?.code || c.code)}</span>
-      <span class="it-main">${badge}${kindTag(q)}${noSheetTag(q)}${bossOkTag(q, c)}${targetTag(c)}${buyerTag(q, c)}${tmaiTag(q, c)}${noBuyerTag(q, c)}${noReplyTag(q, c)}${connectTag(q, c)}${highPriceTag(c)}${creditTag(c)}${promiseTag(q, c)}${contractTag(c)}${sampleTag(q, c)}${noDepositTag(c)}</span>
+      <span class="it-main">${badge}${kindTag(q)}${noSheetTag(q)}${bossOkTag(q, c)}${lenDonTag(q, c)}${targetTag(c)}${buyerTag(q, c)}${tmaiTag(q, c)}${noBuyerTag(q, c)}${noReplyTag(q, c)}${connectTag(q, c)}${highPriceTag(c)}${creditTag(c)}${promiseTag(q, c)}${contractTag(c)}${sampleTag(q, c)}${noDepositTag(c)}</span>
       <span class="it-cust">${custTag(q).trim()}${occ > 1 ? `<i class="kh-occ" title="Khách này xuất hiện lần thứ ${occ} trong bảng (đã có báo giá phía trên)">${occ}</i>` : ''}</span>
       <span class="it-name" title="${esc(q?.name || '')}">${esc(q?.name || '')}</span>
       <span class="it-who" title="${esc(staff || '')}">${avatarHtml(staff, 20)}<span>${esc(shortName(staff) || '?')}</span></span>
@@ -24912,7 +24944,7 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
         i + 1,
         q?.createdAt ? new Date(q.createdAt * 1000).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric' }) : '',
         q?.code || c?.code || '',
-        htmlText(`${kindTag(q)} ${noSheetTag(q)} ${bossOkTag(q, c)} ${targetTag(c)} ${buyerTag(q, c)}${tmaiTag(q, c)}${noBuyerTag(q, c)}${noReplyTag(q, c)}${connectTag(q, c)} ${highPriceTag(c)} ${creditTag(c)} ${promiseTag(q, c)} ${contractTag(c)} ${sampleTag(q, c)} ${noDepositTag(c)}`),
+        htmlText(`${kindTag(q)} ${noSheetTag(q)} ${bossOkTag(q, c)} ${lenDonTag(q, c)} ${targetTag(c)} ${buyerTag(q, c)}${tmaiTag(q, c)}${noBuyerTag(q, c)}${noReplyTag(q, c)}${connectTag(q, c)} ${highPriceTag(c)} ${creditTag(c)} ${promiseTag(q, c)} ${contractTag(c)} ${sampleTag(q, c)} ${noDepositTag(c)}`),
         q?.customer?.code || '',
         q?.customer?.name || '',
         q?.name || '',
