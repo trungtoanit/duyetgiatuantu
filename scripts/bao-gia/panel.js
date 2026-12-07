@@ -27076,4 +27076,91 @@ ${direct || canSub ? `<textarea data-p-note rows="2" placeholder="Ghi chú kết
     if (document.body) opStart();
     else document.addEventListener('DOMContentLoaded', opStart);
   }
+  // 🧮 Modal "Tạo PO cho báo giá": thêm cột "Chênh lệch" = Thành tiền deal trước VAT − Thành tiền (mỗi dòng giấy tấm)
+  // + "Tổng chênh lệch" dưới "Tổng thanh toán". Chỉ chèn ô hiển thị (không sửa ô nhập / không lưu gì).
+  if (IS_TOP) {
+    const clNum = (t) => {
+      const m = String(t || '').replace(/\s/g, '').match(/-?\d[\d.]*(,\d+)?/);
+      return m ? Number(m[0].replace(/\./g, '').replace(',', '.')) : NaN;
+    };
+    const clFmt = (n) => `${n > 0 ? '+' : ''}${Math.round(n).toLocaleString('vi-VN')}`;
+    const clCol = (n) => (n > 0 ? '#15803d' : n < 0 ? '#b91c1c' : '#64748b');
+    const clTick = () => {
+      for (const modal of document.querySelectorAll('.ant-modal')) {
+        if (!/Tạo PO cho báo giá|PO cho báo giá/i.test(modal.querySelector('.ant-modal-title, .ant-modal-header')?.textContent || modal.textContent.slice(0, 200))) continue;
+        for (const wrap of modal.querySelectorAll('.ant-table')) {
+          const ths = [...wrap.querySelectorAll('thead tr:last-child > th')].filter((th) => !th.classList.contains('dg-cl'));
+          const names = ths.map((th) => th.textContent.trim());
+          const iTot = names.findIndex((x) => /^Thành tiền$/i.test(x));
+          const iDeal = names.findIndex((x) => /^Thành tiền deal trước VAT$/i.test(x));
+          if (iTot < 0 || iDeal < 0) continue;
+          // cột tiêu đề + <col> (bảng có thể tách header / body)
+          if (!wrap.querySelector('th.dg-cl')) {
+            const th = document.createElement('th');
+            th.className = `${ths[iTot].className} dg-cl`;
+            th.style.cssText = 'text-align:right;white-space:nowrap';
+            th.textContent = 'Chênh lệch';
+            th.title = 'Thành tiền deal trước VAT − Thành tiền';
+            ths[iTot].after(th);
+          }
+          for (const cg of wrap.querySelectorAll('colgroup')) {
+            if (cg.querySelector('col.dg-cl')) continue;
+            const cols = cg.querySelectorAll('col');
+            if (cols.length < ths.length) continue;
+            const col = document.createElement('col');
+            col.className = 'dg-cl';
+            col.style.width = '110px';
+            cols[iTot].after(col);
+          }
+          let sum = 0;
+          let n = 0;
+          for (const tr of wrap.querySelectorAll('tbody > tr')) {
+            const tds = [...tr.children].filter((td) => !td.classList.contains('dg-cl'));
+            if (tr.classList.contains('ant-table-measure-row')) {
+              if (!tr.querySelector('.dg-cl') && tds[iTot]) {
+                const td = document.createElement('td');
+                td.className = 'dg-cl';
+                td.style.cssText = 'padding:0;border:0;height:0';
+                tds[iTot].after(td);
+              }
+              continue;
+            }
+            if (tds.length < ths.length || tr.querySelector(':scope > td[colspan]')) continue;
+            const d = clNum(tds[iDeal].textContent) - clNum(tds[iTot].textContent);
+            let td = tr.querySelector(':scope > td.dg-cl');
+            if (!td) {
+              td = document.createElement('td');
+              td.className = `${tds[iTot].className} dg-cl`;
+              td.style.cssText = 'text-align:right;font-weight:800;white-space:nowrap';
+              tds[iTot].after(td);
+            }
+            const txt = Number.isFinite(d) ? clFmt(d) : '';
+            if (td.textContent !== txt) td.textContent = txt;
+            td.style.color = clCol(d);
+            if (Number.isFinite(d)) (sum += d), n++;
+          }
+          // tổng dưới "Tổng thanh toán:"
+          const lab = [...modal.querySelectorAll('div,span,label')].find((x) => x.childElementCount === 0 && /^Tổng thanh toán:?$/.test(x.textContent.trim()));
+          const host = lab?.parentElement;
+          if (host) {
+            let el = host.querySelector(':scope > .dg-cl-sum');
+            if (!el) {
+              el = document.createElement('div');
+              el.className = 'dg-cl-sum';
+              el.style.cssText = 'margin-top:4px;font-size:13px;text-align:right;white-space:nowrap';
+              host.append(el);
+            }
+            const html = n ? `Tổng chênh lệch: <b style="font-size:16px;color:${clCol(sum)}">${clFmt(sum)}đ</b>` : '';
+            if (el.innerHTML !== html) el.innerHTML = html;
+          }
+        }
+      }
+    };
+    setInterval(() => {
+      try {
+        if (document.querySelector('.ant-modal')) clTick();
+      } catch {}
+    }, 700);
+  }
+
 })();
