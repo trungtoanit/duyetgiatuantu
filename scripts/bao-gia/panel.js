@@ -20249,10 +20249,14 @@ ${msg.khen ? `<div style="margin:16px 30px 0;padding:12px 16px;border-radius:14p
       }
       const key = vdNameKey(tRow, x.name);
       const amt = (key ? tRow[key] : 0) + nhAmt(today, x.name, names);
+      // bục 1-2-3 hẹp: nhãn dài làm cột #2/#3 phình ra, tràn khỏi khung → trên bục nhãn không tính vào bề rộng cột,
+      // tự xuống dòng (đỏ 1 dòng, BG 1 dòng), bỏ "⚠" và co chữ cho vừa cột
+      const tight = !!b.closest('.podium') || (b.parentElement?.tagName === 'LI' && getComputedStyle(b.parentElement).flexDirection === 'column');
+      const pad = tight ? '0 4px' : '0 6px';
       let html;
       let tip;
       if (amt > 0) {
-        html = `<span style="color:#15803d;background:#dcfce7;border-radius:999px;padding:0 6px">▲ +${vdTr(amt)}</span>`;
+        html = `<span style="color:#15803d;background:#dcfce7;border-radius:999px;padding:${pad}">▲ +${vdTr(amt)}</span>`;
         tip = `Doanh số hôm nay ${today.slice(8)}/${today.slice(5, 7)} (0h → bây giờ, giờ VN): ${vdTr(amt)}`;
       } else {
         // lùi từng ngày tới ngày gần nhất có đơn
@@ -20269,17 +20273,21 @@ ${msg.khen ? `<div style="margin:16px 30px 0;padding:12px 16px;border-radius:14p
           n++;
         }
         const t = n < 0 ? 'chưa có đơn' : n === 1 ? 'chưa có đơn' : `${!last && n > VD_BACK ? '> ' : ''}${Math.min(n, VD_BACK)} ngày chưa có đơn`;
-        html = `<span style="color:#fff;background:#dc2626;border-radius:999px;padding:0 6px">⚠ ${t}</span>`;
+        html = `<span style="color:#fff;background:#dc2626;border-radius:999px;padding:${pad}">${tight ? '' : '⚠ '}${t}</span>`;
         tip = last ? `Hôm nay chưa có đơn · đơn gần nhất ngày ${last.slice(8)}/${last.slice(5, 7)} (${vdTr(lastAmt)})` : 'Hôm nay chưa có đơn';
       }
       const qs = vdQuotesOf(x.name);
-      html += ` <span style="color:${qs.length ? '#1d4ed8' : '#94a3b8'};background:${qs.length ? '#dbeafe' : '#f1f5f9'};border-radius:999px;padding:0 6px">📄 ${qs.length} BG</span>`;
+      html += ` <span style="color:${qs.length ? '#1d4ed8' : '#94a3b8'};background:${qs.length ? '#dbeafe' : '#f1f5f9'};border-radius:999px;padding:${pad}">📄 ${qs.length} BG</span>`;
       tip += `\nBáo giá tạo hôm nay: ${qs.length}${qs.length ? ` (${qs.slice(0, 15).join(', ')}${qs.length > 15 ? '…' : ''})` : ''}`;
       if (b.innerHTML !== html) b.innerHTML = html;
       b.title = tip;
-      b.setAttribute('style', 'font-size:11px!important;font-weight:700!important;line-height:16px!important;margin-top:2px;white-space:nowrap;letter-spacing:0;display:block');
+      b.setAttribute('style', `font-size:11px!important;font-weight:700!important;line-height:16px!important;margin-top:2px;white-space:nowrap;letter-spacing:0;${tight ? 'display:flex;flex-wrap:wrap;justify-content:center;gap:2px 4px;width:0;min-width:100%' : 'display:block'}`);
       b.querySelectorAll('span').forEach((sp) => sp.style.setProperty('font-size', '11px', 'important'));
-      badges.push(b);
+      if (tight) {
+        anchor.style.whiteSpace = 'nowrap'; // số tiền 1 dòng → cột rộng đúng bằng số tiền
+        const cw = b.clientWidth;
+        if (cw > 30) b.querySelectorAll('span').forEach((sp) => sp.offsetWidth > cw + 1 && sp.style.setProperty('font-size', `${Math.max(8.5, (11 * (cw - 8)) / (sp.offsetWidth - 8))}px`, 'important'));
+      } else badges.push(b); // nhãn trên bục không tham gia so cỡ (người #1 đang nhún nhảy → số đo sai)
     });
     // danh sách #4… của CRM bị phóng to (zoom/scale) → thu nhãn về cùng cỡ hiển thị với nhãn nhỏ nhất (trên bục)
     const hs = badges.map((b) => b.getBoundingClientRect().height);
@@ -20495,13 +20503,25 @@ ${msg.khen ? `<div style="margin:16px 30px 0;padding:12px 16px;border-radius:14p
     if (card) try { vdDaily(card); } catch {}
     // nút đã có (nhãn tăng/chưa có đơn cũng mang class dg-vd → chỉ tìm nút)
     if (!card || card.querySelector('.dg-vd-btn')) return;
-    document.querySelectorAll('.dg-vd-btn').forEach((x) => x.remove()); // khung bảng đổi (React vẽ lại) → bỏ nút cũ
+    document.querySelectorAll('.dg-vd-btn, .dg-vd-bar').forEach((x) => x.remove()); // khung bảng đổi (React vẽ lại) → bỏ nút cũ
+    // thanh nút nằm ngang phía trên bục (trước đây 5 nút xếp dọc góc phải → che người #1 / #3): lấn lên phần đệm trên của khung,
+    // chừa phía dưới đúng phần số hạng "1" + vương miện nhô lên khỏi bục
+    const bar = document.createElement('div');
+    bar.className = 'dg-vd dg-vd-bar';
+    {
+      const top0 = card.getBoundingClientRect().top;
+      const pt = parseFloat(getComputedStyle(card).paddingTop) || 0;
+      const first = [...card.children].find((e) => !e.classList.contains('dg-vd'));
+      const minTop = first ? Math.min(...[first, ...first.querySelectorAll('*')].filter((e) => !e.closest('.dg-vd, .dg-cf')).map((e) => { const r = e.getBoundingClientRect(); return r.width && r.height ? r.top : Infinity; })) : Infinity;
+      const over = Number.isFinite(minTop) ? top0 + pt - minTop : 0;
+      bar.setAttribute('style', `display:flex;flex-wrap:wrap;justify-content:center;gap:5px;margin:-${Math.max(0, pt - 10)}px 6px ${Math.round(Math.max(8, Math.min(48, over + 6)))}px;position:relative;z-index:5`);
+    }
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'dg-vd dg-vd-btn';
     b.textContent = '📸 Vinh danh';
     b.title = 'Chụp bảng Top Sale thành ảnh: tuyên dương người #1, nhắc người cuối bảng (AI viết, sửa được) → chép / tải ảnh';
-    b.setAttribute('style', 'position:absolute;top:8px;right:8px;z-index:5;cursor:pointer;border:0;border-radius:999px;padding:4px 12px;font-weight:700;font-size:12px;color:#fff;background:linear-gradient(90deg,#f59e0b,#e3141b)');
+    b.setAttribute('style', 'cursor:pointer;border:0;border-radius:999px;padding:3px 9px;font-weight:700;font-size:11px;white-space:nowrap;color:#fff;background:linear-gradient(90deg,#f59e0b,#e3141b)');
     b.addEventListener('click', async (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -20515,13 +20535,14 @@ ${msg.khen ? `<div style="margin:16px 30px 0;padding:12px 16px;border-radius:14p
       }
     });
     if (getComputedStyle(card).position === 'static') card.style.position = 'relative';
-    card.append(b);
+    card.prepend(bar);
+    bar.append(b);
     const c2 = document.createElement('button');
     c2.type = 'button';
     c2.className = 'dg-vd dg-vd-btn';
     c2.textContent = '⚖️ Toà án hôm nay';
     c2.title = 'Bản tin châm biếm doanh số HÔM NAY: ai có đơn lên Bảng vàng, ai chưa có đơn đứng Vành móng ngựa (AI viết tội danh / bản án vui) → chép / tải ảnh gửi nhóm';
-    c2.setAttribute('style', 'position:absolute;top:40px;right:8px;z-index:5;cursor:pointer;border:0;border-radius:999px;padding:4px 12px;font-weight:700;font-size:12px;color:#fde68a;background:linear-gradient(90deg,#78350f,#1c1917)');
+    c2.setAttribute('style', 'cursor:pointer;border:0;border-radius:999px;padding:3px 9px;font-weight:700;font-size:11px;white-space:nowrap;color:#fde68a;background:linear-gradient(90deg,#78350f,#1c1917)');
     c2.addEventListener('click', async (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -20534,25 +20555,25 @@ ${msg.khen ? `<div style="margin:16px 30px 0;padding:12px 16px;border-radius:14p
         c2.textContent = '⚖️ Toà án hôm nay';
       }
     });
-    card.append(c2);
+    bar.append(c2);
     const c3 = document.createElement('button');
     c3.type = 'button';
     c3.className = 'dg-vd dg-vd-btn';
     c3.textContent = '🛒 Nhanh.vn';
     c3.title = 'Kết nối Nhanh.vn: cộng đơn bán trên Nhanh vào bảng theo NV bán (khoá lưu trên máy này)';
-    c3.setAttribute('style', 'position:absolute;top:72px;right:8px;z-index:5;cursor:pointer;border:0;border-radius:999px;padding:4px 12px;font-weight:700;font-size:12px;color:#fff;background:linear-gradient(90deg,#0ea5e9,#2563eb)');
+    c3.setAttribute('style', 'cursor:pointer;border:0;border-radius:999px;padding:3px 9px;font-weight:700;font-size:11px;white-space:nowrap;color:#fff;background:linear-gradient(90deg,#0ea5e9,#2563eb)');
     c3.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
       nhOpen().catch((err) => alert(`Nhanh.vn: ${err.message}`));
     });
-    card.append(c3);
+    bar.append(c3);
     const c4 = document.createElement('button');
     c4.type = 'button';
     c4.className = 'dg-vd dg-vd-btn';
     c4.textContent = '📅 Top ngày';
     c4.title = 'Xuất ảnh TOP DOANH SỐ HÔM NAY (xếp hạng theo số trong ngày) + khung cảnh cáo người chưa có đơn → chép / tải ảnh gửi Zalo';
-    c4.setAttribute('style', 'position:absolute;top:104px;right:8px;z-index:5;cursor:pointer;border:0;border-radius:999px;padding:4px 12px;font-weight:700;font-size:12px;color:#fff;background:linear-gradient(90deg,#16a34a,#0f766e)');
+    c4.setAttribute('style', 'cursor:pointer;border:0;border-radius:999px;padding:3px 9px;font-weight:700;font-size:11px;white-space:nowrap;color:#fff;background:linear-gradient(90deg,#16a34a,#0f766e)');
     c4.addEventListener('click', async (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -20567,13 +20588,13 @@ ${msg.khen ? `<div style="margin:16px 30px 0;padding:12px 16px;border-radius:14p
         c4.textContent = '📅 Top ngày';
       }
     });
-    card.append(c4);
+    bar.append(c4);
     const c5 = document.createElement('button');
     c5.type = 'button';
     c5.className = 'dg-vd dg-vd-btn';
     c5.textContent = '🔮 Dự đoán';
     c5.title = 'Dự đoán doanh số cuối tháng của từng người: số hiện tại ÷ ngày làm việc đã qua × ngày làm việc cả tháng (trừ Chủ nhật)';
-    c5.setAttribute('style', 'position:absolute;top:136px;right:8px;z-index:5;cursor:pointer;border:0;border-radius:999px;padding:4px 12px;font-weight:700;font-size:12px;color:#fff;background:linear-gradient(90deg,#7c3aed,#db2777)');
+    c5.setAttribute('style', 'cursor:pointer;border:0;border-radius:999px;padding:3px 9px;font-weight:700;font-size:11px;white-space:nowrap;color:#fff;background:linear-gradient(90deg,#7c3aed,#db2777)');
     c5.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -20583,7 +20604,7 @@ ${msg.khen ? `<div style="margin:16px 30px 0;padding:12px 16px;border-radius:14p
         alert(`Dự đoán: ${err.message}`);
       }
     });
-    card.append(c5);
+    bar.append(c5);
   }
   // ---------- 🔮 Dự đoán doanh số cuối tháng theo ngày làm việc (trừ Chủ nhật) – chỉ đọc số trên bảng ----------
   function fcDays() {
