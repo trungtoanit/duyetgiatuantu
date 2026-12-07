@@ -9323,6 +9323,51 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
     paint();
   }
 
+  // 🛒 Bình luận có chữ "lên đơn" (vd. "Sếp lên đơn này giúp chị…") → nhãn "🛒 LÊN ĐƠN" nhấp nháy cạnh tên người viết
+  const LD_RE = /(^|[^\p{L}])l[êe]n\s+đ[ơo]n(?![\p{L}])/iu;
+  function lenDonMount() {
+    if (!IS_TOP) return;
+    if (!document.getElementById('dg-lendon-css')) {
+      const st = document.createElement('style');
+      st.id = 'dg-lendon-css';
+      st.textContent = `@keyframes dgLdPulse{0%,100%{box-shadow:0 0 0 0 rgba(234,88,12,.55);transform:scale(1)}50%{box-shadow:0 0 0 7px rgba(234,88,12,0);transform:scale(1.07)}}
+@keyframes dgLdShine{0%{background-position:-150% 0}55%,100%{background-position:250% 0}}
+@keyframes dgLdCart{0%,100%{transform:translateX(0) rotate(0)}20%{transform:translateX(3px) rotate(-8deg)}40%{transform:translateX(-2px) rotate(6deg)}60%{transform:translateX(2px) rotate(-4deg)}}
+@keyframes dgLdIn{0%{transform:scale(.3) rotate(-12deg);opacity:0}70%{transform:scale(1.15) rotate(3deg);opacity:1}100%{transform:scale(1) rotate(0)}}
+.dg-lendon{display:inline-flex;align-items:center;gap:4px;margin-left:8px;padding:2px 10px;border-radius:999px;font:800 12px/18px -apple-system,"Segoe UI",Roboto,Arial,sans-serif;letter-spacing:.5px;color:#fff;vertical-align:middle;white-space:nowrap;
+ background:linear-gradient(110deg,transparent 35%,rgba(255,255,255,.55) 50%,transparent 65%) 0 0/220% 100% no-repeat,linear-gradient(90deg,#16a34a,#ea580c);
+ animation:dgLdIn .5s ease-out,dgLdPulse 1.6s ease-in-out .5s infinite,dgLdShine 2.4s ease-in-out infinite}
+.dg-lendon i{font-style:normal;display:inline-block;animation:dgLdCart 1.2s ease-in-out infinite}
+.dg-lendon-body{border-left:3px solid #ea580c!important;background:linear-gradient(90deg,#fff7ed,transparent 70%)!important}`;
+      document.head.append(st);
+    }
+    for (const c of document.querySelectorAll('.ant-comment')) {
+      const content = c.querySelector(':scope > .ant-comment-inner > .ant-comment-content');
+      const det = content?.querySelector(':scope > .ant-comment-content-detail');
+      const author = content?.querySelector(':scope > .ant-comment-content-author');
+      if (!det || !author) continue;
+      const txt = (det.innerText || '').normalize('NFC');
+      // bỏ dòng hệ thống của CRM ("… lên đơn hàng với giá trị …", "Mã đơn hàng Misa …")
+      const hit = LD_RE.test(txt) && !/lên đơn hàng với giá trị|mã đơn hàng misa/i.test(txt);
+      const tag = author.querySelector(':scope > .dg-lendon');
+      if (hit && !tag) {
+        const b = document.createElement('span');
+        b.className = 'dg-lendon';
+        b.innerHTML = '<i>🛒</i> LÊN ĐƠN';
+        b.title = 'Bình luận yêu cầu lên đơn hàng';
+        const name = author.querySelector('.ant-comment-content-author-name');
+        (name || author.lastElementChild)?.after(b);
+        const bubble = [...det.querySelectorAll('div, p')].find((e) => /\S/.test(e.innerText || '') && getComputedStyle(e).backgroundColor !== 'rgba(0, 0, 0, 0)');
+        (bubble || det).classList.add('dg-lendon-body');
+      } else if (!hit && tag) {
+        tag.remove();
+        det.querySelector('.dg-lendon-body')?.classList.remove('dg-lendon-body');
+        det.classList.remove('dg-lendon-body');
+      }
+    }
+  }
+  if (IS_TOP) setInterval(lenDonMount, 2000);
+
   // Gắn nút "💲 Set giá" vào bình luận xin giá (luồng của báo giá Flexo đang mở)
   function injectPriceButtons() {
     if (!IS_TOP || !root) return;
