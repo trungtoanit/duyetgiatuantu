@@ -20514,7 +20514,7 @@ ${msg.khen ? `<div style="margin:16px 30px 0;padding:12px 16px;border-radius:14p
       const first = [...card.children].find((e) => !e.classList.contains('dg-vd'));
       const minTop = first ? Math.min(...[first, ...first.querySelectorAll('*')].filter((e) => !e.closest('.dg-vd, .dg-cf')).map((e) => { const r = e.getBoundingClientRect(); return r.width && r.height ? r.top : Infinity; })) : Infinity;
       const over = Number.isFinite(minTop) ? top0 + pt - minTop : 0;
-      bar.setAttribute('style', `display:flex;flex-wrap:wrap;justify-content:center;gap:5px;margin:-${Math.max(0, pt - 10)}px 6px ${Math.round(Math.max(8, Math.min(48, over + 6)))}px;position:relative;z-index:5`);
+      bar.setAttribute('style', `display:flex;flex-wrap:wrap;justify-content:center;gap:5px;margin:-${Math.max(0, pt - 10)}px 6px ${Math.round(Math.max(30, Math.min(48, over + 6)))}px;position:relative;z-index:5`);
     }
     const b = document.createElement('button');
     b.type = 'button';
