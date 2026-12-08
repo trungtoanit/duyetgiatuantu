@@ -639,7 +639,7 @@ ${rows.slice(0, 500).map(({ c, x }) => `<tr><td style="white-space:nowrap">${ago
 
   // ---------- 🥤 tab danh sách công ty đọc từ tài liệu (extension: scripts/scribd/scribd.js → kv docCompanies) ----------
   // Mỗi tài liệu 1 tab (tên tab = tên tài liệu, vd. Beverage). Đối chiếu khách ERP theo tên (bỏ dấu, bỏ loại hình công ty).
-  const DC = { q: '', erp: '', t: 0, idx: null, idxN: -1 };
+  const DC = { q: '', erp: '', prov: '', tel: '', page: 0, t: 0, idx: null, idxN: -1 };
   const dUn = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase();
   const dKey = (t) => dUn(t).replace(/\b(cong\s*ty|cty|tnhh|trach\s*nhiem\s*huu\s*han|co\s*phan|cp|mtv|mot\s*thanh\s*vien|sx|tm|dv|xnk|san\s*xuat|thuong\s*mai|dich\s*vu|company|co|ltd|limited|jsc|corp(oration)?|viet\s*nam|vietnam)\b/g, '').replace(/[^a-z0-9]/g, '');
   const docList = () => Object.entries(store.docCompanies?.items || {}).filter(([, d]) => d?.rows?.length).sort((a, b) => (a[1].at || 0) - (b[1].at || 0));
@@ -659,6 +659,41 @@ ${rows.slice(0, 500).map(({ c, x }) => `<tr><td style="white-space:nowrap">${ago
     }
     return DC.idx.get(dKey(r.name)) || null;
   }
+  // KCN từ địa chỉ: "KCN Vĩnh Lộc 2", "Khu công nghiệp Long Bình (Loteco)" → KCN Long Bình (Loteco), "Song Than 2 Industrial Park"
+  function dKcn(r) {
+    for (const x of r.addrs || []) {
+      const t = String(x).replace(/^[^:]{0,40}:\s*/, '');
+      let m = t.match(/(?:^|,\s*|\s)((?:KCN|CCN|Khu công nghiệp|Cụm công nghiệp|Cụm CN|Khu CN)\s+[^,.;]{2,50})/i);
+      if (m) return m[1].replace(/^(Khu công nghiệp|Khu CN)\s+/i, 'KCN ').replace(/^(Cụm công nghiệp|Cụm CN)\s+/i, 'CCN ').trim();
+      m = t.match(/([^,]{2,40}\s(?:Industrial (?:Park|Zone)))/i);
+      if (m) return m[1].trim();
+    }
+    return '';
+  }
+  const D_PROV = [['TP.HCM', /ho chi minh|\bhcm\b|sai gon|\btp\.? ?hcm/], ['Bình Dương', /binh duong|di an|thuan an|song than|vsip/], ['Đồng Nai', /dong nai|bien hoa|nhon trach|long thanh/], ['Long An', /long an|ben luc|duc hoa/], ['Bà Rịa – Vũng Tàu', /vung tau|ba ria|phu my|chau duc/], ['Bình Phước', /binh phuoc/], ['Tây Ninh', /tay ninh/], ['Hà Nội', /ha noi|hanoi/]];
+  function dProv(r) {
+    const u = dUn(`${r.addr || ''} | ${(r.addrs || []).join(' | ')}`);
+    let best = -1;
+    let v = '';
+    for (const [pv, re] of D_PROV) {
+      const m = u.match(new RegExp(re.source));
+      if (m && (best < 0 || m.index < best)) [best, v] = [m.index, pv]; // địa chỉ ưu tiên (nhà máy) đứng đầu
+    }
+    return v || 'Khác';
+  }
+  const dPh = (p) => {
+    let d = String(p || '').replace(/\D/g, '');
+    if (d.startsWith('84')) d = `0${d.slice(2)}`;
+    return d;
+  };
+  const isMob = (p) => /^0[35789]\d{8}$/.test(dPh(p));
+  // giống bảng Công ty: khách ERP → ẩn SĐT trùng ERP, chỉ hiện số mới
+  function dPhones(r, e) {
+    const ph = r.phones || [];
+    if (!e) return ph;
+    const erp = new Set([e.phone, e.deliveryPhone, e.zalo, e.mobile].filter(Boolean).map(dPh));
+    return ph.filter((p) => !erp.has(dPh(p)));
+  }
   function docRows(id) {
     const d = store.docCompanies?.items?.[id];
     const q = dUn(DC.q).trim();
@@ -666,33 +701,80 @@ ${rows.slice(0, 500).map(({ c, x }) => `<tr><td style="white-space:nowrap">${ago
       const e = dErp(r);
       if (DC.erp === 'in' && !e) return false;
       if (DC.erp === 'out' && e) return false;
-      return !q || dUn(`${r.name} ${r.ind} ${(r.addrs || []).join(' ')} ${(r.phones || []).join(' ')} ${(r.emails || []).join(' ')}`).includes(q);
+      if (DC.prov && dProv(r) !== DC.prov) return false;
+      const ph = r.phones || [];
+      if (DC.tel === 'any' && !ph.length) return false;
+      if (DC.tel === 'mob' && !ph.some(isMob)) return false;
+      if (DC.tel === 'tel' && !ph.some((p) => !isMob(p))) return false;
+      if (DC.tel === 'none' && ph.length) return false;
+      return !q || dUn(`${r.name} ${r.ind} ${(r.addrs || []).join(' ')} ${ph.join(' ')} ${(r.emails || []).join(' ')} ${e ? `${e.code} ${e.name} ${e.staff?.name || ''}` : ''}`).includes(q);
     });
   }
-  const isMob = (p) => /^0[35789]\d{8}$/.test(p);
   function docHtml(id) {
     const d = store.docCompanies?.items?.[id];
     if (!d) return `<div class="card muted" style="text-align:center;padding:30px">Không đọc được danh sách này (chưa có dữ liệu hoặc tài khoản web chưa được mở quyền đọc – admin chạy <code>supabase/doc-companies-read.sql</code>).</div>`;
+    const ERP = 'https://sale.tuantu.com.vn';
     const all = d.rows || [];
     const nErp = all.filter(dErp).length;
-    const list = docRows(id);
-    const ERP = 'https://sale.tuantu.com.vn';
-    const body = list.map((r, i) => {
+    const rows = docRows(id);
+    const PER = 100;
+    const pages = Math.max(1, Math.ceil(rows.length / PER));
+    DC.page = Math.min(DC.page || 0, pages - 1);
+    const stt0 = DC.page * PER;
+    const sel = 'font:inherit;font-size:12.5px;padding:3px 6px;border-radius:7px;border:1px solid #cbd5e1;background:#fff';
+    const b = 'cursor:pointer;border:1px solid #cbd5e1;background:#fff;border-radius:7px;padding:2px 8px;font:inherit;font-size:12px;font-weight:700';
+    const pc = new Map();
+    for (const r of all) pc.set(dProv(r), (pc.get(dProv(r)) || 0) + 1);
+    const tr = rows.slice(stt0, stt0 + PER).map((r, i) => {
       const e = dErp(r);
-      return `<tr style="${e ? 'background:#f0fdf4' : ''}"><td class="muted" style="font-weight:800">${i + 1}</td>
-<td><b>${esc(r.name)}</b>${r.ind ? `<div style="color:#7c3aed;font-size:11.5px">${esc(r.ind)}</div>` : ''}</td>
-<td>${e ? `<a href="${ERP}/khach-hang/view/${esc(e.id)}" target="_blank" rel="noopener" style="display:inline-block;padding:0 6px;border-radius:6px;background:#dcfce7;border:1px solid #86efac;color:#166534;font-size:11px;font-weight:900;text-decoration:none;white-space:nowrap">✅ ${esc(e.code || 'ERP')}</a>${e.staff?.name ? `<div style="font-size:11.5px;font-weight:800;color:#166534">${esc(e.staff.name)}</div>` : ''}` : '<span class="muted">—</span>'}</td>
-<td>${(r.addrs || []).map((a) => `<div>${esc(a)}</div>`).join('') || '<span class="muted">—</span>'}</td>
-<td style="white-space:nowrap">${(r.phones || []).map((p) => `<div><a href="tel:${esc(p)}" style="text-decoration:none;font-weight:700;color:${isMob(p) ? '#1d4ed8' : '#0f172a'}">${isMob(p) ? '📱' : '☎️'} ${esc(p)}</a>${isMob(p) ? ` <a href="https://zalo.me/${esc(p)}" target="_blank" rel="noopener" style="font-size:11px;color:#0068ff;font-weight:800">Zalo</a>` : ''}</div>`).join('') || '<span class="muted">—</span>'}</td>
-<td>${(r.emails || []).map((m) => `<div><a href="mailto:${esc(m)}">${esc(m)}</a></div>`).join('')}${(r.webs || []).map((w) => `<div><a href="https://${esc(w)}" target="_blank" rel="noopener">${esc(w)}</a></div>`).join('')}</td></tr>`;
+      const ph = dPhones(r, e);
+      const phHtml = ph.map((p) => {
+        const v = dPh(p);
+        return isMob(p) ? `<div><a href="zalo://conversation?phone=84${v.slice(1)}" title="Di động – bấm để mở app Zalo trên máy (chat với ${v})" style="color:#15803d;font-weight:800;text-decoration:none">📱 ${esc(v)} <span style="font-size:10.5px;color:#0068ff">Zalo ↗</span></a></div>` : `<div><span title="Số bàn" style="color:#64748b">☎ ${esc(v)}</span></div>`;
+      }).join('');
+      return `<tr style="border-top:1px solid #f1f5f9;${e ? 'background:#f0fdf4' : ''}">
+<td style="padding:4px 6px;color:#94a3b8;text-align:right">${stt0 + i + 1}</td>
+<td style="padding:4px 6px;max-width:300px"><b style="color:#1e3a8a">${esc(String(e?.name || r.name).toLocaleUpperCase('vi'))}</b>${e?.name && dKey(e.name) !== dKey(r.name) ? `<div style="font-size:11px;color:#64748b">Tài liệu: ${esc(r.name)}</div>` : ''}${(r.emails || []).length || (r.webs || []).length ? `<div style="font-size:11px">${[...(r.emails || []).map((m) => `<a href="mailto:${esc(m)}" style="color:#64748b">${esc(m)}</a>`), ...(r.webs || []).map((w) => `<a href="https://${esc(w)}" target="_blank" rel="noopener" style="color:#64748b">${esc(w)}</a>`)].join(' · ')}</div>` : ''}</td>
+<td style="padding:4px 6px;font-size:12px;max-width:220px">${esc(r.ind || '')}</td>
+<td style="padding:4px 6px;font-size:12px;color:#9a3412">${esc(dKcn(r))}</td>
+<td style="padding:4px 6px;font-size:12px;max-width:320px;color:#475569" title="${esc((r.addrs || []).join('\n'))}">${esc(r.addr || (r.addrs || [])[0] || '')}${(r.addrs || []).length > 1 ? ` <span style="font-size:10.5px;color:#94a3b8;white-space:nowrap">+${r.addrs.length - 1} địa chỉ</span>` : ''}</td>
+<td style="padding:4px 6px;white-space:nowrap;font-size:12px">${e && !ph.length && (r.phones || []).length ? '<span style="color:#94a3b8">ẩn (khách ERP)</span>' : phHtml + (e && ph.length ? '<div title="SĐT trong tài liệu khác SĐT của khách trên ERP" style="font-size:10.5px;color:#b45309;font-weight:700">≠ SĐT ERP</div>' : '')}</td>
+<td style="padding:4px 6px;white-space:nowrap">${e ? `<a href="${ERP}/khach-hang/view/${esc(e.id)}?dgNoPanel=1" target="_blank" rel="noopener" style="color:#15803d;font-weight:800">✅ ${esc(e.code || e.name)}</a>${e.staff?.name ? ` <span style="font-size:11px;color:#64748b">· ${esc(e.staff.name)}</span>` : ''}<div style="font-size:11px;color:#64748b">tự khớp tên</div>` : ''}</td></tr>`;
     }).join('');
-    return `<div class="card"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px">
-<b style="font-size:15px;color:#1e3a8a">${docIcon(d.title)} ${esc(d.title)} · ${all.length} công ty</b>
-<input class="f" data-d="q" placeholder="🔎 Tìm tên, ngành, địa chỉ, SĐT…" value="${esc(DC.q)}" style="min-width:240px">
-<button class="btn ${DC.erp === '' ? 'pri' : ''}" data-a="derp" data-v="">Tất cả</button><button class="btn ${DC.erp === 'out' ? 'pri' : ''}" data-a="derp" data-v="out">Chưa có ERP (${store.customersAll ? all.length - nErp : '…'})</button><button class="btn ${DC.erp === 'in' ? 'pri' : ''}" data-a="derp" data-v="in">✅ Đã có ERP (${store.customersAll ? nErp : '…'})</button>
-<button class="btn" data-a="dcopy" data-id="${esc(id)}" title="Chép bảng đang lọc – dán vào Excel / Google Sheets">📋 Chép</button><button class="btn" data-a="dcsv" data-id="${esc(id)}">📄 CSV</button>
-<span class="muted" style="margin-left:auto">Nguồn: <a href="${esc(d.url || '#')}" target="_blank" rel="noopener">${esc(d.url || '')}</a>${d.at ? ` · đọc lúc ${new Date(d.at).toLocaleString('vi-VN')}` : ''}${d.by ? ` · ${esc(d.by)}` : ''}</span></div>
-<div class="tbl"><table><thead><tr><th>#</th><th>Công ty</th><th>ERP – NVKD</th><th>Địa chỉ</th><th>SĐT</th><th>Email / Web</th></tr></thead><tbody>${body || '<tr><td colspan="6" class="muted">Không có công ty nào.</td></tr>'}</tbody></table></div></div>`;
+    const pg = (p, t, on = false) => `<button data-a="dpg" data-p="${p}" style="${b};${on ? 'background:#1e3a8a;border-color:#1e3a8a;color:#fff' : ''}" ${p < 0 || p >= pages ? 'disabled' : ''}>${t}</button>`;
+    const nums = [];
+    for (let p = Math.max(0, DC.page - 3); p <= Math.min(pages - 1, DC.page + 3); p++) nums.push(pg(p, p + 1, p === DC.page));
+    return `<div style="background:#fff;border-radius:12px;box-shadow:0 2px 10px rgba(15,23,42,.08);padding:10px 12px">
+<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+<b style="font-size:15px">${docIcon(d.title)} Công ty từ tài liệu “${esc(d.title)}”</b><span class="muted">${all.length.toLocaleString('vi-VN')} công ty · ✅ ${store.customersAll ? nErp : '…'} đã có trong ERP</span>
+<span style="flex:1"></span><span class="muted" style="font-size:11.5px">📄 <a href="${esc(d.url || '#')}" target="_blank" rel="noopener">nguồn Scribd</a>${d.at ? ` · đọc lúc ${new Date(d.at).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })}` : ''}${d.by ? ` · ${esc(d.by)}` : ''}</span>
+<button data-a="dpdf" data-id="${esc(id)}" title="In PDF các công ty đang lọc (cùng định dạng với bảng Công ty)" style="${b};border-color:#93c5fd;background:#eff6ff;color:#1d4ed8">🖨 In PDF (${rows.length.toLocaleString('vi-VN')})</button><button data-a="dcopy" data-id="${esc(id)}" title="Chép bảng đang lọc – dán vào Excel / Google Sheets" style="${b}">📋 Chép</button><button data-a="dcsv" data-id="${esc(id)}" style="${b}">📄 CSV</button></div>
+<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px">
+<input data-d="q" placeholder="🔍 Tìm tên, ngành, địa chỉ, SĐT, email, mã KH…" value="${esc(DC.q)}" style="${sel};min-width:280px;flex:1">
+<select data-df="erp" style="${sel}"><option value="">ERP: tất cả</option><option value="in" ${DC.erp === 'in' ? 'selected' : ''}>✅ Đã có trong ERP (${nErp})</option><option value="out" ${DC.erp === 'out' ? 'selected' : ''}>Chưa có trong ERP (${all.length - nErp})</option></select>
+<select data-df="prov" title="Lọc theo tỉnh / thành – đoán theo địa chỉ (ưu tiên nhà máy)" style="${sel};${DC.prov ? 'border-color:#2563eb;background:#eff6ff;color:#1e3a8a;font-weight:700' : ''}"><option value="">📍 Tỉnh: tất cả</option>${[...D_PROV.map(([pv]) => pv), 'Khác'].filter((pv) => pc.has(pv) || DC.prov === pv).map((pv) => `<option value="${esc(pv)}" ${DC.prov === pv ? 'selected' : ''}>📍 ${esc(pv === 'Khác' ? 'Tỉnh khác / chưa rõ' : pv)} (${pc.get(pv) || 0})</option>`).join('')}</select>
+<select data-df="tel" title="Lọc theo số điện thoại" style="${sel};${DC.tel ? 'border-color:#16a34a;background:#dcfce7;color:#166534;font-weight:700' : ''}"><option value="">📞 SĐT: tất cả</option><option value="any" ${DC.tel === 'any' ? 'selected' : ''}>📞 Có SĐT</option><option value="mob" ${DC.tel === 'mob' ? 'selected' : ''}>📱 Có di động</option><option value="tel" ${DC.tel === 'tel' ? 'selected' : ''}>☎ Có số bàn</option><option value="none" ${DC.tel === 'none' ? 'selected' : ''}>Không có SĐT</option></select>
+</div>
+<div class="muted" style="margin-bottom:4px">${rows.length.toLocaleString('vi-VN')} công ty khớp · trang ${DC.page + 1}/${pages}</div>
+<style>.dc-tb tbody tr:hover td{background:#e0f2fe!important}.dc-tb tbody tr:hover td:first-child{box-shadow:inset 3px 0 0 #0284c7}.dc-tb th{padding:5px 6px}</style>
+<div style="overflow:auto;border:1px solid #e2e8f0;border-radius:8px;max-height:calc(100vh - 220px)"><table class="dc-tb" style="width:100%;border-collapse:collapse;font-size:12.5px">
+<thead><tr style="background:#f8fafc;text-align:left"><th>STT</th><th>Tên công ty</th><th>Ngành</th><th>KCN</th><th>Địa chỉ</th><th>SĐT</th><th>ERP</th></tr></thead>
+<tbody>${tr || '<tr><td colspan="7" style="padding:14px;text-align:center;color:#94a3b8">Không có công ty nào.</td></tr>'}</tbody></table></div>
+${pages > 1 ? `<div style="display:flex;gap:4px;justify-content:center;align-items:center;flex-wrap:wrap;margin-top:8px">${pg(0, '« Đầu')}${pg(DC.page - 1, '‹ Trước')}${nums.join('')}${pg(DC.page + 1, 'Sau ›')}${pg(pages - 1, 'Cuối »')}</div>` : ''}</div>`;
+  }
+  function docPdf(id) {
+    const d = store.docCompanies?.items?.[id];
+    if (typeof dgCompanyPdf !== 'function') return alert('Chưa tải được bộ in PDF – tải lại trang.');
+    const f = [DC.erp === 'in' ? 'Đã có ERP' : DC.erp === 'out' ? 'Chưa có ERP' : '', DC.prov, DC.tel === 'any' ? 'Có SĐT' : DC.tel === 'mob' ? 'Có di động' : DC.tel === 'tel' ? 'Có số bàn' : DC.tel === 'none' ? 'Không có SĐT' : '', DC.q ? `tìm “${DC.q}”` : ''].filter(Boolean);
+    dgCompanyPdf({
+      title: `Danh sách công ty – ${d?.title || ''}${f.length ? ` – ${f.join(' · ')}` : ''}`,
+      rows: docRows(id).map((r) => {
+        const e = dErp(r);
+        return { name: e?.name || r.name, ind: r.ind, addr: r.addr || (r.addrs || [])[0] || '', phone: dPhones(r, e).find(isMob) || dPhones(r, e)[0] || '', kcn: dKcn(r), erp: e ? { id: e.id, code: e.code, staffName: e.staff?.name || '', phoneNew: !!dPhones(r, e).length } : null };
+      }),
+      erpHost: 'https://sale.tuantu.com.vn',
+      group: false,
+    });
   }
   async function docExport(a, t) {
     const id = t.dataset.id;
@@ -1065,6 +1147,8 @@ ${users.map((u) => `<tr><td><b>${esc(showLogin(u.email))}</b></td><td><input cla
     }
     if (a === 'view') return setView(t.dataset.v);
     if (a === 'derp') { DC.erp = t.dataset.v; return render(); }
+    if (a === 'dpg') { DC.page = Number(t.dataset.p) || 0; render(); return window.scrollTo(0, 0); }
+    if (a === 'dpdf') return docPdf(t.dataset.id);
     if (a === 'dcsv' || a === 'dcopy') return docExport(a, t);
     if (a === 'logreload') return loadLog();
     if (a === 'hopen') return openCall(t.dataset.id);
@@ -1103,6 +1187,7 @@ ${users.map((u) => `<tr><td><b>${esc(showLogin(u.email))}</b></td><td><input cla
   app.addEventListener('input', (e) => {
     if (e.target.dataset.d === 'q') {
       DC.q = e.target.value;
+      DC.page = 0;
       clearTimeout(DC.t);
       DC.t = setTimeout(() => {
         const pos = e.target.selectionStart;
@@ -1129,6 +1214,11 @@ ${users.map((u) => `<tr><td><b>${esc(showLogin(u.email))}</b></td><td><input cla
   });
   app.addEventListener('change', async (e) => {
     const el = e.target;
+    if (el.dataset.df) {
+      DC[el.dataset.df] = el.value;
+      DC.page = 0;
+      return render();
+    }
     if (el.dataset.uname) {
       const u = users?.find((x) => x.email === el.dataset.uname);
       el.disabled = true;
