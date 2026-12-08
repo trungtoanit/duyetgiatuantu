@@ -1,5 +1,5 @@
 {
-  "version": "1.2.987",
+  "version": "1.2.988",
   "scripts": [
     {
       "id": "bao-gia-hook",
@@ -70,6 +70,21 @@
       "allFrames": false
     },
     {
+      "id": "scribd",
+      "files": [
+        "shared/company-pdf.js",
+        "scribd/scribd.js"
+      ],
+      "matches": [
+        "https://www.scribd.com/document/*",
+        "https://www.scribd.com/doc/*",
+        "https://scribd.com/document/*"
+      ],
+      "runAt": "document_idle",
+      "world": "USER_SCRIPT",
+      "allFrames": false
+    },
+    {
       "id": "gsearch",
       "files": [
         "gsearch/mst-pick.js"
@@ -96,6 +111,7 @@
     "custSyncDone",
     "customersAll",
     "dayOrders",
+    "docCompanies",
     "dd.aiHot",
     "dd.aiHotDone",
     "dd.aiSugLearn",
