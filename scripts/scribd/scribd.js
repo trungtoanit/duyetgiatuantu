@@ -150,7 +150,7 @@
   const ui = { q: '', erp: '' };
   const btn = document.createElement('button');
   btn.textContent = '📋 Đọc danh sách công ty';
-  btn.setAttribute('style', 'position:fixed;right:18px;bottom:18px;z-index:2147483000;padding:10px 16px;border-radius:999px;border:0;background:linear-gradient(135deg,#1d4ed8,#7c3aed);color:#fff;font:800 14px/1.2 -apple-system,"Segoe UI",Roboto,Arial,sans-serif;box-shadow:0 10px 26px rgba(30,64,175,.4);cursor:pointer');
+  btn.setAttribute('style', 'position:fixed;right:18px;top:170px;z-index:2147483647;padding:10px 16px;border-radius:999px;border:0;background:linear-gradient(135deg,#1d4ed8,#7c3aed);color:#fff;font:800 14px/1.2 -apple-system,"Segoe UI",Roboto,Arial,sans-serif;box-shadow:0 10px 26px rgba(30,64,175,.4);cursor:pointer');
   const mountBtn = () => { if (document.body && !btn.isConnected) document.body.append(btn); };
   mountBtn();
   setInterval(mountBtn, 3000);
@@ -193,7 +193,7 @@
   }
 
   const CSS = `:host{all:initial}*{box-sizing:border-box}
-.ov{position:fixed;inset:0;z-index:2147483600;background:rgba(15,23,42,.45);display:flex;justify-content:center;padding:2vh 1.5vw;font:13px/1.45 -apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#0f172a}
+.ov{position:fixed;inset:0;z-index:2147483647;background:rgba(15,23,42,.45);display:flex;justify-content:center;padding:2vh 1.5vw;font:13px/1.45 -apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#0f172a}
 .card{background:#fff;border-radius:14px;box-shadow:0 20px 50px rgba(15,23,42,.35);width:100%;max-width:1500px;display:flex;flex-direction:column;overflow:hidden}
 .top{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 14px;border-bottom:1px solid #e2e8f0;background:#eff6ff}
 .ttl{font-weight:900;color:#1e3a8a;font-size:15px}
