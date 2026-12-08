@@ -739,7 +739,8 @@ ${rows.slice(0, 500).map(({ c, x }) => `<tr><td style="white-space:nowrap">${ago
 <td style="padding:4px 6px;font-size:12px;color:#9a3412">${esc(dKcn(r))}</td>
 <td style="padding:4px 6px;font-size:12px;max-width:320px;color:#475569" title="${esc((r.addrs || []).join('\n'))}">${esc(r.addr || (r.addrs || [])[0] || '')}${(r.addrs || []).length > 1 ? ` <span style="font-size:10.5px;color:#94a3b8;white-space:nowrap">+${r.addrs.length - 1} địa chỉ</span>` : ''}</td>
 <td style="padding:4px 6px;white-space:nowrap;font-size:12px">${e && !ph.length && (r.phones || []).length ? '<span style="color:#94a3b8">ẩn (khách ERP)</span>' : phHtml + (e && ph.length ? '<div title="SĐT trong tài liệu khác SĐT của khách trên ERP" style="font-size:10.5px;color:#b45309;font-weight:700">≠ SĐT ERP</div>' : '')}</td>
-<td style="padding:4px 6px;white-space:nowrap">${e ? `<a href="${ERP}/khach-hang/view/${esc(e.id)}?dgNoPanel=1" target="_blank" rel="noopener" style="color:#15803d;font-weight:800">✅ ${esc(e.code || e.name)}</a>${e.staff?.name ? ` <span style="font-size:11px;color:#64748b">· ${esc(e.staff.name)}</span>` : ''}<div style="font-size:11px;color:#64748b">tự khớp tên</div>` : ''}</td></tr>`;
+<td style="padding:4px 6px;white-space:nowrap">${e ? `<a href="${ERP}/khach-hang/view/${esc(e.id)}?dgNoPanel=1" target="_blank" rel="noopener" style="color:#15803d;font-weight:800">✅ ${esc(e.code || e.name)}</a>${e.staff?.name ? ` <span style="font-size:11px;color:#64748b">· ${esc(e.staff.name)}</span>` : ''}<div style="font-size:11px;color:#64748b">tự khớp tên</div>` : ''}</td>
+<td style="padding:4px 6px;white-space:nowrap"><button data-a="dcp" data-id="${esc(id)}" data-n="${all.indexOf(r)}" title="Chép thông tin công ty này (tên, ngành, địa chỉ, SĐT, email, web, ERP) – dán vào Zalo / ghi chú" style="${b}">📋 Copy</button></td></tr>`;
     }).join('');
     const pg = (p, t, on = false) => `<button data-a="dpg" data-p="${p}" style="${b};${on ? 'background:#1e3a8a;border-color:#1e3a8a;color:#fff' : ''}" ${p < 0 || p >= pages ? 'disabled' : ''}>${t}</button>`;
     const nums = [];
@@ -758,8 +759,8 @@ ${rows.slice(0, 500).map(({ c, x }) => `<tr><td style="white-space:nowrap">${ago
 <div class="muted" style="margin-bottom:4px">${rows.length.toLocaleString('vi-VN')} công ty khớp · trang ${DC.page + 1}/${pages}</div>
 <style>.dc-tb tbody tr:hover td{background:#e0f2fe!important}.dc-tb tbody tr:hover td:first-child{box-shadow:inset 3px 0 0 #0284c7}.dc-tb th{padding:5px 6px}</style>
 <div style="overflow:auto;border:1px solid #e2e8f0;border-radius:8px;max-height:calc(100vh - 220px)"><table class="dc-tb" style="width:100%;border-collapse:collapse;font-size:12.5px">
-<thead><tr style="background:#f8fafc;text-align:left"><th>STT</th><th>Tên công ty</th><th>Ngành</th><th>KCN</th><th>Địa chỉ</th><th>SĐT</th><th>ERP</th></tr></thead>
-<tbody>${tr || '<tr><td colspan="7" style="padding:14px;text-align:center;color:#94a3b8">Không có công ty nào.</td></tr>'}</tbody></table></div>
+<thead><tr style="background:#f8fafc;text-align:left"><th>STT</th><th>Tên công ty</th><th>Ngành</th><th>KCN</th><th>Địa chỉ</th><th>SĐT</th><th>ERP</th><th></th></tr></thead>
+<tbody>${tr || '<tr><td colspan="8" style="padding:14px;text-align:center;color:#94a3b8">Không có công ty nào.</td></tr>'}</tbody></table></div>
 ${pages > 1 ? `<div style="display:flex;gap:4px;justify-content:center;align-items:center;flex-wrap:wrap;margin-top:8px">${pg(0, '« Đầu')}${pg(DC.page - 1, '‹ Trước')}${nums.join('')}${pg(DC.page + 1, 'Sau ›')}${pg(pages - 1, 'Cuối »')}</div>` : ''}</div>`;
   }
   function docPdf(id) {
@@ -1149,6 +1150,23 @@ ${users.map((u) => `<tr><td><b>${esc(showLogin(u.email))}</b></td><td><input cla
     if (a === 'derp') { DC.erp = t.dataset.v; return render(); }
     if (a === 'dpg') { DC.page = Number(t.dataset.p) || 0; render(); return window.scrollTo(0, 0); }
     if (a === 'dpdf') return docPdf(t.dataset.id);
+    if (a === 'dcp') {
+      const r = store.docCompanies?.items?.[t.dataset.id]?.rows?.[Number(t.dataset.n)];
+      if (!r) return;
+      const e = dErp(r);
+      const txt = [
+        String(e?.name || r.name).toLocaleUpperCase('vi'),
+        r.ind ? `Ngành: ${r.ind}` : '',
+        dKcn(r) ? `KCN: ${dKcn(r)}` : '',
+        ...(r.addrs || []).map((x) => `Địa chỉ: ${x}`),
+        (r.phones || []).length ? `SĐT: ${r.phones.map(dPh).join(' / ')}` : '',
+        (r.emails || []).length ? `Email: ${r.emails.join(' / ')}` : '',
+        (r.webs || []).length ? `Web: ${r.webs.join(' / ')}` : '',
+        e ? `ERP: ${e.code || ''}${e.staff?.name ? ` · NVKD ${e.staff.name}` : ''}` : '',
+      ].filter(Boolean).join('\n');
+      await navigator.clipboard.writeText(txt).then(() => (t.textContent = '✅ Đã chép'), () => (t.textContent = '⚠ Lỗi'));
+      return setTimeout(() => (t.textContent = '📋 Copy'), 1500);
+    }
     if (a === 'dcsv' || a === 'dcopy') return docExport(a, t);
     if (a === 'logreload') return loadLog();
     if (a === 'hopen') return openCall(t.dataset.id);
