@@ -71,6 +71,7 @@
     S.name = meInfo.name || '';
     render();
     mountMapsTab();
+    pull('docCompanies').then(render, () => {}); // 🥤 tab danh sách công ty từ tài liệu (Scribd…)
   }
 
   // ---------- dữ liệu Supabase: lưu IndexedDB trên máy, mỗi lần chỉ kéo phần thay đổi (updated_at) ----------
@@ -112,7 +113,7 @@
       if (error) throw new Error(error.message);
       for (const r of data) st.items[r.id] = r.data;
       if (data.length) st.cursor = data[data.length - 1].updated_at;
-      status(`⏳ Đang tải ${ns === 'mapsPlaces' ? 'công ty' : 'khách ERP'}… ${Object.keys(st.items).length.toLocaleString('vi-VN')}`);
+      status(`⏳ Đang tải ${ns === 'mapsPlaces' ? 'công ty' : ns === 'docCompanies' ? 'danh sách tài liệu' : 'khách ERP'}… ${Object.keys(st.items).length.toLocaleString('vi-VN')}`);
       if (data.length < 1000) break;
     }
     status('');
@@ -636,14 +637,92 @@ ${rows.slice(0, 500).map(({ c, x }) => `<tr><td style="white-space:nowrap">${ago
     if (el) el.textContent = t;
   }
 
+  // ---------- 🥤 tab danh sách công ty đọc từ tài liệu (extension: scripts/scribd/scribd.js → kv docCompanies) ----------
+  // Mỗi tài liệu 1 tab (tên tab = tên tài liệu, vd. Beverage). Đối chiếu khách ERP theo tên (bỏ dấu, bỏ loại hình công ty).
+  const DC = { q: '', erp: '', t: 0, idx: null, idxN: -1 };
+  const dUn = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase();
+  const dKey = (t) => dUn(t).replace(/\b(cong\s*ty|cty|tnhh|trach\s*nhiem\s*huu\s*han|co\s*phan|cp|mtv|mot\s*thanh\s*vien|sx|tm|dv|xnk|san\s*xuat|thuong\s*mai|dich\s*vu|company|co|ltd|limited|jsc|corp(oration)?|viet\s*nam|vietnam)\b/g, '').replace(/[^a-z0-9]/g, '');
+  const docList = () => Object.entries(store.docCompanies?.items || {}).filter(([, d]) => d?.rows?.length).sort((a, b) => (a[1].at || 0) - (b[1].at || 0));
+  const docIcon = (t) => (/beverage|đồ uống|nước giải khát|drink/i.test(t) ? '🥤' : '📑');
+  const docTabs = () => docList().map(([id, d]) => `<button data-a="tab" data-t="doc:${esc(id)}" class="${S.tab === `doc:${id}` ? 'on' : ''}" title="${esc(d.rows.length)} công ty · nguồn ${esc(d.url || '')}">${docIcon(d.title)} ${esc(d.title || id)}</button>`).join('');
+  function dErp(r) {
+    const items = store.customersAll?.items;
+    if (!items) return null;
+    const n = Object.keys(items).length;
+    if (DC.idxN !== n) {
+      DC.idx = new Map();
+      for (const c of Object.values(items)) {
+        const k = c?.id && dKey(c.name);
+        if (k && k.length >= 3 && !DC.idx.has(k)) DC.idx.set(k, c);
+      }
+      DC.idxN = n;
+    }
+    return DC.idx.get(dKey(r.name)) || null;
+  }
+  function docRows(id) {
+    const d = store.docCompanies?.items?.[id];
+    const q = dUn(DC.q).trim();
+    return (d?.rows || []).filter((r) => {
+      const e = dErp(r);
+      if (DC.erp === 'in' && !e) return false;
+      if (DC.erp === 'out' && e) return false;
+      return !q || dUn(`${r.name} ${r.ind} ${(r.addrs || []).join(' ')} ${(r.phones || []).join(' ')} ${(r.emails || []).join(' ')}`).includes(q);
+    });
+  }
+  const isMob = (p) => /^0[35789]\d{8}$/.test(p);
+  function docHtml(id) {
+    const d = store.docCompanies?.items?.[id];
+    if (!d) return `<div class="card muted" style="text-align:center;padding:30px">Không đọc được danh sách này (chưa có dữ liệu hoặc tài khoản web chưa được mở quyền đọc – admin chạy <code>supabase/doc-companies-read.sql</code>).</div>`;
+    const all = d.rows || [];
+    const nErp = all.filter(dErp).length;
+    const list = docRows(id);
+    const ERP = 'https://sale.tuantu.com.vn';
+    const body = list.map((r, i) => {
+      const e = dErp(r);
+      return `<tr style="${e ? 'background:#f0fdf4' : ''}"><td class="muted" style="font-weight:800">${i + 1}</td>
+<td><b>${esc(r.name)}</b>${r.ind ? `<div style="color:#7c3aed;font-size:11.5px">${esc(r.ind)}</div>` : ''}</td>
+<td>${e ? `<a href="${ERP}/khach-hang/view/${esc(e.id)}" target="_blank" rel="noopener" style="display:inline-block;padding:0 6px;border-radius:6px;background:#dcfce7;border:1px solid #86efac;color:#166534;font-size:11px;font-weight:900;text-decoration:none;white-space:nowrap">✅ ${esc(e.code || 'ERP')}</a>${e.staff?.name ? `<div style="font-size:11.5px;font-weight:800;color:#166534">${esc(e.staff.name)}</div>` : ''}` : '<span class="muted">—</span>'}</td>
+<td>${(r.addrs || []).map((a) => `<div>${esc(a)}</div>`).join('') || '<span class="muted">—</span>'}</td>
+<td style="white-space:nowrap">${(r.phones || []).map((p) => `<div><a href="tel:${esc(p)}" style="text-decoration:none;font-weight:700;color:${isMob(p) ? '#1d4ed8' : '#0f172a'}">${isMob(p) ? '📱' : '☎️'} ${esc(p)}</a>${isMob(p) ? ` <a href="https://zalo.me/${esc(p)}" target="_blank" rel="noopener" style="font-size:11px;color:#0068ff;font-weight:800">Zalo</a>` : ''}</div>`).join('') || '<span class="muted">—</span>'}</td>
+<td>${(r.emails || []).map((m) => `<div><a href="mailto:${esc(m)}">${esc(m)}</a></div>`).join('')}${(r.webs || []).map((w) => `<div><a href="https://${esc(w)}" target="_blank" rel="noopener">${esc(w)}</a></div>`).join('')}</td></tr>`;
+    }).join('');
+    return `<div class="card"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px">
+<b style="font-size:15px;color:#1e3a8a">${docIcon(d.title)} ${esc(d.title)} · ${all.length} công ty</b>
+<input class="f" data-d="q" placeholder="🔎 Tìm tên, ngành, địa chỉ, SĐT…" value="${esc(DC.q)}" style="min-width:240px">
+<button class="btn ${DC.erp === '' ? 'pri' : ''}" data-a="derp" data-v="">Tất cả</button><button class="btn ${DC.erp === 'out' ? 'pri' : ''}" data-a="derp" data-v="out">Chưa có ERP (${store.customersAll ? all.length - nErp : '…'})</button><button class="btn ${DC.erp === 'in' ? 'pri' : ''}" data-a="derp" data-v="in">✅ Đã có ERP (${store.customersAll ? nErp : '…'})</button>
+<button class="btn" data-a="dcopy" data-id="${esc(id)}" title="Chép bảng đang lọc – dán vào Excel / Google Sheets">📋 Chép</button><button class="btn" data-a="dcsv" data-id="${esc(id)}">📄 CSV</button>
+<span class="muted" style="margin-left:auto">Nguồn: <a href="${esc(d.url || '#')}" target="_blank" rel="noopener">${esc(d.url || '')}</a>${d.at ? ` · đọc lúc ${new Date(d.at).toLocaleString('vi-VN')}` : ''}${d.by ? ` · ${esc(d.by)}` : ''}</span></div>
+<div class="tbl"><table><thead><tr><th>#</th><th>Công ty</th><th>ERP – NVKD</th><th>Địa chỉ</th><th>SĐT</th><th>Email / Web</th></tr></thead><tbody>${body || '<tr><td colspan="6" class="muted">Không có công ty nào.</td></tr>'}</tbody></table></div></div>`;
+  }
+  async function docExport(a, t) {
+    const id = t.dataset.id;
+    const d = store.docCompanies?.items?.[id];
+    const rows = [['STT', 'Công ty', 'Ngành', 'Địa chỉ', 'SĐT', 'Email', 'Website', 'ERP', 'NVKD'], ...docRows(id).map((r, i) => {
+      const e = dErp(r);
+      return [i + 1, r.name, r.ind, (r.addrs || []).join(' | '), (r.phones || []).join(' / '), (r.emails || []).join(' / '), (r.webs || []).join(' / '), e ? e.code || 'Có' : '', e?.staff?.name || ''];
+    })];
+    if (a === 'dcopy') {
+      const tsv = rows.map((r) => r.map((c) => String(c ?? '').replace(/[\t\n]+/g, ' ')).join('\t')).join('\n');
+      const old = t.textContent;
+      await navigator.clipboard.writeText(tsv).then(() => (t.textContent = '✅ Đã chép'), () => (t.textContent = '⚠ Không chép được'));
+      return setTimeout(() => (t.textContent = old), 1800);
+    }
+    const csv = rows.map((r) => r.map((c) => `"${String(c ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n');
+    const el = document.createElement('a');
+    el.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }));
+    el.download = `${String(d?.title || 'cong-ty').replace(/[\\/:*?"<>|]+/g, '_')}.csv`;
+    el.click();
+    setTimeout(() => URL.revokeObjectURL(el.href), 5000);
+  }
+
   // ---------- thanh trên cùng + 👥 tài khoản ----------
   function render() {
     if (!S.user) return;
     app.innerHTML = `<div class="top"><b>📍 Danh sách công ty – Tuấn Tú</b>
-<button data-a="tab" data-t="list" class="${S.tab === 'list' ? 'on' : ''}">📋 Công ty</button>${S.role === 'admin' ? `<button data-a="tab" data-t="users" class="${S.tab === 'users' ? 'on' : ''}">👥 Tài khoản</button>` : ''}
+<button data-a="tab" data-t="list" class="${S.tab === 'list' ? 'on' : ''}">📋 Công ty</button>${docTabs()}${S.role === 'admin' ? `<button data-a="tab" data-t="users" class="${S.tab === 'users' ? 'on' : ''}">👥 Tài khoản</button>` : ''}
 <span id="dg-status" style="font-size:12px;opacity:.85"></span><span class="sp"></span><span style="font-size:12px;opacity:.9">👤 ${esc(who())} · ${ROLE_TXT[S.role] || S.role}</span>
 <button data-a="pw">🔑 Đổi mật khẩu</button><button data-a="out">Đăng xuất</button></div>
-${S.tab === 'list' ? sideHtml() : ''}<div class="wrap${S.tab === 'list' ? ' wl' : ''}">${S.tab === 'list' && S.view === 'history' ? historyHtml() : S.tab === 'list' && S.view === 'log' ? logHtml() : S.tab === 'list' && S.view === 'dash' && S.role === 'admin' ? dashHtml() : S.tab === 'users' && S.role === 'admin' ? usersHtml() : '<div class="card muted" style="text-align:center;padding:30px">Bảng công ty đã đóng. <button class="btn pri" data-a="tab" data-t="list">📋 Mở danh sách công ty</button></div>'}</div>`;
+${S.tab === 'list' ? sideHtml() : ''}<div class="wrap${S.tab === 'list' ? ' wl' : ''}">${S.tab.startsWith('doc:') ? docHtml(S.tab.slice(4)) : S.tab === 'list' && S.view === 'history' ? historyHtml() : S.tab === 'list' && S.view === 'log' ? logHtml() : S.tab === 'list' && S.view === 'dash' && S.role === 'admin' ? dashHtml() : S.tab === 'users' && S.role === 'admin' ? usersHtml() : '<div class="card muted" style="text-align:center;padding:30px">Bảng công ty đã đóng. <button class="btn pri" data-a="tab" data-t="list">📋 Mở danh sách công ty</button></div>'}</div>`;
   }
   function sideHtml() {
     const items = store.mapsPlaces?.items || {};
@@ -976,11 +1055,17 @@ ${users.map((u) => `<tr><td><b>${esc(showLogin(u.email))}</b></td><td><input cla
         users = null;
         hideMaps();
       }
+      if (S.tab.startsWith('doc:')) {
+        hideMaps();
+        if (!store.customersAll) pull('customersAll').then(render, () => {});
+      }
       render();
       if (S.tab === 'list') mountMapsTab();
       return;
     }
     if (a === 'view') return setView(t.dataset.v);
+    if (a === 'derp') { DC.erp = t.dataset.v; return render(); }
+    if (a === 'dcsv' || a === 'dcopy') return docExport(a, t);
     if (a === 'logreload') return loadLog();
     if (a === 'hopen') return openCall(t.dataset.id);
     if (a === 'upw') {
@@ -1016,6 +1101,18 @@ ${users.map((u) => `<tr><td><b>${esc(showLogin(u.email))}</b></td><td><input cla
     m2.textContent = `✅ Đã tạo – tên đăng nhập: ${showLogin(data)} · mật khẩu: ${pw}`;
   });
   app.addEventListener('input', (e) => {
+    if (e.target.dataset.d === 'q') {
+      DC.q = e.target.value;
+      clearTimeout(DC.t);
+      DC.t = setTimeout(() => {
+        const pos = e.target.selectionStart;
+        render();
+        const i = app.querySelector('[data-d="q"]');
+        i?.focus();
+        i?.setSelectionRange(pos, pos);
+      }, 250);
+      return;
+    }
     if (e.target.dataset.h !== 'q') return;
     HS.q = e.target.value;
     clearTimeout(HS.t);
