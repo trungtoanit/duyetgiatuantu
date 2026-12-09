@@ -27195,7 +27195,7 @@ ${direct || canSub ? `<textarea data-p-note rows="2" placeholder="Ghi chú kết
         // tiêu đề chưa rõ → sau cột Sale: ô số tiền đầu tiên (có dấu chấm nghìn) rồi ô số nhỏ kế tiếp = số ngày
         if (a < 0) a = td.findIndex((x, i) => i > iSale && /\d\.\d{3}/.test(x.textContent));
         if (d < 0) d = td.findIndex((x, i) => i > a && /^\s*\d{1,4}\s*$/.test(x.textContent));
-        out.push({ name, sale: (td[iSale]?.textContent || '').trim() || 'Chưa gán sale', amt: odNum(td[a]?.textContent), days: d >= 0 ? odNum(td[d]?.textContent) : NaN });
+        out.push({ name: shortCompany(name) || name, full: name, sale: (td[iSale]?.textContent || '').trim() || 'Chưa gán sale', amt: odNum(td[a]?.textContent), days: d >= 0 ? odNum(td[d]?.textContent) : NaN });
       }
       return out;
     }
@@ -27223,7 +27223,12 @@ ${direct || canSub ? `<textarea data-p-note rows="2" placeholder="Ghi chú kết
           html: `<div><b><span style="color:#1d4ed8"><font color="#1d4ed8">${esc(`👤 ${who}`)}</font></span></b> (${l.length} khách · ${red(odTr(sum(l)))})</div>${l.map((r, i) => `<div>${i + 1}. <b>${esc(r.name)}</b> – ${esc(odMoney(r.amt))}${Number.isFinite(r.days) ? ` – trễ ${red(`${r.days} ngày`)}` : ''}</div>`).join('')}`,
         })),
       ];
-      return { parts, text: parts.map((p) => p.text).join('\n\n'), n: rows.length, g: groups.length };
+      // bản copy: danh sách HTML <ul><li> lồng theo nhân viên (dán vào Word / Gmail / Zalo PC giữ gạch đầu dòng)
+      const copyHtml = `<p><b>${esc(head)}</b><br>Tổng: ${rows.length} khách · ${red(odTr(sum(rows)))}</p><ul>${groups
+        .map(([who, l]) => `<li><b><span style="color:#1d4ed8">${esc(who)}</span></b> (${l.length} khách · ${red(odTr(sum(l)))})<ul>${l.map((r) => `<li><b>${esc(r.name)}</b> – ${esc(odMoney(r.amt))}${Number.isFinite(r.days) ? ` – trễ ${red(`${r.days} ngày`)}` : ''}</li>`).join('')}</ul></li>`)
+        .join('')}</ul>`;
+      const copyText = `${head}\n${tot}\n\n${groups.map(([who, l]) => `• ${who} (${l.length} khách · ${odTr(sum(l))})\n${l.map((r) => `   ◦ ${r.name} – ${odMoney(r.amt)}${Number.isFinite(r.days) ? ` – trễ ${r.days} ngày` : ''}`).join('\n')}`).join('\n')}`;
+      return { parts, text: parts.map((p) => p.text).join('\n\n'), copyHtml, copyText, n: rows.length, g: groups.length };
     }
     async function odSend(btn, test) {
       const rows = odRows();
@@ -27286,7 +27291,12 @@ ${direct || canSub ? `<textarea data-p-note rows="2" placeholder="Ghi chú kết
           if (b.dataset.od === 'copy') {
             const rows = odRows();
             if (!rows.length) return alert('Không đọc được dòng nào trong bảng công nợ.');
-            await navigator.clipboard.writeText(odMsg(rows).text).catch(() => {});
+            const m = odMsg(rows);
+            try {
+              await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([m.copyHtml], { type: 'text/html' }), 'text/plain': new Blob([m.copyText], { type: 'text/plain' }) })]);
+            } catch {
+              await navigator.clipboard.writeText(m.copyText).catch(() => {});
+            }
             b.textContent = `✅ Đã copy ${rows.length} khách`;
             setTimeout(() => (b.textContent = '📋 Copy danh sách'), 2500);
             return;
