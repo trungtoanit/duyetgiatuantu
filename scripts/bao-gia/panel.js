@@ -27219,7 +27219,7 @@ ${direct || canSub ? `<textarea data-p-note rows="2" placeholder="Ghi chú kết
       const gHead = (who, l) => `👤 ${who} (${l.length} khách · ${odTr(sum(l))})`;
       const red = (t) => `<b><span style="color:#b91c1c"><font color="#b91c1c">${esc(t)}</font></span></b>`;
       const parts = [
-        { text: `${head}\n${tot}\nNhờ các bạn liên hệ thu nợ khách của mình 🙏`, html: `<div><b>${esc(head)}</b></div><div>Tổng: ${rows.length} khách · ${red(odTr(sum(rows)))}</div><div>${esc('Nhờ các bạn liên hệ thu nợ khách của mình 🙏')}</div>` },
+        { text: `${head}\n${tot}\nCác bạn khẩn trương thu nợ về`, html: `<div><b>${esc(head)}</b></div><div>Tổng: ${rows.length} khách · ${red(odTr(sum(rows)))}</div><div>${esc('Các bạn khẩn trương thu nợ về')}</div>` },
         ...groups.map(([who, l]) => ({
           text: `💸 Trễ nợ ${day}\n${gHead(who, l)}\n${l.map(line).join('\n')}`,
           html: `<div>${esc(`💸 Trễ nợ ${day}`)}</div><div><b><span style="color:#1d4ed8"><font color="#1d4ed8">${esc(`👤 ${who}`)}</font></span></b> (${l.length} khách · ${red(odTr(sum(l)))})</div>${l.map((r, i) => `<div>${i + 1}. <b>${esc(r.name)}</b> – ${esc(odMoney(r.amt))}${Number.isFinite(r.days) ? ` – trễ ${red(`${r.days} ngày`)}` : ''}</div>`).join('')}`,
