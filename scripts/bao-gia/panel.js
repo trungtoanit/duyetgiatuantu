@@ -27219,8 +27219,8 @@ ${direct || canSub ? `<textarea data-p-note rows="2" placeholder="Ghi chú kết
       const parts = [
         { text: `${head}\n${tot}\nNhờ các bạn liên hệ thu nợ khách của mình 🙏`, html: `<div><b>${esc(head)}</b></div><div>Tổng: ${rows.length} khách · ${red(odTr(sum(rows)))}</div><div>${esc('Nhờ các bạn liên hệ thu nợ khách của mình 🙏')}</div>` },
         ...groups.map(([who, l]) => ({
-          text: `${gHead(who, l)}\n${l.map(line).join('\n')}`,
-          html: `<div><b><span style="color:#1d4ed8"><font color="#1d4ed8">${esc(`👤 ${who}`)}</font></span></b> (${l.length} khách · ${red(odTr(sum(l)))})</div>${l.map((r, i) => `<div>${i + 1}. <b>${esc(r.name)}</b> – ${esc(odMoney(r.amt))}${Number.isFinite(r.days) ? ` – trễ ${red(`${r.days} ngày`)}` : ''}</div>`).join('')}`,
+          text: `💸 Trễ nợ ${day}\n${gHead(who, l)}\n${l.map(line).join('\n')}`,
+          html: `<div>${esc(`💸 Trễ nợ ${day}`)}</div><div><b><span style="color:#1d4ed8"><font color="#1d4ed8">${esc(`👤 ${who}`)}</font></span></b> (${l.length} khách · ${red(odTr(sum(l)))})</div>${l.map((r, i) => `<div>${i + 1}. <b>${esc(r.name)}</b> – ${esc(odMoney(r.amt))}${Number.isFinite(r.days) ? ` – trễ ${red(`${r.days} ngày`)}` : ''}</div>`).join('')}`,
         })),
       ];
       // bản copy: danh sách HTML <ul><li> lồng theo nhân viên (dán vào Word / Gmail / Zalo PC giữ gạch đầu dòng)
