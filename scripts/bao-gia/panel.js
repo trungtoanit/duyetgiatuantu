@@ -27175,6 +27175,7 @@ ${direct || canSub ? `<textarea data-p-note rows="2" placeholder="Ghi chú kết
         const h = [...t.querySelectorAll('th')].map((x) => x.textContent.trim().toUpperCase()).join('|');
         return /TÊN KHÁCH/.test(h) && /SALE/.test(h);
       });
+    const OD_SKIP = new Set(['Nguyễn Thăng Khôi'].map(norm));
     function odRows() {
       const t = odTable();
       if (!t) return [];
@@ -27190,6 +27191,7 @@ ${direct || canSub ? `<textarea data-p-note rows="2" placeholder="Ghi chú kết
         if (td.length < 4 || tr.querySelector('td[colspan]')) continue;
         const name = td[iName]?.textContent.trim();
         if (!name) continue;
+        if (OD_SKIP.has(norm(td[iSale]?.textContent))) continue; // sale loại trừ: không copy / không gửi
         let a = iAmt;
         let d = iDay;
         // tiêu đề chưa rõ → sau cột Sale: ô số tiền đầu tiên (có dấu chấm nghìn) rồi ô số nhỏ kế tiếp = số ngày
