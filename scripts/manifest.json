@@ -1,5 +1,5 @@
 {
-  "version": "1.2.999",
+  "version": "1.3.0",
   "scripts": [
     {
       "id": "ajax-count",
@@ -11,7 +11,8 @@
         "https://quanly.baobidaiduong.com/*"
       ],
       "runAt": "document_start",
-      "world": "MAIN"
+      "world": "MAIN",
+      "allFrames": true
     },
     {
       "id": "bao-gia-hook",
@@ -29,6 +30,7 @@
     {
       "id": "bao-gia-panel",
       "files": [
+        "shared/req-limit.js",
         "shared/company-pdf.js",
         "bao-gia/signature.js",
         "bao-gia/panel.js"
