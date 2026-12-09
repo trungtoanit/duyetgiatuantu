@@ -1,6 +1,18 @@
 {
-  "version": "1.2.998",
+  "version": "1.2.999",
   "scripts": [
+    {
+      "id": "ajax-count",
+      "files": [
+        "bao-gia/ajax-count.js"
+      ],
+      "matches": [
+        "https://sale.tuantu.com.vn/*",
+        "https://quanly.baobidaiduong.com/*"
+      ],
+      "runAt": "document_start",
+      "world": "MAIN"
+    },
     {
       "id": "bao-gia-hook",
       "files": [
