@@ -15,52 +15,48 @@
   const xOpen = XP.open;
   const origFetch = window.fetch;
 
-  // ---------- khung ẩn của extension: tối đa 3 request cùng lúc ----------
+  // ---------- khung ẩn của extension: xin chỗ ở bộ điều phối khung trên cùng (tối đa 3 request của extension) ----------
   if (COLLECTOR) {
-    const MAX = 3;
-    const HOLD_MS = 60000;
-    const id = 'col' + Math.random().toString(36).slice(2, 8);
-    let run = 0;
-    const q = [];
-    let beat = 0;
-    const tell = () => {
-      try {
-        window.top.document.dispatchEvent(new CustomEvent('dg:extReq', { detail: JSON.stringify({ id, run, wait: q.length }) }));
-      } catch {}
-      if (run + q.length && !beat) beat = setInterval(tell, 5000);
-      else if (!(run + q.length) && beat) beat = (clearInterval(beat), 0);
+    let D;
+    try {
+      D = window.top.document;
+    } catch {
+      return;
+    }
+    const src = 'col' + Math.random().toString(36).slice(2, 8);
+    let k = 0;
+    const wait = new Map(); // rid → hàm chạy khi được cấp chỗ
+    const live = new Set();
+    const fire = (type, rid) => D.dispatchEvent(new CustomEvent(type, { detail: rid, cancelable: true }));
+    const onGrant = (e) => {
+      const go = wait.get(e.detail);
+      if (!go) return;
+      e.preventDefault();
+      wait.delete(e.detail);
+      live.add(e.detail);
+      go(e.detail);
     };
-    // chạy fn khi có chỗ; fn nhận hàm free() để nhả chỗ khi xong
-    const slot = (fn) => {
-      let done = false;
-      let t = 0;
-      const free = () => {
-        if (done) return;
-        done = true;
-        clearTimeout(t);
-        const next = q.shift();
-        if (next) next();
-        else run = Math.max(0, run - 1);
-        tell();
-      };
-      const go = () => {
-        t = setTimeout(free, HOLD_MS);
-        tell();
-        fn(free);
-      };
-      if (run < MAX) {
-        run++;
-        go();
-      } else {
-        q.push(go);
-        tell();
-      }
-    };
+    D.addEventListener('dg:extGrant', onGrant);
     window.addEventListener('pagehide', () => {
-      q.length = 0;
-      run = 0;
-      tell();
+      for (const rid of [...wait.keys(), ...live]) fire('dg:extRel', rid);
+      wait.clear();
+      live.clear();
+      D.removeEventListener('dg:extGrant', onGrant);
     });
+    // chạy fn(free) khi có chỗ; free() nhả chỗ cho request kế tiếp
+    const slot = (fn) => {
+      if (!D.documentElement?.dataset.dgBroker) return fn(() => {});
+      const rid = `${src}:${++k}`;
+      wait.set(rid, () => {
+        let done = false;
+        fn(() => {
+          if (done) return;
+          done = true;
+          if (live.delete(rid)) fire('dg:extRel', rid);
+        });
+      });
+      fire('dg:extAcq', rid);
+    };
 
     XP.open = function (method, url, async) {
       this.__dgSync = async === false;
@@ -98,11 +94,43 @@
     return;
   }
 
+  // ---------- khung trên cùng: bộ điều phối request của extension (tối đa 3 cùng lúc, còn lại xếp hàng) ----------
+  const MAX = 3;
+  const HOLD_MS = 60000; // giữ chỗ quá 60s thì nhả cho cái kế tiếp (request vẫn chạy tiếp)
+  const running = new Map(); // rid → timer
+  const queue = [];
+  const pump = () => {
+    while (running.size < MAX && queue.length) {
+      const rid = queue.shift();
+      const ok = !document.dispatchEvent(new CustomEvent('dg:extGrant', { detail: rid, cancelable: true }));
+      // ok: bên xin đã nhận chỗ (preventDefault) – trừ khi nó nhả ngay trong lúc nhận
+      if (ok && !released.delete(rid)) running.set(rid, setTimeout(() => rel(rid), HOLD_MS));
+    }
+    paintExt();
+  };
+  const released = new Set(); // nhả trong lúc đang cấp chỗ (request đồng bộ / lỗi ngay)
+  const rel = (rid) => {
+    if (running.has(rid)) {
+      clearTimeout(running.get(rid));
+      running.delete(rid);
+    } else {
+      const i = queue.indexOf(rid);
+      if (i >= 0) queue.splice(i, 1);
+      else released.add(rid);
+    }
+    pump();
+  };
+  document.addEventListener('dg:extAcq', (e) => {
+    queue.push(String(e.detail));
+    pump();
+  });
+  document.addEventListener('dg:extRel', (e) => rel(String(e.detail)));
+  document.documentElement.dataset.dgBroker = '1';
+
   // ---------- khung trên cùng: bảng đếm ----------
   let n = 0;
   let total = 0;
   let el = null;
-  const ext = {}; // id nguồn → { run, wait, at }
   let extRun = -1;
 
   const css = `
@@ -140,7 +168,7 @@
     el.id = 'dg-ajax';
     el.innerHTML =
       '<span class="dg-ic"></span><span class="dg-n">0</span><span class="dg-t">req</span>' +
-      '<span class="dg-x">🧩 <span class="dg-xn">0</span><small>/3</small> <small class="dg-xw"></small></span>';
+      `<span class="dg-x">🧩 <span class="dg-xn">0</span><small>/${MAX}</small> <small class="dg-xw"></small></span>`;
     document.body.appendChild(el);
     paint(0);
     paintExt();
@@ -158,13 +186,8 @@
 
   let extWait = 0;
   const paintExt = () => {
-    const now = Date.now();
-    let r = 0;
-    let w = 0;
-    for (const [k, v] of Object.entries(ext)) {
-      if (now - v.at > 12000) delete ext[k]; // nguồn đã đóng (khung ẩn bị gỡ)
-      else (r += v.run), (w += v.wait);
-    }
+    const r = running.size;
+    const w = queue.length;
     extWait = w;
     if (!el) return;
     const xn = el.querySelector('.dg-xn');
@@ -177,18 +200,8 @@
   };
 
   const title = () => {
-    if (el) el.title = `Request AJAX của trang đang chạy: ${n}\nĐã gọi từ khi mở trang: ${total}\n🧩 Request của extension đang chạy: ${Math.max(0, extRun)} / tối đa 3 · đang chờ: ${extWait}`;
+    if (el) el.title = `Request AJAX của trang đang chạy: ${n}\nĐã gọi từ khi mở trang: ${total}\n🧩 Request của extension đang chạy: ${Math.max(0, extRun)} / tối đa ${MAX} · đang chờ: ${extWait}`;
   };
-
-  document.addEventListener('dg:extReq', (e) => {
-    try {
-      const d = JSON.parse(e.detail);
-      if (d.run + d.wait) ext[d.id] = { run: d.run, wait: d.wait, at: Date.now() };
-      else delete ext[d.id];
-      paintExt();
-    } catch {}
-  });
-  setInterval(() => Object.keys(ext).length && paintExt(), 4000);
 
   const bump = (d) => {
     n = Math.max(0, n + d);

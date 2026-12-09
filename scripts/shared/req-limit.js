@@ -1,61 +1,62 @@
-// 🧩 Giới hạn request của extension (world USER_SCRIPT): tối đa 3 fetch chạy cùng lúc, cái sau xếp hàng,
-// gọi xong 1 cái mới gọi cái kế tiếp. Báo số đang chạy / đang chờ cho bảng ⚡ đếm request (ajax-count.js, khung trên cùng).
+// 🧩 Giới hạn request của extension (world USER_SCRIPT): mọi fetch xin chỗ ở bộ điều phối chung trong khung trên cùng
+// (bao-gia/ajax-count.js) – tối đa 3 request của extension chạy cùng lúc trên toàn trang (kể cả các khung ẩn),
+// cái sau xếp hàng, gọi xong 1 cái mới gọi cái kế tiếp. Chưa có bộ điều phối thì gọi thẳng như cũ.
 (() => {
   if (globalThis.__dgReqLimit) return;
   globalThis.__dgReqLimit = true;
-  const MAX = 3;
-  const HOLD_MS = 60000; // request treo quá 60s thì nhả chỗ cho cái kế tiếp (request vẫn chạy tiếp)
-  const id = 'ext' + Math.random().toString(36).slice(2, 8);
-  let run = 0;
-  const q = [];
-  let beat = 0;
-
-  const tell = () => {
-    try {
-      window.top.document.dispatchEvent(new CustomEvent('dg:extReq', { detail: JSON.stringify({ id, run, wait: q.length }) }));
-    } catch {}
-    // còn việc thì nhắc lại định kỳ (bảng có thể chưa kịp nghe lần đầu)
-    if (run + q.length && !beat) beat = setInterval(tell, 5000);
-    else if (!(run + q.length) && beat) beat = (clearInterval(beat), 0);
-  };
-  const acquire = () =>
-    new Promise((res) => {
-      if (run < MAX) {
-        run++;
-        tell();
-        res();
-      } else {
-        q.push(res);
-        tell();
-      }
-    });
-  const release = () => {
-    const next = q.shift();
-    if (next) next(); // chuyển chỗ cho cái đang chờ, run giữ nguyên
-    else run = Math.max(0, run - 1);
-    tell();
-  };
-
   const orig = globalThis.fetch;
   if (!orig) return;
+
+  let D;
+  try {
+    D = window.top.document;
+  } catch {
+    return;
+  }
+  const src = 'ext' + Math.random().toString(36).slice(2, 8);
+  let k = 0;
+  const wait = new Map(); // rid → resolve
+  const live = new Set(); // rid đang giữ chỗ
+  const fire = (type, rid) => D.dispatchEvent(new CustomEvent(type, { detail: rid, cancelable: true }));
+  const onGrant = (e) => {
+    const res = wait.get(e.detail);
+    if (!res) return;
+    e.preventDefault(); // báo bộ điều phối: đã nhận chỗ
+    wait.delete(e.detail);
+    live.add(e.detail);
+    res(e.detail);
+  };
+  D.addEventListener('dg:extGrant', onGrant);
+  window.addEventListener('pagehide', () => {
+    for (const rid of [...wait.keys(), ...live]) fire('dg:extRel', rid);
+    wait.clear();
+    live.clear();
+    D.removeEventListener('dg:extGrant', onGrant);
+  });
+
+  const acquire = () => {
+    if (!D.documentElement?.dataset.dgBroker) return Promise.resolve(null);
+    const rid = `${src}:${++k}`;
+    return new Promise((res) => {
+      wait.set(rid, res);
+      fire('dg:extAcq', rid);
+    });
+  };
+  const release = (rid) => {
+    if (!rid || !live.delete(rid)) return;
+    fire('dg:extRel', rid);
+  };
+
   globalThis.fetch = function (...args) {
-    return acquire().then(() => {
-      let done = false;
-      const free = () => {
-        if (done) return;
-        done = true;
-        clearTimeout(t);
-        release();
-      };
-      const t = setTimeout(free, HOLD_MS);
+    return acquire().then((rid) => {
       let p;
       try {
         p = orig.apply(globalThis, args);
       } catch (e) {
-        free();
+        release(rid);
         throw e;
       }
-      return Promise.resolve(p).finally(free);
+      return Promise.resolve(p).finally(() => release(rid));
     });
   };
 })();
