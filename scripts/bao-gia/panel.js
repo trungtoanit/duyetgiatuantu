@@ -27163,4 +27163,139 @@ ${direct || canSub ? `<textarea data-p-note rows="2" placeholder="Ghi chú kết
     }, 700);
   }
 
+  // 💸 Trang Công nợ → tab Khách hàng (/cong-no?t=customers): nút copy danh sách trễ nợ + gửi vào nhóm Zalo "Sale Nội Bộ" theo từng nhân viên
+  // (đọc đúng các dòng đang hiện trên bảng; mỗi nhân viên 1 tin, tin đầu là tổng). 🧪 Test = cùng cách gửi, người nhận "My Documents".
+  if (IS_TOP && TEAM_GROUP) {
+    const odNum = (t) => {
+      const m = String(t || '').replace(/\s/g, '').match(/-?\d[\d.]*(,\d+)?/);
+      return m ? Number(m[0].replace(/\./g, '').replace(',', '.')) : NaN;
+    };
+    const odTable = () =>
+      [...document.querySelectorAll('table')].find((t) => {
+        const h = [...t.querySelectorAll('th')].map((x) => x.textContent.trim().toUpperCase()).join('|');
+        return /TÊN KHÁCH/.test(h) && /SALE/.test(h);
+      });
+    function odRows() {
+      const t = odTable();
+      if (!t) return [];
+      const wrap = t.closest('.ant-table') || t;
+      const hs = [...wrap.querySelectorAll('thead tr:last-child th')].map((x) => x.textContent.trim().toUpperCase());
+      const iName = hs.findIndex((h) => /TÊN KHÁCH/.test(h));
+      const iSale = hs.findIndex((h) => /^SALE|NHÂN VIÊN|NVKD/.test(h));
+      let iAmt = hs.findIndex((h, i) => i > iSale && /QUÁ HẠN|TRỄ|NỢ|TIỀN|SỐ DƯ/.test(h) && !/NGÀY/.test(h));
+      let iDay = hs.findIndex((h, i) => i > iSale && /NGÀY/.test(h));
+      const out = [];
+      for (const tr of wrap.querySelectorAll('tbody tr')) {
+        const td = [...tr.children];
+        if (td.length < 4 || tr.querySelector('td[colspan]')) continue;
+        const name = td[iName]?.textContent.trim();
+        if (!name) continue;
+        let a = iAmt;
+        let d = iDay;
+        // tiêu đề chưa rõ → sau cột Sale: ô số tiền đầu tiên (có dấu chấm nghìn) rồi ô số nhỏ kế tiếp = số ngày
+        if (a < 0) a = td.findIndex((x, i) => i > iSale && /\d\.\d{3}/.test(x.textContent));
+        if (d < 0) d = td.findIndex((x, i) => i > a && /^\s*\d{1,4}\s*$/.test(x.textContent));
+        out.push({ name, sale: (td[iSale]?.textContent || '').trim() || 'Chưa gán sale', amt: odNum(td[a]?.textContent), days: d >= 0 ? odNum(td[d]?.textContent) : NaN });
+      }
+      return out;
+    }
+    const odMoney = (n) => (Number.isFinite(n) ? `${Math.round(n).toLocaleString('vi-VN')}đ` : '');
+    const odTr = (n) => (n >= 1e9 ? `${(n / 1e9).toLocaleString('vi-VN', { maximumFractionDigits: 2 })} tỷ` : `${(n / 1e6).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} tr`);
+    function odMsg(rows) {
+      const by = new Map();
+      for (const r of rows) {
+        if (!by.has(r.sale)) by.set(r.sale, []);
+        by.get(r.sale).push(r);
+      }
+      const sum = (l) => l.reduce((a, r) => a + (Number.isFinite(r.amt) ? r.amt : 0), 0);
+      const groups = [...by.entries()].sort((a, b) => sum(b[1]) - sum(a[1]));
+      for (const [, l] of groups) l.sort((a, b) => (b.days || 0) - (a.days || 0) || (b.amt || 0) - (a.amt || 0));
+      const day = new Date().toLocaleDateString('vi-VN');
+      const head = `💸 DANH SÁCH KHÁCH TRỄ NỢ – ${day}`;
+      const tot = `Tổng: ${rows.length} khách · ${odTr(sum(rows))}`;
+      const line = (r, i) => `${i + 1}. ${r.name} – ${odMoney(r.amt)}${Number.isFinite(r.days) ? ` – trễ ${r.days} ngày` : ''}`;
+      const gHead = (who, l) => `👤 ${who} (${l.length} khách · ${odTr(sum(l))})`;
+      const red = (t) => `<b><span style="color:#b91c1c"><font color="#b91c1c">${esc(t)}</font></span></b>`;
+      const parts = [
+        { text: `${head}\n${tot}\nNhờ các bạn liên hệ thu nợ khách của mình 🙏`, html: `<div><b>${esc(head)}</b></div><div>Tổng: ${rows.length} khách · ${red(odTr(sum(rows)))}</div><div>${esc('Nhờ các bạn liên hệ thu nợ khách của mình 🙏')}</div>` },
+        ...groups.map(([who, l]) => ({
+          text: `${gHead(who, l)}\n${l.map(line).join('\n')}`,
+          html: `<div><b><span style="color:#1d4ed8"><font color="#1d4ed8">${esc(`👤 ${who}`)}</font></span></b> (${l.length} khách · ${red(odTr(sum(l)))})</div>${l.map((r, i) => `<div>${i + 1}. <b>${esc(r.name)}</b> – ${esc(odMoney(r.amt))}${Number.isFinite(r.days) ? ` – trễ ${red(`${r.days} ngày`)}` : ''}</div>`).join('')}`,
+        })),
+      ];
+      return { parts, text: parts.map((p) => p.text).join('\n\n'), n: rows.length, g: groups.length };
+    }
+    async function odSend(btn, test) {
+      const rows = odRows();
+      if (!rows.length) return alert('Không đọc được dòng nào trong bảng công nợ.');
+      const { parts, text, n, g } = odMsg(rows);
+      const to = test ? MT_TEST_TO : TEAM_GROUP;
+      if (!test && !confirm(`Gửi danh sách ${n} khách trễ nợ (${g} nhân viên, ${parts.length} tin) vào nhóm Zalo “${TEAM_GROUP}”?`)) return;
+      try {
+        const alive = Date.now() - (state.zaloAliveAt || 0) < 6000;
+        window.open(alive ? '' : 'https://chat.zalo.me/', 'dg-zalo')?.focus();
+      } catch {}
+      const [names, old] = await Promise.all([kvGet('zaloNames'), kvGet('zaloJobs')]);
+      const keep = Object.fromEntries(Object.entries(old).filter(([, j]) => Date.now() - (j?.at || 0) < 86400e3));
+      const jobId = `${Date.now()}-debt${test ? 'test' : ''}`;
+      keep[jobId] = { draft: false, n, to, zaloName: names[norm(to)]?.name || to, text: parts[0].text, html: parts[0].html, more: parts.slice(1), status: 'pending', at: Date.now(), test: !!test };
+      await call({ type: 'kv.set', key: 'zaloJobs', value: keep });
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch {}
+      const lab = btn.textContent;
+      for (let i = 0; i < 200 && btn.isConnected; i++) {
+        await sleep(1500);
+        const j = (await kvGet('zaloJobs').catch(() => ({})))[jobId];
+        if (!j) break;
+        if (j.status === 'pending') btn.textContent = `⏳ Chờ tab Zalo… ${Math.round((i + 1) * 1.5)}s`;
+        else if (j.status === 'sending') btn.textContent = `📨 Đang gửi ${parts.length} tin…`;
+        else if (j.status === 'sent') {
+          btn.textContent = `✅ Đã gửi vào ${to}`;
+          break;
+        } else if (j.status === 'error') {
+          btn.textContent = `⚠️ ${(j.error || 'Lỗi gửi Zalo').slice(0, 40)}`;
+          break;
+        }
+      }
+      setTimeout(() => btn.isConnected && (btn.textContent = lab), 8000);
+    }
+    const odBtn = 'cursor:pointer;border-radius:8px;padding:4px 10px;font:600 12.5px -apple-system,"Segoe UI",Roboto,Arial,sans-serif;white-space:nowrap';
+    setInterval(() => {
+      try {
+        const on = location.pathname.startsWith('/cong-no') && /[?&]t=customers\b/.test(location.search);
+        let bar = document.getElementById('dg-od-bar');
+        const t = on && odTable();
+        if (!t) return bar?.remove();
+        const host = t.closest('.ant-table-wrapper') || t.closest('.ant-table') || t;
+        if (bar && bar.nextElementSibling === host) {
+          const n = odRows().length;
+          const c = bar.querySelector('[data-od-n]');
+          if (c && c.textContent !== String(n)) c.textContent = String(n);
+          return;
+        }
+        bar?.remove();
+        bar = document.createElement('div');
+        bar.id = 'dg-od-bar';
+        bar.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0;padding:8px 10px;background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;font:13px -apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#7c2d12';
+        bar.innerHTML = `<b>💸 Trễ nợ: <span data-od-n></span> khách đang hiện</b><button data-od="copy" style="${odBtn};border:1px solid #cbd5e1;background:#fff;color:#0f172a">📋 Copy danh sách</button><button data-od="send" title="Mỗi nhân viên 1 tin, gửi vào nhóm Zalo ${esc(TEAM_GROUP)}" style="${odBtn};border:1px solid #1d4ed8;background:#2563eb;color:#fff">📣 Gửi nhóm ${esc(TEAM_GROUP)}</button><button data-od="test" title="Gửi y hệt nhưng vào chat My Documents" style="${odBtn};border:1px solid #fdba74;background:#fff;color:#c2410c">🧪 Test</button><small style="color:#9a3412">Theo đúng các dòng đang hiện (lọc / trang của bảng) – nhóm theo Sale</small>`;
+        bar.querySelector('[data-od-n]').textContent = String(odRows().length);
+        bar.addEventListener('click', async (e) => {
+          const b = e.target.closest('[data-od]');
+          if (!b) return;
+          if (b.dataset.od === 'copy') {
+            const rows = odRows();
+            if (!rows.length) return alert('Không đọc được dòng nào trong bảng công nợ.');
+            await navigator.clipboard.writeText(odMsg(rows).text).catch(() => {});
+            b.textContent = `✅ Đã copy ${rows.length} khách`;
+            setTimeout(() => (b.textContent = '📋 Copy danh sách'), 2500);
+            return;
+          }
+          odSend(b, b.dataset.od === 'test').catch((err) => alert(`Lỗi: ${err?.message || err}`));
+        });
+        host.before(bar);
+      } catch {}
+    }, 1000);
+  }
+
 })();
