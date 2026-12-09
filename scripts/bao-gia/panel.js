@@ -8150,7 +8150,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
       const ttTop = []; // Đại Dương: dòng báo giá có link Tuấn Tú (hàng Offset) → đưa lên đầu bảng
       let total = 0;
       for (const tr of wrap.querySelectorAll('tbody tr')) {
-        if (tr.classList.contains('ant-table-measure-row') || tr.classList.contains('ant-table-placeholder')) continue;
+        if (tr.classList.contains('ant-table-measure-row') || tr.classList.contains('ant-table-placeholder') || tr.hasAttribute('data-dg-ttsep')) continue;
         const code = (tr.innerText.match(/BG\d{3,}/) || [])[0];
         let td = tr.querySelector(':scope > td[data-dg-tagcol]');
         if (!td) {
@@ -8238,11 +8238,34 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
             }
         }
       }
+      // Vạch ngăn dưới nhóm vừa đưa lên đầu: báo rõ các dòng phía trên đã bị dời chỗ, từ vạch trở xuống là thứ tự gốc của CRM
+      // (không có vạch thì trông như extension lọc mất báo giá). Bộ lọc ẩn hết 1 trong 2 nhóm → không cần vạch.
+      {
+        const tb = ttTop[0]?.parentElement;
+        const rows = tb ? [...tb.children].filter((x) => x.matches('tr.ant-table-row')) : [];
+        const first = rows.find((x) => !ttTop.includes(x));
+        const nTop = ttTop.filter((x) => x.style.display !== 'none').length;
+        const below = rows.some((x) => !ttTop.includes(x) && x.style.display !== 'none');
+        let sep = tb?.querySelector(':scope > tr[data-dg-ttsep]');
+        for (const old of wrap.querySelectorAll('tr[data-dg-ttsep]')) if (old !== sep || !(first && nTop && below)) old.remove();
+        if (first && nTop && below) {
+          if (!sep) {
+            sep = document.createElement('tr');
+            sep.setAttribute('data-dg-ttsep', '1');
+          }
+          if (first.previousElementSibling !== sep) first.before(sep);
+          const h = `<td colspan="${first.cells.length || 1}" style="padding:3px 12px!important;background:#fef2f2;color:#b91c1c;font-size:12px;font-weight:700;line-height:1.5;border-top:2px dashed #fca5a5;border-bottom:2px dashed #fca5a5;white-space:nowrap" title="Extension chỉ đổi chỗ các dòng trong trang này, không ẩn hay bỏ báo giá nào">⬆️ ${nTop} báo giá có link Tuấn Tú trong bình luận (hàng Offset) – extension đưa lên đầu trang <span style="font-weight:500;color:#64748b;margin-left:10px">⬇️ từ đây trở xuống là thứ tự gốc của CRM</span></td>`;
+          if (sep.dataset.h !== h) {
+            sep.dataset.h = h;
+            sep.innerHTML = h;
+          }
+        }
+      }
       // Bộ lọc (giữ qua F5 / qua tab) ẩn hết các dòng → hiện 1 dòng báo kèm nút Bỏ lọc, không để bảng trống trơn
       {
         const tb = wrap.querySelector('tbody');
         let ph = tb?.querySelector(':scope > tr[data-dg-filtered]');
-        const shown = [...wrap.querySelectorAll('tbody tr')].filter((tr) => !tr.classList.contains('ant-table-measure-row') && !tr.hasAttribute('data-dg-filtered') && tr.style.display !== 'none').length;
+        const shown = [...wrap.querySelectorAll('tbody tr')].filter((tr) => !tr.classList.contains('ant-table-measure-row') && !tr.hasAttribute('data-dg-filtered') && !tr.hasAttribute('data-dg-ttsep') && tr.style.display !== 'none').length;
         const why = [selS && `NVKD “${selS}”`, sel && `nhãn “${CRM_F.find((f) => f[0] === sel)?.[2] || sel}”`, selP && `sản phẩm “${PROD_KINDS.find((d) => d[0] === selP)?.[2] || selP}”`, selD && `chênh lệch “${DIFF_LV.find((d) => d[0] === selD)?.[1] || selD}”`].filter(Boolean).join(', ');
         if (tb && total && !shown && why) {
           if (!ph) {
@@ -8277,7 +8300,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
           let n = 0;
           for (const tr of wrap.querySelectorAll('tbody tr')) {
             const cell = tr.cells[si];
-            if (!cell || tr.classList.contains('ant-table-measure-row')) continue;
+            if (!cell || tr.classList.contains('ant-table-measure-row') || tr.hasAttribute('data-dg-ttsep')) continue;
             cell.style.fontWeight = '800';
             // Số tiền 0 → nhãn "⚠️ Chưa cho giá" giống extension
             const raw = [...cell.childNodes].filter((n) => !(n.nodeType === 1 && n.hasAttribute('data-dg-np'))).map((n) => n.textContent).join('');
@@ -8348,7 +8371,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
           let dn = 0;
           const listNeed = [];
           for (const tr of wrap.querySelectorAll('tbody tr')) {
-            if (tr.classList.contains('ant-table-measure-row') || tr.classList.contains('ant-table-placeholder')) continue;
+            if (tr.classList.contains('ant-table-measure-row') || tr.classList.contains('ant-table-placeholder') || tr.hasAttribute('data-dg-ttsep')) continue;
             let td = tr.querySelector(':scope > td[data-dg-diffcol]');
             if (!td) {
               td = document.createElement('td');
