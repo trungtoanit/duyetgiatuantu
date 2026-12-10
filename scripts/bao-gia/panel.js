@@ -20741,6 +20741,17 @@ ${msg.khen ? `<div style="margin:16px 30px 0;padding:12px 16px;border-radius:14p
     }
     return { y, mo, today, dim, total, done: Math.max(1, done) };
   }
+  // Ảnh đại diện; không có ảnh / ảnh lỗi → vòng tròn màu với chữ cái đầu tên (vd. Thắng Khôi → TK)
+  function fcAvatar(x) {
+    const w = String(x.name || '').trim().split(/\s+/).filter(Boolean);
+    const ini = (w.length > 1 ? w.slice(-2) : w).map((t) => t[0]).join('').toUpperCase() || '?';
+    let h = 0;
+    for (const ch of String(x.name || '')) h = (h * 31 + ch.codePointAt(0)) % 360;
+    const bg = `linear-gradient(135deg,hsl(${h},70%,58%),hsl(${(h + 40) % 360},70%,45%))`;
+    return `<div style="position:relative;width:38px;height:38px;border-radius:50%;flex:none;overflow:hidden;background:${bg};color:#fff;font-weight:800;font-size:14px;display:flex;align-items:center;justify-content:center;letter-spacing:.5px">${esc(ini)}${
+      x.img ? `<img data-fc-av src="${esc(x.img)}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#fff">` : ''
+    }</div>`;
+  }
   function fcOpen() {
     const card = vdCard();
     if (!card) throw new Error('chưa thấy bảng Thành tích hiện tại');
@@ -20760,7 +20771,7 @@ ${msg.khen ? `<div style="margin:16px 30px 0;padding:12px 16px;border-radius:14p
     ov.setAttribute('style', 'position:fixed;inset:0;z-index:2147483000;background:rgba(15,23,42,.6);display:flex;align-items:center;justify-content:center;font:14px/1.45 -apple-system,"Segoe UI",Roboto,Arial,sans-serif');
     const row = (x, i) => `<div style="display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:12px;background:${i === 0 ? 'linear-gradient(90deg,#f5f3ff,#fff)' : '#fff'};border:1px solid ${i < 3 ? '#c4b5fd' : '#e2e8f0'}">
   <div style="width:30px;text-align:center;font-size:${i < 3 ? 22 : 15}px;font-weight:900;color:#475569">${i < 3 ? MED[i] : i + 1}</div>
-  ${x.img ? `<img src="${esc(x.img)}" style="width:38px;height:38px;border-radius:50%;object-fit:cover;flex:none;background:#e2e8f0">` : '<div style="width:38px;height:38px;border-radius:50%;background:#e2e8f0;flex:none"></div>'}
+  ${fcAvatar(x)}
   <div style="flex:1;min-width:0">
     <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b style="font-size:15px;color:#0f172a">${esc(x.name)}</b><b style="font-size:17px;color:#7c3aed;white-space:nowrap">→ ${esc(vdTr(x.fc))}</b></div>
     <div style="height:7px;border-radius:99px;background:#f1f5f9;overflow:hidden;margin:4px 0 3px;position:relative"><div style="position:absolute;inset:0 auto 0 0;width:${Math.max(3, (x.fc / topFc) * 100)}%;background:#ddd6fe;border-radius:99px"></div><div style="position:absolute;inset:0 auto 0 0;width:${Math.max(2, (x.val / topFc) * 100)}%;background:linear-gradient(90deg,#7c3aed,#db2777);border-radius:99px"></div></div>
@@ -20773,6 +20784,13 @@ ${msg.khen ? `<div style="margin:16px 30px 0;padding:12px 16px;border-radius:14p
   <div style="padding:12px 16px 16px;display:grid;gap:8px">${rows.map(row).join('')}
     <div style="font-size:11.5px;color:#94a3b8;margin-top:4px">Số hiện tại đọc trên bảng Thành tích hiện tại. Dự đoán giả định mỗi ngày làm việc còn lại bán đều như bình quân từ đầu tháng.</div></div></div>`;
     document.body.append(ov);
+    // ảnh lỗi (404, hết hạn…) hoặc ảnh rỗng → bỏ ảnh, hiện chữ cái đầu bên dưới
+    for (const im of ov.querySelectorAll('img[data-fc-av]')) {
+      const drop = () => im.remove();
+      im.addEventListener('error', drop);
+      if (im.complete && !im.naturalWidth) drop();
+      else im.addEventListener('load', () => im.naturalWidth < 2 && drop());
+    }
     ov.querySelector('[data-x]').onclick = () => ov.remove();
     ov.addEventListener('click', (e) => e.target === ov && ov.remove());
   }
