@@ -25842,7 +25842,7 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
   const PL_DD = SITE.key === 'daiduong';
   const PL_DDCFG = 'ddLeadsCfg';
   if (IS_TOP) {
-    const pl = { open: localStorage.getItem('dgPlOpen') === '1', q: '', rows: [], sig: '', exp: new Set(), read: {}, me: '', f: localStorage.getItem('dgPlF') || '', dd: { cfg: undefined, data: null, at: 0, err: '', form: false } };
+    const pl = { open: localStorage.getItem('dgPlOpen') === '1', q: '', rows: [], sig: '', exp: new Set(), read: {}, me: '', f: localStorage.getItem('dgPlF') || '', g: localStorage.getItem('dgPlG') || '', dd: { cfg: undefined, data: null, at: 0, err: '', form: false } };
     // ✉️ đã đọc / chưa đọc như email – riêng từng người (kv 'plRead', đồng bộ cloud: id = "<tài khoản>|<lead_no>")
     const plRk = (id) => `${pl.me || 'local'}|${id}`;
     const plIsRead = (r) => pl.read[plRk(r.id)]?.read === true;
@@ -25887,8 +25887,15 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
       return tels;
     };
     const plMap = (id, o) => plMap0(id, o, plTelAll(o));
+    // nhóm lead: báo cáo mở đầu bằng mã "BK-xx" = nhóm bánh kẹo; còn lại (đánh số "#xx") = nhóm công ty KCN
+    const plGrp = (o) => {
+      const m = `${o.lead_report || ''} ${o.packaging_pitch || ''}`.slice(0, 400).match(/\b([A-Z]{2,3})-\d{1,3}\b/);
+      return m?.[1] === 'BK' ? 'bk' : 'kcn';
+    };
+    const PL_G = { bk: ['🍬', 'Bánh kẹo', '#fdf2f8', '#db2777'], kcn: ['🏭', 'KCN', '#eff6ff', '#1d4ed8'] };
     const plMap0 = (id, o, tels) => ({
       id,
+      grp: plGrp(o),
       o,
       tels,
       no: o.lead_no,
@@ -26168,6 +26175,13 @@ ${pw('secret', 'Mật khẩu nhóm (kết quả khi chạy SQL)', c.secret)}
             plRender();
             return;
           }
+          const gb = e.target.closest('[data-pl-g]');
+          if (gb) {
+            pl.g = pl.g === gb.dataset.plG ? '' : gb.dataset.plG;
+            localStorage.setItem('dgPlG', pl.g);
+            plRender();
+            return;
+          }
           const fb = e.target.closest('[data-pl-f]');
           if (fb) {
             pl.f = fb.dataset.plF;
@@ -26277,7 +26291,7 @@ ${pw('secret', 'Mật khẩu nhóm (kết quả khi chạy SQL)', c.secret)}
       box.style.cssText = `position:fixed;z-index:2147481999;left:0;top:8px;bottom:8px;width:${Math.max(300, Number(localStorage.getItem('dgPlW2')) || 620)}px;min-width:300px;max-width:calc(100vw - 16px);resize:horizontal;display:flex;flex-direction:column;background:#fff;border:1.5px solid #5eead4;border-left:0;border-radius:0 14px 14px 0;box-shadow:6px 0 24px rgba(15,23,42,.22);overflow:hidden`;
       box.innerHTML = `<div style="display:flex;align-items:center;gap:6px;padding:8px 10px;background:linear-gradient(90deg,#0d9488,#0f766e);color:#fff"><b style="flex:1">📦 Packaging leads <span style="opacity:.85">(${n})</span></b>${today ? `<span title="Lead mới trong 24 giờ" style="background:#f59e0b;border-radius:999px;padding:0 7px;font-size:11px;font-weight:900">🆕 ${today}</span>` : ''}${unread ? `<span title="Lead chưa đọc" style="background:#dc2626;border-radius:999px;padding:0 7px;font-size:11px;font-weight:900">✉️ ${unread}</span>` : ''}${PL_DD ? `<button data-pl-ddre title="Tải lại từ Supabase Đại Dương" style="border:0;background:rgba(255,255,255,.2);color:#fff;border-radius:6px;padding:1px 6px">⟳</button><button data-pl-cfg title="Kết nối Supabase Đại Dương (daiduong-crm)" style="border:0;background:rgba(255,255,255,.2);color:#fff;border-radius:6px;padding:1px 6px">⚙</button>` : ''}<button data-pl-zcfg title="Danh sách sale nhận lead qua Zalo" style="border:0;background:#0068ff;color:#fff;border-radius:6px;padding:1px 6px;font-size:11px;font-weight:900">Zalo ⚙ ${plZList().length}</button><button data-pl="close" title="Thu gọn" style="border:0;background:rgba(255,255,255,.2);color:#fff;border-radius:6px;padding:1px 8px;font-weight:900">◂ Thu</button></div>${plDdForm()}${plZForm()}
 <div style="padding:7px 10px;background:#f0fdfa;border-bottom:1px solid #ccfbf1"><input data-pl-q placeholder="🔍 Tìm công ty, MST, SĐT, địa chỉ, báo cáo…" value="${esc(pl.q)}">
-<div style="display:flex;gap:5px;align-items:center;margin-top:6px;font-size:11.5px">${[['', `Tất cả ${n}`], ['unread', `✉️ Chưa đọc ${unread}`], ['read', `Đã đọc ${n - unread}`]].map(([k, t]) => `<button data-pl-f="${k}" style="border:1px solid ${pl.f === k ? '#0f766e' : '#cbd5e1'};background:${pl.f === k ? '#0f766e' : '#fff'};color:${pl.f === k ? '#fff' : '#334155'};border-radius:999px;padding:1px 8px;font-weight:800">${t}</button>`).join('')}<span style="flex:1"></span>${unread ? '<button data-pl-all title="Đánh dấu tất cả lead là đã đọc" style="border:0;background:transparent;color:#0f766e;font-weight:800;padding:0">✓ Đọc hết</button>' : ''}</div></div>
+<div style="display:flex;gap:5px;align-items:center;margin-top:6px;font-size:11.5px">${[['', `Tất cả ${n}`], ['unread', `✉️ Chưa đọc ${unread}`], ['read', `Đã đọc ${n - unread}`]].map(([k, t]) => `<button data-pl-f="${k}" style="border:1px solid ${pl.f === k ? '#0f766e' : '#cbd5e1'};background:${pl.f === k ? '#0f766e' : '#fff'};color:${pl.f === k ? '#fff' : '#334155'};border-radius:999px;padding:1px 8px;font-weight:800">${t}</button>`).join('')}<span style="width:1px;height:14px;background:#cbd5e1;margin:0 2px"></span>${Object.entries(PL_G).map(([k, [ic, lb, bg, fg]]) => { const on = pl.g === k; const c = pl.rows.filter((r) => r.grp === k).length; return `<button data-pl-g="${k}" title="Bấm để chỉ xem nhóm ${lb} (bấm lại để bỏ lọc)" style="border:1px solid ${on ? fg : '#cbd5e1'};background:${on ? fg : bg};color:${on ? '#fff' : fg};border-radius:999px;padding:1px 8px;font-weight:800">${ic} ${lb} ${c}</button>`; }).join('')}<span style="flex:1"></span>${unread ? '<button data-pl-all title="Đánh dấu tất cả lead là đã đọc" style="border:0;background:transparent;color:#0f766e;font-weight:800;padding:0">✓ Đọc hết</button>' : ''}</div></div>
 <div data-pl-list style="flex:1;overflow:auto"></div>`;
       plList(box);
       if (plTop) box.querySelector('[data-pl-list]').scrollTop = plTop;
@@ -26325,7 +26339,7 @@ ${full && r.links.length ? `<div style="font-size:11px;margin-top:3px">🔗 ${r.
       const el = box.querySelector('[data-pl-list]');
       if (!el) return;
       const q = plUn(pl.q).trim();
-      const rows = (q ? pl.rows.filter((r) => plUn(`${JSON.stringify(r.o)} ${r.tels.map((x) => x.d).join(' ')}`).includes(q)) : pl.rows).filter((r) => (pl.f === 'unread' ? !plIsRead(r) || pl.exp.has(r.id) : pl.f === 'read' ? plIsRead(r) : true));
+      const rows = (q ? pl.rows.filter((r) => plUn(`${JSON.stringify(r.o)} ${r.tels.map((x) => x.d).join(' ')}`).includes(q)) : pl.rows).filter((r) => (pl.f === 'unread' ? !plIsRead(r) || pl.exp.has(r.id) : pl.f === 'read' ? plIsRead(r) : true)).filter((r) => !pl.g || r.grp === pl.g);
       const zsent = plZSent();
       if (!pl.rows.length) {
         if (PL_DD) {
@@ -26344,7 +26358,7 @@ ${full && r.links.length ? `<div style="font-size:11px;margin-top:3px">🔗 ${r.
               const zs = zsent[r.id];
               // gọn: chỉ tên công ty + bao lâu trước; rê chuột → popup chi tiết; bấm → đã đọc + mở đầy đủ
               return `<div data-pl-x="${esc(r.id)}" class="pl-r ${open ? '' : rd ? 'pl-rd' : 'pl-un'}" style="cursor:pointer;padding:6px 10px;border-left:3px solid ${rd ? 'transparent' : '#0d9488'};${open ? 'background:#f0fdfa;' : rd ? 'background:#f8fafc;' : ''}">
-<div style="display:flex;gap:6px;align-items:baseline">${rd ? '' : '<span title="Chưa đọc" style="flex:none;width:8px;height:8px;border-radius:50%;background:#2563eb;align-self:center"></span>'}<b style="flex:1;min-width:0;font-weight:${rd ? 600 : 900};color:${rd ? '#475569' : '#0f172a'};text-transform:uppercase;${open ? '' : 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap'}">${esc(r.name || '(không tên)')}</b><small style="flex:none;color:#94a3b8;font-weight:${rd ? 400 : 800}">${esc(plAgo(r.at))}</small>${zs ? `<small title="Đã giao qua Zalo lúc ${esc(new Date(zs.at).toLocaleString('vi-VN'))}" style="flex:none;color:#0068ff;font-size:10.5px;font-weight:700;max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">→ ${esc(plZName(zs))}</small>` : ''}<button data-pl-zl="${esc(r.id)}" title="${zs ? `Đã giao ${esc(plZName(zs))} – bấm để mở lại chat với sale này` : 'Giao lead cho 1 sale ngẫu nhiên'}: copy thông tin + mở app Zalo trên máy tính (Shift+bấm: mở Zalo web)" style="flex:none;border:0;background:#0068ff;border-radius:6px;padding:0 5px;font-size:10.5px;line-height:18px;color:#fff;font-weight:900">Zalo</button><button data-pl-cp="${esc(r.id)}" title="Copy tên công ty, MST, địa chỉ, SĐT" style="flex:none;border:1px solid #e2e8f0;background:#fff;border-radius:6px;padding:0 5px;font-size:11px;line-height:18px;color:#475569">📋</button><button data-pl-rd="${esc(r.id)}" title="${rd ? 'Đánh dấu chưa đọc' : 'Đánh dấu đã đọc'}" style="flex:none;border:1px solid #e2e8f0;background:#fff;border-radius:6px;padding:0 5px;font-size:11px;line-height:18px;color:#475569">${rd ? '✉️' : '✓'}</button></div>
+<div style="display:flex;gap:6px;align-items:baseline">${rd ? '' : '<span title="Chưa đọc" style="flex:none;width:8px;height:8px;border-radius:50%;background:#2563eb;align-self:center"></span>'}<span title="Nhóm ${esc(PL_G[r.grp]?.[1] || '')}" style="flex:none;align-self:center;font-size:10.5px;font-weight:800;border-radius:6px;padding:0 5px;background:${PL_G[r.grp]?.[2]};color:${PL_G[r.grp]?.[3]}">${PL_G[r.grp]?.[0]} ${PL_G[r.grp]?.[1]}</span><b style="flex:1;min-width:0;font-weight:${rd ? 600 : 900};color:${rd ? '#475569' : '#0f172a'};text-transform:uppercase;${open ? '' : 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap'}">${esc(r.name || '(không tên)')}</b><small style="flex:none;color:#94a3b8;font-weight:${rd ? 400 : 800}">${esc(plAgo(r.at))}</small>${zs ? `<small title="Đã giao qua Zalo lúc ${esc(new Date(zs.at).toLocaleString('vi-VN'))}" style="flex:none;color:#0068ff;font-size:10.5px;font-weight:700;max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">→ ${esc(plZName(zs))}</small>` : ''}<button data-pl-zl="${esc(r.id)}" title="${zs ? `Đã giao ${esc(plZName(zs))} – bấm để mở lại chat với sale này` : 'Giao lead cho 1 sale ngẫu nhiên'}: copy thông tin + mở app Zalo trên máy tính (Shift+bấm: mở Zalo web)" style="flex:none;border:0;background:#0068ff;border-radius:6px;padding:0 5px;font-size:10.5px;line-height:18px;color:#fff;font-weight:900">Zalo</button><button data-pl-cp="${esc(r.id)}" title="Copy tên công ty, MST, địa chỉ, SĐT" style="flex:none;border:1px solid #e2e8f0;background:#fff;border-radius:6px;padding:0 5px;font-size:11px;line-height:18px;color:#475569">📋</button><button data-pl-rd="${esc(r.id)}" title="${rd ? 'Đánh dấu chưa đọc' : 'Đánh dấu đã đọc'}" style="flex:none;border:1px solid #e2e8f0;background:#fff;border-radius:6px;padding:0 5px;font-size:11px;line-height:18px;color:#475569">${rd ? '✉️' : '✓'}</button></div>
 ${open ? plDetail(r, true) : ''}
 </div>`;
             })
