@@ -1904,4 +1904,59 @@ ${list.map((c, i) => `<div style="padding:6px 0;border-top:1px solid #f1f5f9"><d
   }
   setInterval(() => tick().catch(() => {}), 1500);
   setInterval(() => !busy && box.isConnected && box.style.display !== 'none' && draw().catch(() => {}), 5000);
+  // 📋 Nút "Copy thông tin công ty" trong bảng chi tiết 1 địa điểm (ngay trên dòng địa chỉ): tên, ngành, địa chỉ, SĐT, web, Plus code, MST (nếu đã tra), link Maps
+  const cpPhone = (p) => String(p || '').replace(/^\+84\s*/, '0').trim();
+  function cpInfo() {
+    const d = readDetail();
+    if (!d) return null;
+    const c = cache?.[d.id] || {};
+    const host = (() => {
+      try {
+        const u = new URL(d.web);
+        // Google bọc link web qua /url?q=… → lấy link thật
+        const real = u.hostname.includes('google.') && u.searchParams.get('q') ? new URL(u.searchParams.get('q')) : u;
+        return real.hostname.replace(/^www\./, '') + (real.pathname.length > 1 ? real.pathname : '');
+      } catch {
+        return '';
+      }
+    })();
+    const lines = [
+      d.name.toUpperCase(),
+      d.cat && `🏷 ${d.cat}`,
+      `📍 ${d.addr}`,
+      d.phone && `☎️ ${cpPhone(d.phone)}`,
+      host && `🌐 ${host}`,
+      (c.mst || c.legalName) && `🧾 MST ${c.mst || ''}${c.legalName && c.legalName.toLowerCase() !== d.name.toLowerCase() ? ` – ${c.legalName}` : ''}`,
+      d.plus && `➕ ${d.plus}`,
+      `🗺 ${d.url}`,
+    ].filter(Boolean);
+    return lines.join('\n');
+  }
+  setInterval(() => {
+    try {
+      const a = document.querySelector('button[data-item-id="address"]');
+      let b = document.getElementById('dg-cpinfo');
+      if (!a || !/\/maps\/place\//.test(location.pathname)) return b?.remove();
+      const item = a.closest('.RcCsl') || a.parentElement;
+      if (b && b.nextElementSibling === item) return;
+      b?.remove();
+      b = document.createElement('div');
+      b.id = 'dg-cpinfo';
+      b.style.cssText = 'padding:6px 24px 2px';
+      b.innerHTML = '<button type="button" title="Copy tên, địa chỉ, SĐT, website, MST, link Google Maps của công ty này" style="cursor:pointer;border:1px solid #93c5fd;background:#eff6ff;color:#1d4ed8;border-radius:999px;padding:5px 14px;font:700 13px Roboto,Arial,sans-serif">📋 Copy thông tin công ty</button>';
+      b.querySelector('button').addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        const t = cpInfo();
+        if (!t) return (btn.textContent = '⚠️ Chưa đọc được thông tin – thử lại');
+        try {
+          await navigator.clipboard.writeText(t);
+          btn.textContent = '✅ Đã copy';
+        } catch {
+          btn.textContent = '⚠️ Không copy được';
+        }
+        setTimeout(() => (btn.textContent = '📋 Copy thông tin công ty'), 2000);
+      });
+      item.before(b);
+    } catch {}
+  }, 1000);
 })();
