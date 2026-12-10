@@ -377,6 +377,22 @@
     }
     return out.flexo.length || out.offset.length ? out : undefined;
   }
+  // Số lớp lớn nhất của các sản phẩm: chữ "5 lớp" / "5L" trong dòng sản phẩm, hoặc kết cấu giấy N lớp (T140/X120/M110/X120/T140 → 5)
+  function plyOf(products) {
+    if (!Array.isArray(products) || !products.length) return undefined;
+    const strings = (o, depth = 0) =>
+      !o || typeof o !== 'object' || depth > 2 ? [] : Object.values(o).flatMap((v) => (typeof v === 'string' ? [v] : typeof v === 'number' ? [] : strings(v, depth + 1)));
+    let best = 0;
+    for (const p of products) {
+      if (p?.isDeleted) continue;
+      for (const k of ['numberOfLayer', 'layer', 'layers', 'ply', 'soLop']) if (Number(p?.[k]) >= 2 && Number(p[k]) <= 9) best = Math.max(best, Number(p[k]));
+      for (const t of strings(p)) {
+        for (const m of t.matchAll(/\b([2-7])\s*(?:lớp|lop|ply)\b/gi)) best = Math.max(best, Number(m[1]));
+        for (const m of t.matchAll(/(?:[A-Z][A-Z0-9]{1,7}_)?(?:\*|[A-Z*]{1,2}\d{2,3})(?:\/(?:\*|[A-Z*]{1,2}\d{2,3})){1,6}/g)) best = Math.max(best, m[0].split('/').length);
+      }
+    }
+    return best || undefined;
+  }
   const slimQuote = (o) => ({
     id: o.id,
     code: o.code,
@@ -400,6 +416,7 @@
     kindShare: kindShareOf(o.opportunityProducts),
     kindVat: kindVatOf(o.opportunityProducts),
     pkinds: prodKindsOf(o.opportunityProducts),
+    ply: plyOf(o.opportunityProducts),
     kindSup: kindSupOf(o.opportunityProducts),
     // NVKD = người phụ trách khách (cột Sale của ERP); creator = người tạo báo giá
     staff: person(saleOf(o)?.v || o.staff),

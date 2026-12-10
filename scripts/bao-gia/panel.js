@@ -5856,6 +5856,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
     ['fresh', '🆕', 'Mới tạo 7 ngày', '#0891b2', (q) => !!q.createdAt && hoursSince(q.createdAt) < 7 * 24],
     ['prio', '🔥', 'Ưu tiên', '#ea580c', (q, c) => renderCtx.hotSet?.has(q.id) && !CLOSED.has(q.quoteStatus) && !hasOrderFull(q, c) && !cancelInfo(c)],
     ['flexo', '', 'F', '#2563eb', (q) => (q.kinds || []).includes('flexo')],
+    ['ply5', '🧱', '5 lớp', '#c2410c', (q) => isPly5(q)],
     ['offset', '', 'O', '#9333ea', (q) => (q.kinds || (q.offset ? ['offset'] : [])).includes('offset') || ttLinksQ(q).length > 0],
     ['bossok', '<span style="display:inline-block;animation:dgLuckySpin 2.4s ease-in-out infinite">⭐</span>', 'Lấy đơn', '#16a34a', (q, c) => bossOkInfo(q, c)],
     ['lendon', '<span style="display:inline-block;animation:dgLdCart 1.2s ease-in-out infinite">🛒</span>', 'Lên đơn', '#ea580c', (q, c) => lenDonInfo(q, c)],
@@ -12586,9 +12587,12 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
     return k.includes('offset') && k.includes('flexo') ? 'both' : k.includes('offset') ? 'offset' : k.includes('flexo') ? 'flexo' : null;
   };
   const KIND_LABEL = { flexo: 'F', offset: 'O', both: 'F+O' }; // ký hiệu ngắn: F = Flexo, O = Offset
+  // 🧱 Báo giá có sản phẩm 5 lớp (số lớp đọc từ sản phẩm; chưa có dữ liệu sản phẩm → đọc tên báo giá "… 5 lớp …")
+  const isPly5 = (q) => !!q && (q.ply >= 5 || (!q.ply && /\b5\s*(?:lớp|lop)\b/i.test(q.name || '')));
+  const ply5Tag = (q) => (isPly5(q) ? ` <span class="pkd" title="Báo giá có sản phẩm 5 lớp${q.ply ? ` (${q.ply} lớp)` : ''}" style="color:#7c2d12;border-color:#ea580c88;background:linear-gradient(90deg,#fed7aa,#fde68a);box-shadow:0 0 0 1px #fff inset">🧱 5 lớp</span>` : '');
   const kindTag = (q) => {
     const k = kindOf(q);
-    return (k ? ` <span class="knd ${k}" title="${{ flexo: 'Flexo', offset: 'Offset', both: 'Flexo + Offset' }[k]}">${KIND_LABEL[k]}</span>` : '') + prodTags(q);
+    return (k ? ` <span class="knd ${k}" title="${{ flexo: 'Flexo', offset: 'Offset', both: 'Flexo + Offset' }[k]}">${KIND_LABEL[k]}</span>` : '') + ply5Tag(q) + prodTags(q);
   };
 
   // "Đang bán (X%)" từ bảng chiết giá Offset (Ctrl+Shift+G) – thấp nhất trong các sản phẩm của báo giá
