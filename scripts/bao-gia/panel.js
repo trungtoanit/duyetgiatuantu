@@ -20929,6 +20929,9 @@ ${zero.length ? `<div style="margin:12px 24px 0;padding:14px;border-radius:16px;
     if (SITE.key !== 'daiduong' || !/^\/(co-hoi|bao-gia)\/update\/\d+/.test(location.pathname)) return;
     const head = document.querySelector('.ant-page-header');
     if (!head) return;
+    // Trang báo giá / cơ hội: .ant-page-header bọc CẢ trang (tiêu đề + toàn bộ form) → đặt sau nó là rơi xuống tận cuối trang.
+    // Đặt ngay sau hàng tiêu đề (.ant-page-header-heading), trước phần nội dung.
+    const anchor = head.querySelector(':scope > .ant-page-header-heading') || head;
     const seen = new Map();
     for (const c of document.querySelectorAll('.ant-comment')) {
       const content = c.querySelector(':scope > .ant-comment-inner > .ant-comment-content');
@@ -20948,7 +20951,7 @@ ${zero.length ? `<div style="margin:12px 24px 0;padding:14px;border-radius:16px;
     const list = [...seen.values()];
     const sig = list.map((x) => `${x.u}|${x.desc}|${x.who}|${x.when}`).join('\n');
     if (!list.length) return box?.remove();
-    if (box && box.dataset.sig === sig && head.nextElementSibling === box) return;
+    if (box && box.dataset.sig === sig && anchor.nextElementSibling === box) return;
     if (!box) {
       box = document.createElement('div');
       box.id = 'dg-ttlinks';
@@ -20969,7 +20972,7 @@ ${zero.length ? `<div style="margin:12px 24px 0;padding:14px;border-radius:16px;
     box.innerHTML = `<div style="font-weight:800;color:#b91c1c;margin-bottom:4px">🔗 Hàng Offset – link Tuấn Tú trong bình luận (${list.length})</div>${list
       .map((x, i) => `<div style="display:flex;gap:8px;align-items:baseline;padding:2px 0;flex-wrap:wrap"><a href="${esc(x.u)}" target="_blank" rel="noopener" style="font-weight:800;color:#dc2626;white-space:nowrap">🟥 ${esc(ttShort(x.u))} ↗</a><span style="color:#334155;flex:1;min-width:200px">${esc(x.desc.slice(0, 140))}</span><span style="color:#94a3b8;font-size:12px;white-space:nowrap">${esc(x.who)}${x.when ? ` · ${esc(x.when)}` : ''}</span><a href="#" data-tt-go="${i}" title="Cuộn tới bình luận" style="text-decoration:none">💬</a></div>`)
       .join('')}`;
-    if (head.nextElementSibling !== box) head.after(box);
+    if (anchor.nextElementSibling !== box) anchor.after(box);
   }
   // ---------- 🔗 Đại Dương: luồng bình luận có link Tuấn Tú → đưa lên đầu danh sách bình luận ----------
   // Trang báo giá / cơ hội: CRM xếp các dòng hệ thống ("… lên đơn hàng với giá trị …") và bình luận mới hơn lên trên → phải cuộn mới thấy link.
