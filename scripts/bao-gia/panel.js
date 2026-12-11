@@ -20974,48 +20974,88 @@ ${zero.length ? `<div style="margin:12px 24px 0;padding:14px;border-radius:16px;
       .join('')}`;
     if (anchor.nextElementSibling !== box) anchor.after(box);
   }
-  // ---------- 💬 Đại Dương › trang báo giá: bình luận của CHÍNH báo giá đang mở nằm trên, bình luận của báo giá khác xuống dưới ----------
-  // CRM gộp bình luận mọi báo giá cùng khách vào 1 danh sách xếp theo thời gian → mở BG này mà dòng đầu lại là bình luận của BG khác, dễ đọc nhầm.
-  // Luồng của báo giá khác = nhãn mã BG cạnh tên người viết khác mã báo giá đang mở (nhãn của báo giá khác có link /bao-gia/update/<id>; của chính nó thì không).
-  // Luồng không có nhãn (dòng hệ thống "… lên đơn hàng với giá trị …") để nguyên ở trên. Giữ thứ tự CRM trong từng nhóm; chỉ đổi chỗ hiển thị.
+  // ---------- 💬 Đại Dương › trang báo giá: bình luận của CHÍNH báo giá đang mở lên đầu danh sách bình luận ----------
+  // CRM gộp bình luận mọi báo giá cùng khách vào 1 danh sách xếp theo thời gian và chỉ tải 5 luồng mới nhất (nút "Thêm nữa" tải tiếp 5 luồng):
+  // khách có nhiều đơn thì 5 luồng đầu toàn dòng hệ thống "… lên đơn hàng với giá trị …" / bình luận của báo giá khác, bình luận của báo giá đang mở nằm sâu bên dưới.
+  // → chưa thấy luồng nào của báo giá đang mở thì tự bấm "Thêm nữa" (nút của CRM, chỉ đọc; tối đa OC_MAX lần cho 1 lần mở trang) tới khi thấy,
+  //   rồi xếp: luồng của báo giá này → luồng không nhãn (dòng hệ thống) → vạch ngăn → luồng của báo giá khác. Giữ thứ tự CRM trong từng nhóm; chỉ đổi chỗ hiển thị.
+  // Nhận biết: nhãn mã BG cạnh tên người viết – của báo giá khác thì nhãn có link /bao-gia/update/<id>, của chính báo giá đang mở thì không.
+  const OC_MAX = 20;
+  const ocLoad = { id: '', clicks: 0, n: 0, at: 0 };
   function ownCmtFirst() {
     const pageId = (location.pathname.match(/^\/bao-gia\/update\/(\d+)/) || [])[1];
     if (SITE.key !== 'daiduong' || !pageId) return;
+    if (ocLoad.id !== pageId) Object.assign(ocLoad, { id: pageId, clicks: 0, n: 0, at: 0 });
     const curCode = ((document.querySelector('.ant-page-header-heading-title')?.textContent || '').match(/#?(BG\d+)/) || [])[1] || '';
-    const otherCode = (x) => {
+    // → ['own' | 'other' | '', mã BG]
+    const kindOf = (x) => {
       const root = x.matches('.ant-comment') ? x : x.querySelector('.ant-comment');
       const tag = [...(root?.querySelectorAll(':scope > .ant-comment-inner > .ant-comment-content > .ant-comment-content-author .ant-tag') || [])].find((t) => /^BG\d+$/.test(t.textContent.trim()));
-      if (!tag) return '';
+      if (!tag) return ['', ''];
       const code = tag.textContent.trim();
       const id = (((tag.closest('a') || tag.querySelector('a'))?.getAttribute('href') || '').match(/\/bao-gia\/update\/(\d+)/) || [])[1];
-      return (id ? id !== pageId : !!curCode && code !== curCode) ? code : '';
+      return [(id ? id !== pageId : !!curCode && code !== curCode) ? 'other' : 'own', code];
     };
     for (const ul of document.querySelectorAll('ul.ant-list-items')) {
       if (ul.closest('#dg-root, .ant-modal-wrap')) continue;
-      let sep = ul.querySelector(':scope > [data-dg-ocsep]');
-      const items = [...ul.children].filter((x) => x !== sep);
-      if (!items.length || !items.every((x) => x.matches('.ant-comment') || x.querySelector('.ant-comment'))) { sep?.remove(); continue; }
-      const codes = new Map(items.map((x) => [x, otherCode(x)]));
-      const others = items.filter((x) => codes.get(x));
-      if (!others.length) { sep?.remove(); delete ul.dataset.dgOcMoved; continue; }
-      // CRM vẽ lại / thêm bình luận mới → thứ tự lệch → xếp lại (thứ tự đã đúng thì không đụng vào DOM)
-      if ([...items.filter((x) => !codes.get(x)), ...others].some((x, i) => items[i] !== x)) {
-        for (const x of others) ul.append(x);
-        ul.dataset.dgOcMoved = '1';
+      for (const o of ul.querySelectorAll(':scope > [data-dg-ocsep], :scope > [data-dg-ttcsep]')) o.remove(); // vạch của bản cũ
+      const mine = [...ul.querySelectorAll(':scope > [data-dg-oc]')];
+      const items = [...ul.children].filter((x) => !x.hasAttribute('data-dg-oc'));
+      if (!items.length || !items.every((x) => x.matches('.ant-comment') || x.querySelector('.ant-comment'))) { mine.forEach((m) => m.remove()); continue; }
+      const kinds = new Map(items.map((x) => [x, kindOf(x)]));
+      const own = items.filter((x) => kinds.get(x)[0] === 'own');
+      const others = items.filter((x) => kinds.get(x)[0] === 'other');
+      const rest = items.filter((x) => !kinds.get(x)[0]);
+      // CRM vẽ lại / tải thêm → thứ tự lệch → xếp lại (thứ tự đã đúng thì không đụng vào DOM)
+      const want = [...own, ...rest, ...others];
+      if (want.some((x, i) => items[i] !== x)) {
+        if (own.some((x, i) => items[i] !== x)) ul.dataset.dgOcOwn = '1';
+        if (others.some((x, i) => items[items.length - others.length + i] !== x)) ul.dataset.dgOcOther = '1';
+        for (const x of want) ul.append(x);
       }
-      if (!sep) {
-        sep = document.createElement('li');
-        sep.setAttribute('data-dg-ocsep', '1');
-        sep.setAttribute('style', 'list-style:none;margin:8px 0;padding:4px 12px;background:#eff6ff;color:#1d4ed8;font-size:12px;font-weight:700;line-height:1.5;border-top:2px dashed #93c5fd;border-bottom:2px dashed #93c5fd');
-        sep.title = 'CRM gộp bình luận của mọi báo giá cùng khách vào 1 danh sách. Extension chỉ đổi chỗ hiển thị, không ẩn hay sửa bình luận nào.';
+      // Chưa thấy luồng nào của báo giá đang mở → tự bấm "Thêm nữa" của CRM
+      const list = ul.closest('.ant-list');
+      const more = [...(list?.querySelectorAll('button') || [])].find((b) => !ul.contains(b) && /^\s*Thêm nữa\s*$/i.test(b.textContent || ''));
+      if (items.length < ocLoad.n) ocLoad.clicks = 0; // CRM tải lại danh sách từ đầu (vd. vừa gửi bình luận)
+      ocLoad.n = items.length;
+      let stat = '';
+      if (!own.length && curCode) {
+        if (more && ocLoad.clicks < OC_MAX) {
+          const busy = more.disabled || more.classList.contains('ant-btn-loading') || !!list.querySelector('.ant-spin-spinning');
+          if (!busy && Date.now() - ocLoad.at > 1200) {
+            ocLoad.clicks++;
+            ocLoad.at = Date.now();
+            more.click();
+          }
+          stat = `⏳ Đang tải thêm bình luận để tìm bình luận của ${esc(curCode)}… (đã tải ${items.length} luồng – CRM gộp bình luận mọi báo giá cùng khách, mỗi lần chỉ tải 5 luồng mới nhất)`;
+        } else if (more) stat = `🔎 Chưa thấy bình luận nào của ${esc(curCode)} trong ${items.length} luồng mới nhất của khách – bấm «Thêm nữa» ở cuối danh sách để tải tiếp`;
+        else stat = `ℹ️ ${esc(curCode)} chưa có bình luận riêng – ${items.length} luồng bên dưới là dòng hệ thống hoặc bình luận của báo giá khác cùng khách`;
       }
-      if (others[0].previousElementSibling !== sep) others[0].before(sep);
-      const list = [...new Set(others.map((x) => codes.get(x)))];
-      const h = `⬇️ Từ đây trở xuống: ${others.length} luồng bình luận của <span style="color:#b91c1c">báo giá khác</span> cùng khách (${esc(list.slice(0, 6).join(', '))}${list.length > 6 ? '…' : ''}) – không phải của ${esc(curCode || 'báo giá này')}${ul.dataset.dgOcMoved ? ' <span style="font-weight:500;color:#64748b;margin-left:8px">extension đã xếp xuống dưới</span>' : ''}`;
-      if (sep.dataset.h !== h) {
-        sep.dataset.h = h;
-        sep.innerHTML = h;
-      }
+      const CSS = { stat: 'background:#fffbeb;color:#92400e;border-color:#fcd34d', own: 'background:#f0fdf4;color:#15803d;border-color:#86efac', other: 'background:#eff6ff;color:#1d4ed8;border-color:#93c5fd' };
+      const setSep = (k, show, html, place) => {
+        let el = mine.find((m) => m.dataset.dgOc === k);
+        if (!show) return el?.remove();
+        if (!el) {
+          el = document.createElement('li');
+          el.dataset.dgOc = k;
+          el.setAttribute('style', `list-style:none;margin:8px 0;padding:4px 12px;font-size:12px;font-weight:700;line-height:1.5;border-top:2px dashed;border-bottom:2px dashed;${CSS[k]}`);
+          el.title = 'CRM gộp bình luận của mọi báo giá cùng khách vào 1 danh sách. Extension chỉ đổi chỗ hiển thị, không ẩn hay sửa bình luận nào.';
+        }
+        place(el);
+        if (el.dataset.h !== html) {
+          el.dataset.h = html;
+          el.innerHTML = html;
+        }
+      };
+      const before = (node) => (el) => { if (node.previousElementSibling !== el) node.before(el); };
+      const codes = [...new Set(others.map((x) => kinds.get(x)[1]))];
+      setSep('other', others.length > 0, `⬇️ Từ đây trở xuống: ${others.length} luồng bình luận của <span style="color:#b91c1c">báo giá khác</span> cùng khách (${esc(codes.slice(0, 6).join(', '))}${codes.length > 6 ? '…' : ''}) – không phải của ${esc(curCode || 'báo giá này')}${ul.dataset.dgOcOther ? ' <span style="font-weight:500;color:#64748b;margin-left:8px">extension đã xếp xuống dưới</span>' : ''}`, others.length ? before(others[0]) : null);
+      const afterOwn = rest[0] || others[0];
+      setSep('own', own.length > 0 && !!afterOwn && !!ul.dataset.dgOcOwn, `⬆️ ${own.length} luồng bình luận của ${esc(curCode)} – extension đưa lên đầu <span style="font-weight:500;color:#64748b;margin-left:8px">⬇️ bên dưới là dòng hệ thống / báo giá khác theo thứ tự của CRM</span>`, (el) => {
+        const ref = mine.find((m) => m.dataset.dgOc === 'other' && m.nextElementSibling === afterOwn) || afterOwn;
+        if (ref.previousElementSibling !== el) ref.before(el);
+      });
+      setSep('stat', !!stat, stat, (el) => { if (ul.firstElementChild !== el) ul.prepend(el); });
     }
   }
   if (IS_TOP && SITE.key === 'daiduong') setInterval(() => { try { ttLinksMount(); ownCmtFirst(); } catch (e) { console.warn('[DG] link Tuấn Tú:', e.message); } }, 1500);
