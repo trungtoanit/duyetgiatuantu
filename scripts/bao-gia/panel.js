@@ -18233,6 +18233,8 @@ ${scen ? `<div class="gp-box"><div class="gp-bh">Kịch bản đổi giấy – 
   let gtAngryBusy = false;
   async function injectGtAngry() {
     if (!IS_TOP || gtAngryBusy || !document.body) return;
+    // Trang Tuấn Tú (sale.tuantu.com.vn): ẩn hẳn bảng "Kế toán đang nổi giận"
+    if (SITE.key === 'tuantu') return document.getElementById('dg-gt-angry')?.remove();
     gtAngryBusy = true;
     try {
       const meObj = await kvGet('me');
