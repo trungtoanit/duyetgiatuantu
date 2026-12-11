@@ -20974,42 +20974,51 @@ ${zero.length ? `<div style="margin:12px 24px 0;padding:14px;border-radius:16px;
       .join('')}`;
     if (anchor.nextElementSibling !== box) anchor.after(box);
   }
-  // ---------- 🔗 Đại Dương: luồng bình luận có link Tuấn Tú → đưa lên đầu danh sách bình luận ----------
-  // Trang báo giá / cơ hội: CRM xếp các dòng hệ thống ("… lên đơn hàng với giá trị …") và bình luận mới hơn lên trên → phải cuộn mới thấy link.
-  // Giữ thứ tự CRM trong từng nhóm (luồng = bình luận gốc + các trả lời). Có dời chỗ thì thêm vạch ngăn ghi rõ – chỉ đổi chỗ hiển thị, không sửa gì trong CRM.
-  const TT_LINK_ONE = /https?:\/\/sale\.tuantu\.com\.vn\//i;
-  function ttCmtTop() {
-    if (SITE.key !== 'daiduong' || !/^\/(co-hoi|bao-gia)\/update\/\d+/.test(location.pathname)) return;
+  // ---------- 💬 Đại Dương › trang báo giá: bình luận của CHÍNH báo giá đang mở nằm trên, bình luận của báo giá khác xuống dưới ----------
+  // CRM gộp bình luận mọi báo giá cùng khách vào 1 danh sách xếp theo thời gian → mở BG này mà dòng đầu lại là bình luận của BG khác, dễ đọc nhầm.
+  // Luồng của báo giá khác = nhãn mã BG cạnh tên người viết khác mã báo giá đang mở (nhãn của báo giá khác có link /bao-gia/update/<id>; của chính nó thì không).
+  // Luồng không có nhãn (dòng hệ thống "… lên đơn hàng với giá trị …") để nguyên ở trên. Giữ thứ tự CRM trong từng nhóm; chỉ đổi chỗ hiển thị.
+  function ownCmtFirst() {
+    const pageId = (location.pathname.match(/^\/bao-gia\/update\/(\d+)/) || [])[1];
+    if (SITE.key !== 'daiduong' || !pageId) return;
+    const curCode = ((document.querySelector('.ant-page-header-heading-title')?.textContent || '').match(/#?(BG\d+)/) || [])[1] || '';
+    const otherCode = (x) => {
+      const root = x.matches('.ant-comment') ? x : x.querySelector('.ant-comment');
+      const tag = [...(root?.querySelectorAll(':scope > .ant-comment-inner > .ant-comment-content > .ant-comment-content-author .ant-tag') || [])].find((t) => /^BG\d+$/.test(t.textContent.trim()));
+      if (!tag) return '';
+      const code = tag.textContent.trim();
+      const id = (((tag.closest('a') || tag.querySelector('a'))?.getAttribute('href') || '').match(/\/bao-gia\/update\/(\d+)/) || [])[1];
+      return (id ? id !== pageId : !!curCode && code !== curCode) ? code : '';
+    };
     for (const ul of document.querySelectorAll('ul.ant-list-items')) {
       if (ul.closest('#dg-root, .ant-modal-wrap')) continue;
-      let sep = ul.querySelector(':scope > [data-dg-ttcsep]');
+      let sep = ul.querySelector(':scope > [data-dg-ocsep]');
       const items = [...ul.children].filter((x) => x !== sep);
       if (!items.length || !items.every((x) => x.matches('.ant-comment') || x.querySelector('.ant-comment'))) { sep?.remove(); continue; }
-      const hasTT = (x) => [...x.querySelectorAll('.ant-comment-content-detail')].some((d) => TT_LINK_ONE.test(d.textContent || '') || [...d.querySelectorAll('a[href]')].some((a) => TT_LINK_ONE.test(a.getAttribute('href') || '')));
-      const top = items.filter(hasTT);
-      const first = items.find((x) => !top.includes(x));
-      if (!top.length || !first) { sep?.remove(); delete ul.dataset.dgTtMoved; continue; }
-      // CRM vẽ lại / thêm bình luận mới → thứ tự lệch → dời lại (thứ tự đã đúng thì không đụng vào DOM)
-      if ([...top, ...items.filter((x) => !top.includes(x))].some((x, i) => items[i] !== x)) {
-        for (const x of top) first.before(x);
-        ul.dataset.dgTtMoved = '1';
+      const codes = new Map(items.map((x) => [x, otherCode(x)]));
+      const others = items.filter((x) => codes.get(x));
+      if (!others.length) { sep?.remove(); delete ul.dataset.dgOcMoved; continue; }
+      // CRM vẽ lại / thêm bình luận mới → thứ tự lệch → xếp lại (thứ tự đã đúng thì không đụng vào DOM)
+      if ([...items.filter((x) => !codes.get(x)), ...others].some((x, i) => items[i] !== x)) {
+        for (const x of others) ul.append(x);
+        ul.dataset.dgOcMoved = '1';
       }
-      if (!ul.dataset.dgTtMoved) { sep?.remove(); continue; } // CRM vốn đã xếp các luồng này ở đầu → không có gì bị dời, không cần vạch
       if (!sep) {
         sep = document.createElement('li');
-        sep.setAttribute('data-dg-ttcsep', '1');
-        sep.setAttribute('style', 'list-style:none;margin:6px 0;padding:3px 12px;background:#fef2f2;color:#b91c1c;font-size:12px;font-weight:700;line-height:1.5;border-top:2px dashed #fca5a5;border-bottom:2px dashed #fca5a5');
-        sep.title = 'Extension chỉ đổi chỗ các bình luận trên trang này, không ẩn hay sửa bình luận nào';
+        sep.setAttribute('data-dg-ocsep', '1');
+        sep.setAttribute('style', 'list-style:none;margin:8px 0;padding:4px 12px;background:#eff6ff;color:#1d4ed8;font-size:12px;font-weight:700;line-height:1.5;border-top:2px dashed #93c5fd;border-bottom:2px dashed #93c5fd');
+        sep.title = 'CRM gộp bình luận của mọi báo giá cùng khách vào 1 danh sách. Extension chỉ đổi chỗ hiển thị, không ẩn hay sửa bình luận nào.';
       }
-      if (first.previousElementSibling !== sep) first.before(sep);
-      const h = `⬆️ ${top.length} luồng bình luận có link Tuấn Tú (hàng Offset) – extension đưa lên đầu <span style="font-weight:500;color:#64748b;margin-left:10px">⬇️ từ đây trở xuống là thứ tự gốc của CRM</span>`;
+      if (others[0].previousElementSibling !== sep) others[0].before(sep);
+      const list = [...new Set(others.map((x) => codes.get(x)))];
+      const h = `⬇️ Từ đây trở xuống: ${others.length} luồng bình luận của <span style="color:#b91c1c">báo giá khác</span> cùng khách (${esc(list.slice(0, 6).join(', '))}${list.length > 6 ? '…' : ''}) – không phải của ${esc(curCode || 'báo giá này')}${ul.dataset.dgOcMoved ? ' <span style="font-weight:500;color:#64748b;margin-left:8px">extension đã xếp xuống dưới</span>' : ''}`;
       if (sep.dataset.h !== h) {
         sep.dataset.h = h;
         sep.innerHTML = h;
       }
     }
   }
-  if (IS_TOP && SITE.key === 'daiduong') setInterval(() => { try { ttLinksMount(); ttCmtTop(); } catch (e) { console.warn('[DG] link Tuấn Tú:', e.message); } }, 1500);
+  if (IS_TOP && SITE.key === 'daiduong') setInterval(() => { try { ttLinksMount(); ownCmtFirst(); } catch (e) { console.warn('[DG] link Tuấn Tú:', e.message); } }, 1500);
 
   // ---------- 🤝 Bàn giao khách cho Liên / Phương (Tuấn Tú) ----------
   // Trang cơ hội / báo giá: nút cạnh tên NVKD ở tiêu đề "(Đoàn Thị Hương)" → bấm tên (CRM mở hộp "Bàn giao khách hàng")
