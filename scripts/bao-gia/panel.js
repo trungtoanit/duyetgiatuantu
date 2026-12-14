@@ -24162,6 +24162,7 @@ ${zero.length ? `<div style="margin:12px 24px 0;padding:14px;border-radius:16px;
       ${admin ? await zipCard() : ''}
       ${admin ? `<div class="sx-perm">${await permsCard(quotes)}</div>` : ''}
       <div class="muted ct-note">🔐 Khoá API, Supabase, mật khẩu nhóm và số dư Anthropic nhập trong popup của extension (biểu tượng trên thanh Chrome).</div>
+      ${admin && SITE.key === 'tuantu' ? await wlNote() : ''}
       ${admin ? `<div class="muted ct-note">🤖 AI của dự án trên máy này: <b data-ai-now>…</b> <button type="button" data-ai-cfg style="margin-left:6px;cursor:pointer;border:1px solid #c7d2fe;background:#eef2ff;color:#3730a3;border-radius:999px;padding:1px 10px;font:inherit;font-weight:700">⚙️ Cài OpenAI key</button><div data-ai-log></div></div>` : ''}</div>`;
   }
 
@@ -25872,6 +25873,86 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
     if (Date.now() >= reloadAt) location.reload();
   }
   if (IS_TOP) setInterval(() => checkScriptVersion().catch(() => {}), 10000);
+
+  // ---------- 🌐 Gửi nhãn báo giá lên website Phễu Tuấn Tú (data.baobidaiduong.com/pheutuantu) ----------
+  // Chỉ ở trang Tuấn Tú, trên máy đã nhập khoá API (kv 'webLblCfg' – lưu tại máy, KHÔNG đưa vào mã nguồn vì repo công khai).
+  // Dùng đúng các nhãn đang hiện trên danh sách báo giá (CRM_F). Chỉ gửi phần thay đổi so với lần gửi trước (add / remove),
+  // nên nhãn bấm tay trên website không bị xoá. 5 nhãn tự động (F, O, 5 lớp, mới 7 ngày, chưa cho giá) website tự suy, không gửi.
+  const WL_URL = 'https://data.baobidaiduong.com/api/pheutuantu/quote';
+  const WL_MAP = { prio: 'uu_tien', bossok: 'lay_don', lendon: 'len_don', tgt: 'khach_cho_gia', buyer: 'thu_mua_pct', nobuyer: 'chua_cho_thu_mua', tmai: 'tmai', noreply: 'chua_phan_hoi', connect: 'ket_noi', promise: 'hua_len_don', sample: 'cat_mau', high: 'gia_cao', credit: 'xin_cong_no' };
+  const WL_NEW = 100; // xét 100 báo giá mới nhất + các báo giá đã từng gửi trong 60 ngày
+  const wlLabels = (q, c) => CRM_F.filter(([k, , , , f]) => WL_MAP[k] && f(q, c)).map(([k]) => WL_MAP[k]);
+  async function wlRun() {
+    const cfg = await kvGet('webLblCfg');
+    if (!cfg.key) return;
+    const { quotes, comments } = renderCtx;
+    // dữ liệu chưa nạp xong → không gửi (tránh gỡ nhầm nhãn)
+    if (!renderCtx.hotSet || !Object.keys(quotes || {}).length || !Object.keys(comments || {}).length) return;
+    const sent = await kvGet('webLblSent'); // id → { l: nhãn đã gửi, at } hoặc { miss: lúc website báo không có }
+    const now = Date.now();
+    const newest = Object.values(quotes).filter((q) => q?.id && q.code).sort((a, b) => b.id - a.id);
+    const list = newest.filter((q, i) => i < WL_NEW || (sent[q.id]?.l && now - sent[q.id].at < 60 * 864e5));
+    let ok = 0;
+    let miss = 0;
+    let err = '';
+    for (const q of list) {
+      const old = sent[q.id];
+      if (old?.miss && now - old.miss < 864e5) continue; // website chưa có báo giá này: mai thử lại
+      const want = wlLabels(q, comments[q.id]);
+      const prev = old?.l || [];
+      const add = want.filter((x) => !prev.includes(x));
+      const remove = prev.filter((x) => !want.includes(x));
+      if (!add.length && !remove.length) continue;
+      const r = await rawCall({ type: 'http', url: WL_URL, method: 'POST', headers: { authorization: `Bearer ${cfg.key}`, 'content-type': 'application/json' }, body: JSON.stringify({ quote_id: q.id, ...(add.length ? { add } : {}), ...(remove.length ? { remove } : {}) }) });
+      let d = {};
+      try { d = JSON.parse(r.text); } catch {}
+      if (r.ok && d.ok) {
+        ok++;
+        miss = 0;
+        await kvMerge('webLblSent', { [q.id]: { l: want, at: Date.now() } });
+      } else if (r.status === 404 && d.message === 'quote_not_found') {
+        await kvMerge('webLblSent', { [q.id]: { miss: Date.now() } });
+        if (++miss >= 5) break; // các báo giá cũ hơn website cũng không có (mỗi lần hỏi website phải đồng bộ lại → đừng hỏi dồn)
+      } else {
+        err = d.message === 'invalid_api_key' ? 'sai khoá API' : d.message || `HTTP ${r.status}`;
+        break;
+      }
+      await sleep(300);
+    }
+    await call({ type: 'kv.set', key: 'webLblStat', value: { at: Date.now(), ok, err, total: Object.values(await kvGet('webLblSent')).filter((x) => x?.l).length } });
+  }
+  async function wlTick() {
+    if (!navigator.locks) return;
+    // mở nhiều tab CRM: chỉ 1 tab gửi
+    await navigator.locks.request('dgWebLabels', { ifAvailable: true }, async (lock) => {
+      if (!lock) return;
+      try {
+        await wlRun();
+      } catch (e) {
+        await call({ type: 'kv.set', key: 'webLblStat', value: { ...(await kvGet('webLblStat')), at: Date.now(), err: String(e.message || e).slice(0, 120) } });
+      }
+    });
+  }
+  async function wlNote() {
+    const cfg = await kvGet('webLblCfg');
+    const st = await kvGet('webLblStat');
+    const t = !cfg.key ? 'chưa nhập khoá API trên máy này – chưa gửi' : `${st.err ? `⚠️ ${st.err}` : st.at ? `✅ ${st.total || 0} báo giá đã gửi nhãn` : 'đang chờ lượt gửi đầu tiên'}${st.at ? ` · kiểm tra lúc ${new Date(st.at).toLocaleTimeString('vi-VN')}` : ''}`;
+    return `<div class="muted ct-note">🌐 Gửi nhãn báo giá lên website Phễu Tuấn Tú: <b>${esc(t)}</b> <button type="button" data-wl-cfg style="margin-left:6px;cursor:pointer;border:1px solid #99f6e4;background:#f0fdfa;color:#0f766e;border-radius:999px;padding:1px 10px;font:inherit;font-weight:700">🔑 ${cfg.key ? 'Đổi' : 'Nhập'} khoá API</button></div>`;
+  }
+  if (IS_TOP && SITE.key === 'tuantu') {
+    document.addEventListener('click', async (e) => {
+      if (!e.composedPath().some((n) => n.matches?.('[data-wl-cfg]'))) return;
+      e.preventDefault();
+      const cur = await kvGet('webLblCfg');
+      const k = prompt(`Khoá API website Phễu Tuấn Tú (chỉ lưu trên máy này)\n${cur.key ? `Đang dùng: …${cur.key.slice(-4)} · để trống rồi OK = ngừng gửi` : 'Nhập xong extension tự gửi nhãn, sau đó mỗi phút gửi phần thay đổi'}`, '');
+      if (k == null) return;
+      await call({ type: 'kv.set', key: 'webLblCfg', value: { key: k.trim() } });
+      await call({ type: 'kv.set', key: 'webLblStat', value: {} });
+      render();
+      wlTick().then(render, () => {});
+    });
+    setInterval(() => wlTick().catch(() => {}), 60e3);
+  }
 
   // ---------- Trang đăng nhập ----------
   // Bị đăng xuất → CRM chuyển về /login: ẩn thẻ "Đang mở báo giá" và tự bấm "Đăng nhập" khi Chrome đã điền sẵn tài khoản.
