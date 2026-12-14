@@ -25895,21 +25895,33 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
     let ok = 0;
     let miss = 0;
     let err = '';
+    let stWait = 0; // trạng thái thất bại website chưa nhận
     for (const q of list) {
+      if (stWait >= 3 && q.quoteStatus === 'REJECT') continue; // website chưa hỗ trợ → đừng gọi dồn
       const old = sent[q.id];
-      if (old?.miss && now - old.miss < 864e5) continue; // website chưa có báo giá này: mai thử lại
-      const want = wlLabels(q, comments[q.id]);
+      if (old?.miss && now - old.miss < 864e5) continue; // website không nhận báo giá này: mai thử lại
+      // ❌ Thất bại: gửi quote_status REJECT để website bỏ khỏi danh sách (không cần nhãn); mở lại thì gửi trạng thái mới + nhãn
+      const fail = q.quoteStatus === 'REJECT';
       const prev = old?.l || [];
+      const want = fail ? prev : wlLabels(q, comments[q.id]);
+      const st = fail !== (old?.st === 'REJECT') && q.quoteStatus ? q.quoteStatus : '';
       const add = want.filter((x) => !prev.includes(x));
       const remove = prev.filter((x) => !want.includes(x));
-      if (!add.length && !remove.length) continue;
-      const r = await rawCall({ type: 'http', url: WL_URL, method: 'POST', headers: { authorization: `Bearer ${cfg.key}`, 'content-type': 'application/json' }, body: JSON.stringify({ quote_id: q.id, ...(add.length ? { add } : {}), ...(remove.length ? { remove } : {}) }) });
+      if (!add.length && !remove.length && !st) continue;
+      const r = await rawCall({ type: 'http', url: WL_URL, method: 'POST', headers: { authorization: `Bearer ${cfg.key}`, 'content-type': 'application/json' }, body: JSON.stringify({ quote_id: q.id, ...(st ? { quote_status: st } : {}), ...(add.length ? { add } : {}), ...(remove.length ? { remove } : {}) }) });
       let d = {};
       try { d = JSON.parse(r.text); } catch {}
       if (r.ok && d.ok) {
         ok++;
         miss = 0;
-        await kvMerge('webLblSent', { [q.id]: { l: want, at: Date.now() } });
+        // chỉ ghi nhận đã gửi trạng thái khi website trả lại đúng trạng thái đó (bản website cũ bỏ qua trường này)
+        const stNow = st && d.quote?.quote_status === st ? st : old?.st;
+        if (st && stNow !== st) stWait++;
+        await kvMerge('webLblSent', { [q.id]: { l: want, at: Date.now(), ...(stNow ? { st: stNow } : {}) } });
+      } else if (d.message === 'other_brand') {
+        await kvMerge('webLblSent', { [q.id]: { miss: Date.now() } }); // khách Tường Long / Đại Dương / Hải Âu: website không nhận
+      } else if (st && d.message === 'nothing_to_update') {
+        stWait++; // website chưa hỗ trợ trạng thái: lượt sau gửi lại, vẫn gửi tiếp các báo giá khác
       } else if (r.status === 404 && d.message === 'quote_not_found') {
         await kvMerge('webLblSent', { [q.id]: { miss: Date.now() } });
         if (++miss >= 5) break; // các báo giá cũ hơn website cũng không có (mỗi lần hỏi website phải đồng bộ lại → đừng hỏi dồn)
@@ -25919,6 +25931,7 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
       }
       await sleep(300);
     }
+    if (!err && stWait) err = 'website chưa nhận trạng thái Thất bại';
     await call({ type: 'kv.set', key: 'webLblStat', value: { at: Date.now(), ok, err, total: Object.values(await kvGet('webLblSent')).filter((x) => x?.l).length } });
   }
   async function wlTick() {
