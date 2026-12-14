@@ -25880,7 +25880,17 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
   // nên nhãn bấm tay trên website không bị xoá. 5 nhãn tự động (F, O, 5 lớp, mới 7 ngày, chưa cho giá) website tự suy, không gửi.
   const WL_URL = 'https://data.baobidaiduong.com/api/pheutuantu/quote';
   const WL_MAP = { prio: 'uu_tien', bossok: 'lay_don', lendon: 'len_don', tgt: 'khach_cho_gia', buyer: 'thu_mua_pct', nobuyer: 'chua_cho_thu_mua', tmai: 'tmai', noreply: 'chua_phan_hoi', connect: 'ket_noi', promise: 'hua_len_don', sample: 'cat_mau', high: 'gia_cao', credit: 'xin_cong_no' };
-  const WL_NEW = 100; // xét 100 báo giá mới nhất + các báo giá đã từng gửi trong 60 ngày
+  const WL_NEW = 100; // xét 100 báo giá mới nhất + các báo giá đã từng gửi trong 60 ngày + danh sách website đang lấy (bên dưới)
+  // Website hiện 50 báo giá MỚI CẬP NHẬT (có cả mã cũ như BG19535) từ API công khai này → phải gửi nhãn cho đúng các mã đó
+  const WL_LIST = 'https://sale.tuantu.com.vn:8080/v1/public/quote';
+  async function wlWebIds() {
+    try {
+      const r = await rawCall({ type: 'http', url: WL_LIST });
+      return new Set((JSON.parse(r.text)?.data?.quotes || []).map((x) => Number(x.id)).filter(Boolean));
+    } catch {
+      return new Set(); // không lấy được thì vẫn gửi phần còn lại
+    }
+  }
   const wlLabels = (q, c) => CRM_F.filter(([k, , , , f]) => WL_MAP[k] && f(q, c)).map(([k]) => WL_MAP[k]);
   async function wlRun() {
     const cfg = await kvGet('webLblCfg');
@@ -25891,7 +25901,8 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
     const sent = await kvGet('webLblSent'); // id → { l: nhãn đã gửi, at } hoặc { miss: lúc website báo không có }
     const now = Date.now();
     const newest = Object.values(quotes).filter((q) => q?.id && q.code).sort((a, b) => b.id - a.id);
-    const list = newest.filter((q, i) => i < WL_NEW || (sent[q.id]?.l && now - sent[q.id].at < 60 * 864e5));
+    const web = await wlWebIds();
+    const list = newest.filter((q, i) => i < WL_NEW || web.has(Number(q.id)) || (sent[q.id]?.l && now - sent[q.id].at < 60 * 864e5));
     let ok = 0;
     let miss = 0;
     let err = '';
@@ -25899,7 +25910,7 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
     for (const q of list) {
       if (stWait >= 3 && q.quoteStatus === 'REJECT') continue; // website chưa hỗ trợ → đừng gọi dồn
       const old = sent[q.id];
-      if (old?.miss && now - old.miss < 864e5) continue; // website không nhận báo giá này: mai thử lại
+      if (old?.miss && old.mv === 2 && now - old.miss < 864e5) continue; // website không nhận báo giá này: mai thử lại
       // ❌ Thất bại: gửi quote_status REJECT để website bỏ khỏi danh sách (không cần nhãn); mở lại thì gửi trạng thái mới + nhãn
       const fail = q.quoteStatus === 'REJECT';
       const prev = old?.l || [];
@@ -25919,12 +25930,12 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
         if (st && stNow !== st) stWait++;
         await kvMerge('webLblSent', { [q.id]: { l: want, at: Date.now(), ...(stNow ? { st: stNow } : {}) } });
       } else if (d.message === 'other_brand') {
-        await kvMerge('webLblSent', { [q.id]: { miss: Date.now() } }); // khách Tường Long / Đại Dương / Hải Âu: website không nhận
+        await kvMerge('webLblSent', { [q.id]: { miss: Date.now(), mv: 2 } }); // khách Tường Long / Đại Dương / Hải Âu: website không nhận
       } else if (st && d.message === 'nothing_to_update') {
         stWait++; // website chưa hỗ trợ trạng thái: lượt sau gửi lại, vẫn gửi tiếp các báo giá khác
       } else if (r.status === 404 && d.message === 'quote_not_found') {
-        await kvMerge('webLblSent', { [q.id]: { miss: Date.now() } });
-        if (++miss >= 5) break; // các báo giá cũ hơn website cũng không có (mỗi lần hỏi website phải đồng bộ lại → đừng hỏi dồn)
+        await kvMerge('webLblSent', { [q.id]: { miss: Date.now(), mv: 2 } });
+        if (++miss >= 10) break; // mỗi mã không có website phải hỏi lại ERP → đừng hỏi dồn, phút sau gửi tiếp
       } else {
         err = d.message === 'invalid_api_key' ? 'sai khoá API' : d.message || `HTTP ${r.status}`;
         break;
