@@ -5868,7 +5868,8 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
     ['connect', '🔗', 'Kết nối', '#0e7490', (q, c) => !CLOSED.has(q.quoteStatus) && !q.hasOrder && !!connectInfo(q, c)],
     ['promise', '🤝', 'Hứa lên đơn', '#d97706', (q, c) => promiseInfo(q, c)],
     ['contract', '📝', 'Hợp đồng', '#0284c7', (q, c) => contractInfo(c)],
-    ['sample', '✂️', 'Cắt mẫu', '#db2777', (q, c) => sampleInfo(c)],
+    ['mksample', '🧪', 'Làm mẫu', '#be185d', (q, c) => makeSampleInfo(c)],
+    ['sample', '✂️', 'Cắt mẫu', '#db2777', (q, c) => cutSampleInfo(c)],
     ['high', '💸', 'Giá cao', '#ea580c', (q, c) => highPriceInfo(c)],
     ['credit', '🧾', 'Xin công nợ', '#0d9488', (q, c) => creditInfo(c)],
     ['nodep', '🚫', 'Chưa cọc', '#dc2626', (q, c) => noDepositInfo(c)],
@@ -12730,15 +12731,30 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
     (c?.threads || []).forEach(walk);
     return hit ? { at: hit.createdAt, by: hit.staff?.name, text: hit.text } : null;
   }
+  // 🧪 Làm mẫu: bình luận nói "làm mẫu" (làm 2 mẫu, làm thử mẫu, làm cái hàng mẫu…) – bỏ câu phủ định "không / khỏi (cần) làm mẫu" và "làm mẫu mã"
+  const MK_SAMPLE = /(?<![\p{L}])((?:không|ko|hông|khỏi|đừng)\s+(?:cần\s+|phải\s+|có\s+)?)?làm\s+(?:(?:thử|lại|cái|cho|khách|em|anh|chị|thêm|trước|hàng|\d+)\s+){0,3}mẫu(?![\p{L}])(\s+mã(?![\p{L}]))?/giu;
+  const nfcText = (t) => String(t?.text || '').normalize('NFC');
+  const lastSaid = (c, ok) => {
+    let hit = null;
+    const walk = (t) => {
+      if (ok(nfcText(t)) && (!hit || t.createdAt > hit.createdAt)) hit = t;
+      (t.children || []).forEach(walk);
+    };
+    (c?.threads || []).forEach(walk);
+    return hit ? { at: hit.createdAt, by: hit.staff?.name, text: hit.text } : null;
+  };
+  const makeSampleInfo = (c) => lastSaid(c, (x) => [...x.matchAll(MK_SAMPLE)].some((m) => !m[1] && !m[2]));
+  // riêng cắt / chạy / gửi / lấy mẫu… (không tính câu "làm mẫu" – đã có nhãn riêng)
+  const cutSampleInfo = (c) => lastSaid(c, (x) => SAMPLE_RE.test(x.replace(MK_SAMPLE, ' ')));
   // Báo giá đã thành đơn: có đơn Misa / dòng "lên đơn hàng" / đơn trong lịch sử mua hàng trỏ về báo giá này
   const isOrdered = (q, c) => CLOSED.has(q?.quoteStatus) || /^\s*SO\s*\d+/i.test(q?.name || '') || hasOrderFull(q, c);
   const hasOrderFull = (q, c) =>
     !!(q?.hasOrder || hasOrder(q, c) || (q?.customer?.id && renderCtx.orders?.[q.customer.id]?.orders?.some((o) => o.quote === q.code)));
   const sampleTag = (q, c) => {
-    const t = sampleInfo(c);
-    if (!t) return '';
+    const rows = [[makeSampleInfo(c), '🧪 Làm mẫu'], [cutSampleInfo(c), '✂️ Cắt mẫu']].filter(([t]) => t);
+    if (!rows.length) return '';
     const ordered = hasOrderFull(q, c);
-    return ` <span class="smp ${ordered ? 'ok' : ''}" title="${esc(`${t.by || ''}: ${t.text}`.slice(0, 300))}">✂️ Cắt mẫu${ordered ? ' → có đơn' : ''}</span>`;
+    return rows.map(([t, lb]) => ` <span class="smp ${ordered ? 'ok' : ''}" title="${esc(`${t.by || ''}: ${t.text}`.slice(0, 300))}">${lb}${ordered ? ' → có đơn' : ''}</span>`).join('');
   };
 
   // Khách đang làm hợp đồng
