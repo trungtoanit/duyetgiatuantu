@@ -25879,7 +25879,9 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
   // Dùng đúng các nhãn đang hiện trên danh sách báo giá (CRM_F). Chỉ gửi phần thay đổi so với lần gửi trước (add / remove),
   // nên nhãn bấm tay trên website không bị xoá. 5 nhãn tự động (F, O, 5 lớp, mới 7 ngày, chưa cho giá) website tự suy, không gửi.
   const WL_URL = 'https://data.baobidaiduong.com/api/pheutuantu/quote';
-  const WL_MAP = { prio: 'uu_tien', bossok: 'lay_don', lendon: 'len_don', tgt: 'khach_cho_gia', buyer: 'thu_mua_pct', nobuyer: 'chua_cho_thu_mua', tmai: 'tmai', noreply: 'chua_phan_hoi', connect: 'ket_noi', promise: 'hua_len_don', sample: 'cat_mau', high: 'gia_cao', credit: 'xin_cong_no' };
+  const WL_MAP = { prio: 'uu_tien', bossok: 'lay_don', tgt: 'khach_cho_gia', buyer: 'thu_mua_pct', nobuyer: 'chua_cho_thu_mua', tmai: 'tmai', noreply: 'chua_phan_hoi', connect: 'ket_noi', promise: 'hua_len_don', sample: 'cat_mau', high: 'gia_cao', credit: 'xin_cong_no' };
+  // KHÔNG gửi nhãn 'len_don': ở đây 🛒 chỉ là có người nhắn "lên đơn", website chỉ nhận đơn thật (gửi nhãn → 422 label_not_writable, hỏng cả lượt).
+  // Đơn thật = báo giá có mã DH… trên ERP → gửi quote_status SUCCESS (wlErp bên dưới).
   const WL_NEW = 100; // xét 100 báo giá mới nhất + các báo giá đã từng gửi trong 60 ngày + danh sách website đang lấy (bên dưới)
   // Website hiện 50 báo giá MỚI CẬP NHẬT (có cả mã cũ như BG19535) từ API công khai này → phải gửi nhãn cho đúng các mã đó
   const WL_LIST = 'https://sale.tuantu.com.vn:8080/v1/public/quote';
@@ -25890,6 +25892,18 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
     } catch {
       return new Set(); // không lấy được thì vẫn gửi phần còn lại
     }
+  }
+  // Đọc thẳng ERP: báo giá đã có mã đơn hàng (DH…) chưa, đang ở trạng thái nào. Nhớ 30 phút.
+  const wlErpMem = new Map(); // id → { at, code, qs }
+  async function wlErp(id) {
+    const r = await rawCall({ type: 'http', url: `${WL_LIST}/${id}` });
+    let d = null;
+    try { d = JSON.parse(r.text)?.data; } catch {}
+    if (Number(d?.id) !== Number(id)) return null;
+    const code = (d.misaOrders || []).filter((o) => o && !o.isDeleted && /^DH\d+/i.test(String(o.code || '').trim())).map((o) => String(o.code).trim()).pop() || '';
+    const v = { at: Date.now(), code, qs: d.quoteStatus || '' };
+    wlErpMem.set(Number(id), v);
+    return v;
   }
   const wlLabels = (q, c) => CRM_F.filter(([k, , , , f]) => WL_MAP[k] && f(q, c)).map(([k]) => WL_MAP[k]);
   // Tab CRM đang ẩn (vd. đang xem website) thì render() không chạy → renderCtx rỗng / cũ: tự nạp lại từ kho, 2 phút 1 lần
@@ -25921,16 +25935,30 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
     let miss = 0;
     let err = '';
     let bad = 0;
-    let stWait = 0; // trạng thái thất bại website chưa nhận
+    let stWait = 0; // trạng thái thất bại / lên đơn website chưa nhận
+    let asked = 0; // số báo giá đã hỏi ERP trong lượt này
     for (const q of list) {
-      if (stWait >= 3 && q.quoteStatus === 'REJECT') continue; // website chưa hỗ trợ → đừng gọi dồn
       const old = sent[q.id];
       if (old?.miss && old.mv === 2 && now - old.miss < 864e5) continue; // website không nhận báo giá này: mai thử lại
-      // ❌ Thất bại: gửi quote_status REJECT để website bỏ khỏi danh sách (không cần nhãn); mở lại thì gửi trạng thái mới + nhãn
-      const fail = q.quoteStatus === 'REJECT';
-      const prev = old?.l || [];
-      const want = fail ? prev : wlLabels(q, comments[q.id]);
-      const st = fail !== (old?.st === 'REJECT') && q.quoteStatus ? q.quoteStatus : '';
+      const was = ['REJECT', 'SUCCESS'].includes(old?.st) ? old.st : ''; // (CLOSED có cả APPROVE nên không dùng)
+      // 🧾 Có dấu hiệu đã lên đơn (hoặc đã gửi là lên đơn mà CRM báo khác, hoặc vừa rời danh sách ERP) → hỏi ERP mã DH cho chắc
+      let erp = null;
+      if (q.quoteStatus !== 'REJECT' && (was === 'SUCCESS' ? q.quoteStatus !== 'SUCCESS' : q.quoteStatus === 'SUCCESS' || hasOrderFull(q, comments[q.id]) || (old?.l && web.size && !web.has(Number(q.id))))) {
+        erp = wlErpMem.get(Number(q.id));
+        if (!erp || now - erp.at > 30 * 60e3) {
+          if (asked >= 20) continue; // đừng hỏi dồn ERP, phút sau làm tiếp
+          asked++;
+          erp = await wlErp(q.id).catch(() => null);
+          if (!erp) continue;
+        }
+      }
+      // ❌ Thất bại → REJECT · 🧾 đã có mã DH → SUCCESS: website bỏ khỏi danh sách (không cần nhãn);
+      // mở lại / huỷ đơn thì gửi trạng thái mới + nhãn
+      const closed = q.quoteStatus === 'REJECT' || erp?.qs === 'REJECT' ? 'REJECT' : erp ? (erp.code ? 'SUCCESS' : '') : was === 'SUCCESS' ? was : '';
+      if (closed && stWait >= 3) continue; // website chưa hỗ trợ → đừng gọi dồn
+      const prev = (old?.l || []).filter((x) => x !== 'len_don'); // bản cũ từng gửi len_don: thôi theo dõi, không tự gỡ trên website
+      const want = closed ? prev : wlLabels(q, comments[q.id]);
+      const st = closed !== was ? closed || erp?.qs || q.quoteStatus || '' : '';
       const add = want.filter((x) => !prev.includes(x));
       const remove = prev.filter((x) => !want.includes(x));
       if (!add.length && !remove.length && !st) continue;
@@ -25957,9 +25985,10 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
       }
       await sleep(300);
     }
-    if (!err && stWait) err = 'website chưa nhận trạng thái Thất bại';
-    await call({ type: 'kv.set', key: 'webLblStat', value: { at: Date.now(), ok, err, total: Object.values(await kvGet('webLblSent')).filter((x) => x?.l).length } });
+    if (!err && stWait) err = 'website chưa nhận trạng thái Thất bại / Lên đơn';
+    await call({ type: 'kv.set', key: 'webLblStat', value: { at: Date.now(), ok, err, ...wlCount(await kvGet('webLblSent')) } });
   }
+  const wlCount = (m) => ({ total: Object.values(m).filter((x) => x?.l).length, ord: Object.values(m).filter((x) => x?.st === 'SUCCESS').length });
   async function wlTick() {
     if (!navigator.locks) return;
     // mở nhiều tab CRM: chỉ 1 tab gửi
@@ -25975,7 +26004,7 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
   async function wlNote() {
     const cfg = await kvGet('webLblCfg');
     const st = await kvGet('webLblStat');
-    const t = !cfg.key ? 'chưa nhập khoá API trên máy này – chưa gửi' : `${st.err ? `⚠️ ${st.err}` : st.at ? `✅ ${st.total || 0} báo giá đã gửi nhãn` : 'đang chờ lượt gửi đầu tiên'}${st.at ? ` · kiểm tra lúc ${new Date(st.at).toLocaleTimeString('vi-VN')}` : ''}`;
+    const t = !cfg.key ? 'chưa nhập khoá API trên máy này – chưa gửi' : `${st.err ? `⚠️ ${st.err}` : st.at ? `✅ ${st.total || 0} báo giá đã gửi${st.ord ? ` (${st.ord} đã lên đơn DH)` : ''}` : 'đang chờ lượt gửi đầu tiên'}${st.at ? ` · kiểm tra lúc ${new Date(st.at).toLocaleTimeString('vi-VN')}` : ''}`;
     return `<div class="muted ct-note">🌐 Gửi nhãn báo giá lên website Phễu Tuấn Tú: <b>${esc(t)}</b> <button type="button" data-wl-cfg style="margin-left:6px;cursor:pointer;border:1px solid #99f6e4;background:#f0fdfa;color:#0f766e;border-radius:999px;padding:1px 10px;font:inherit;font-weight:700">🔑 ${cfg.key ? 'Đổi' : 'Nhập'} khoá API</button></div>`;
   }
   if (IS_TOP && SITE.key === 'tuantu') {
