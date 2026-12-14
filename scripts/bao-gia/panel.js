@@ -25892,9 +25892,23 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
     }
   }
   const wlLabels = (q, c) => CRM_F.filter(([k, , , , f]) => WL_MAP[k] && f(q, c)).map(([k]) => WL_MAP[k]);
+  // Tab CRM đang ẩn (vd. đang xem website) thì render() không chạy → renderCtx rỗng / cũ: tự nạp lại từ kho, 2 phút 1 lần
+  let wlCtxAt = 0;
+  async function wlLoadCtx() {
+    if (document.visibilityState !== 'hidden' && renderCtx.hotSet) return;
+    if (renderCtx.hotSet && Date.now() - wlCtxAt < 110e3) return;
+    const [me, quotes, comments, orders, aiHot, hd, pin] = await Promise.all(['me', 'quotes', 'comments', 'orders', 'aiHot', 'aiHotDone', 'hotPinned'].map((k) => kvGet(k)));
+    meName = myName(me);
+    renderCtx = {
+      ...renderCtx, quotes, comments, orders: dedupOrders(orders, quotes), aiHot: aiHot.latest, hotPinned: pin,
+      hotSet: new Set([...(aiHot.latest?.items || []).filter((x) => !hd[x.id]).map((x) => x.id), ...Object.keys(pin).filter((id) => pin[id] && !pin[id].off && !hd[id]).map(Number)]),
+    };
+    wlCtxAt = Date.now();
+  }
   async function wlRun() {
     const cfg = await kvGet('webLblCfg');
     if (!cfg.key) return;
+    await wlLoadCtx();
     const { quotes, comments } = renderCtx;
     // dữ liệu chưa nạp xong → không gửi (tránh gỡ nhầm nhãn)
     if (!renderCtx.hotSet || !Object.keys(quotes || {}).length || !Object.keys(comments || {}).length) return;
@@ -25906,6 +25920,7 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
     let ok = 0;
     let miss = 0;
     let err = '';
+    let bad = 0;
     let stWait = 0; // trạng thái thất bại website chưa nhận
     for (const q of list) {
       if (stWait >= 3 && q.quoteStatus === 'REJECT') continue; // website chưa hỗ trợ → đừng gọi dồn
@@ -25937,8 +25952,8 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
         await kvMerge('webLblSent', { [q.id]: { miss: Date.now(), mv: 2 } });
         if (++miss >= 10) break; // mỗi mã không có website phải hỏi lại ERP → đừng hỏi dồn, phút sau gửi tiếp
       } else {
-        err = d.message === 'invalid_api_key' ? 'sai khoá API' : d.message || `HTTP ${r.status}`;
-        break;
+        err = d.message === 'invalid_api_key' ? 'sai khoá API' : `${q.code}: ${d.message || `HTTP ${r.status}`}`;
+        if (r.status === 401 || ++bad >= 3) break; // 1 báo giá lỗi thì bỏ qua, gửi tiếp; lỗi 3 cái thì dừng, phút sau thử lại
       }
       await sleep(300);
     }
