@@ -25981,6 +25981,8 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
   };
   const plSave = (c) => { try { localStorage.setItem('dgPoLabor', JSON.stringify(c)); } catch {} };
   let plLabor = 0; // tổng tiền công đang tính (bảng kê dùng)
+  let bkRev = 0; // doanh thu trước VAT của báo giá đang mở PO (bảng kê lấy từ ERP) → % từng hạng mục
+  const bkPct = (v) => (bkRev > 0 ? `${((v / bkRev) * 100).toFixed(1)}%` : '');
   const plFirst = new WeakMap(); // hộp PO → { dòng: số lượng lúc mới thấy }
   const plFmt = (n) => Math.round(n).toLocaleString('vi-VN');
   function plQty(modal) {
@@ -26094,8 +26096,9 @@ ${one && items.length > 1 || !one ? `<table style="border-collapse:collapse;font
 <td style="padding:1px 4px"><label style="cursor:pointer;white-space:nowrap"><input type="checkbox" data-pl-on="${k}" ${c[k].on ? 'checked' : ''}> <b>${name}</b></label></td>
 <td style="padding:1px 4px;color:#9a3412;white-space:nowrap">SL ${by} <span data-pl-q="${k}"></span></td>
 <td style="padding:1px 4px;white-space:nowrap">× <input data-pl-rate="${k}" value="${c[k].rate}" style="width:48px;text-align:right;border:1px solid #fdba74;border-radius:4px;padding:0 3px;font:inherit"> đ/${unit}</td>
-<td style="padding:1px 4px;text-align:right;font-weight:700;white-space:nowrap" data-pl-m="${k}"></td></tr>`).join('')}
-<tr><td colspan="3" style="padding:3px 4px;border-top:1px solid #fdba74;font-weight:800">Tổng tiền công</td><td style="padding:3px 4px;border-top:1px solid #fdba74;text-align:right;font-weight:800;color:#c2410c" data-pl="sum"></td></tr></table>`;
+<td style="padding:1px 4px;text-align:right;font-weight:700;white-space:nowrap" data-pl-m="${k}"></td><td style="padding:1px 0 1px 6px;text-align:right;color:#9a3412;white-space:nowrap;min-width:42px" data-pl-p="${k}"></td></tr>`).join('')}
+<tr><td colspan="3" style="padding:3px 4px;border-top:1px solid #fdba74;font-weight:800">Tổng tiền công</td><td style="padding:3px 4px;border-top:1px solid #fdba74;text-align:right;font-weight:800;color:#c2410c" data-pl="sum"></td><td style="padding:3px 0 3px 6px;border-top:1px solid #fdba74;text-align:right;font-weight:800;color:#c2410c;white-space:nowrap" data-pl="sump"></td></tr></table>
+<div style="color:#9a3412;font-size:11px;margin-top:2px">% = trên doanh thu bán ra trước VAT</div>`;
       const save = (e) => {
         // In ↔ Chạp: chọn cái này thì bỏ cái kia
         const t = e?.target?.dataset?.plOn;
@@ -26120,11 +26123,13 @@ ${one && items.length > 1 || !one ? `<table style="border-collapse:collapse;font
       box.querySelector(`[data-pl-q="${k}"]`).textContent = plFmt(qty);
       const cell = box.querySelector(`[data-pl-m="${k}"]`);
       cell.textContent = `${plFmt(m)} đ`;
+      box.querySelector(`[data-pl-p="${k}"]`).textContent = bkPct(m);
       box.querySelector(`[data-pl-row="${k}"]`).style.opacity = on ? '' : '.45';
     }
     box.querySelector('[data-pl="orig"]').textContent = plFmt(q.orig);
     box.querySelector('[data-pl="cur"]').textContent = plFmt(q.cur);
     box.querySelector('[data-pl="sum"]').textContent = `${plFmt(sum)} đ`;
+    box.querySelector('[data-pl="sump"]').textContent = bkPct(sum);
     plLabor = sum;
   }
   // 🏷 Hộp "Tạo PO": ô Nhà cung cấp còn trống mà chỉ có 1 nút nhà cung cấp (vd. GP) → tự bấm nút đó (1 lần mỗi lần mở hộp)
@@ -26164,6 +26169,11 @@ ${one && items.length > 1 || !one ? `<table style="border-collapse:collapse;font
     const v = Number(localStorage.getItem('dgPoShipPct'));
     return Number.isFinite(v) && localStorage.getItem('dgPoShipPct') !== null ? v : 3.5;
   };
+  // % hoa hồng sửa tay theo từng báo giá (localStorage 'dgPoHh': id → %)
+  const pctNum = (v) => (String(v ?? '').trim() === '' ? NaN : Number(String(v).trim().replace(',', '.'))); // ô %: 3.5 / 3,5 đều là 3,5
+  const bkHhMap = () => {
+    try { return JSON.parse(localStorage.getItem('dgPoHh') || '{}') || {}; } catch { return {}; }
+  };
   async function bkInject() {
     const modal = poModalNow();
     if (!modal || SITE.key !== 'tuantu') return;
@@ -26176,25 +26186,35 @@ ${one && items.length > 1 || !one ? `<table style="border-collapse:collapse;font
       box = document.createElement('div');
       box.className = 'dg-po-bk';
       box.style.cssText = 'padding:8px 12px;border:1px solid #bbf7d0;border-radius:10px;background:#f0fdf4;font:12px/1.6 -apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#052e16;min-width:330px';
-      const row = (k, label) => `<tr><td style="padding:1px 6px 1px 0">${label}</td><td style="padding:1px 0;text-align:right;font-weight:700;white-space:nowrap" data-bk="${k}"></td></tr>`;
+      const row = (k, label) => `<tr><td style="padding:1px 6px 1px 0">${label}</td><td style="padding:1px 0;text-align:right;font-weight:700;white-space:nowrap" data-bk="${k}"></td><td style="padding:1px 0 1px 8px;text-align:right;color:#15803d;white-space:nowrap;min-width:42px" data-bk="${k}p"></td></tr>`;
       box.innerHTML = `<div style="font-weight:800;margin-bottom:4px">📋 Bảng kê</div>
 <table style="border-collapse:collapse;width:100%">
 ${row('rev', 'Doanh thu bán ra (trước VAT)')}
 ${row('paper', '− Tổng tiền mua giấy <span data-bk="pvat" style="color:#64748b;font-weight:400"></span>')}
 ${row('labor', '− Tổng tiền công')}
-${row('hh', '− Hoa hồng <span data-bk="hhp" style="color:#64748b"></span> trên doanh thu trước VAT')}
+${row('hh', '− Hoa hồng <input data-bk-hh title="Mặc định lấy % hoa hồng trên ERP · sửa = nhớ riêng báo giá này trên máy · để trống = theo ERP" style="width:38px;text-align:right;border:1px solid #86efac;border-radius:4px;padding:0 3px;font:inherit">% doanh thu trước VAT <span data-bk="hhsrc" style="color:#64748b;font-size:11px"></span>')}
 ${row('ship', `− Vận chuyển <input data-bk-ship value="${bkShip()}" style="width:38px;text-align:right;border:1px solid #86efac;border-radius:4px;padding:0 3px;font:inherit">% doanh thu trước VAT`)}
-<tr><td style="padding:4px 6px 0 0;border-top:1.5px solid #16a34a;font-weight:800;font-size:14px">Còn lại</td><td style="padding:4px 0 0;border-top:1.5px solid #16a34a;text-align:right;font-weight:800;font-size:18px;white-space:nowrap" data-bk="rest"></td></tr>
+<tr><td style="padding:4px 6px 0 0;border-top:1.5px solid #16a34a;font-weight:800;font-size:14px">Còn lại</td><td style="padding:4px 0 0;border-top:1.5px solid #16a34a;text-align:right;font-weight:800;font-size:18px;white-space:nowrap" data-bk="rest"></td><td style="padding:4px 0 0 8px;border-top:1.5px solid #16a34a;text-align:right;font-weight:800;font-size:14px;white-space:nowrap" data-bk="restp"></td></tr>
 </table><div data-bk="note" style="color:#64748b;font-size:11px"></div>`;
       const inp = box.querySelector('[data-bk-ship]');
       inp.addEventListener('input', () => {
-        const v = qcNum(inp.value);
+        const v = pctNum(inp.value);
         if (Number.isFinite(v)) localStorage.setItem('dgPoShipPct', String(v));
         bkInject();
       });
-      for (const ev of ['keydown', 'keyup', 'keypress']) inp.addEventListener(ev, (e) => e.stopPropagation());
+      const hhInp = box.querySelector('[data-bk-hh]');
+      hhInp.addEventListener('input', () => {
+        const m = bkHhMap();
+        const v = pctNum(hhInp.value);
+        if (!Number.isFinite(v)) delete m[box.dataset.qid];
+        else m[box.dataset.qid] = v;
+        localStorage.setItem('dgPoHh', JSON.stringify(m));
+        bkInject();
+      });
+      for (const el of [inp, hhInp]) for (const ev of ['keydown', 'keyup', 'keypress']) el.addEventListener(ev, (e) => e.stopPropagation());
       side.append(box);
     }
+    box.dataset.qid = String(id);
     const d = await bkDetail(id);
     const set = (k, v) => { const e = box.querySelector(`[data-bk="${k}"]`); if (e && e.textContent !== v) e.textContent = v; };
     const money = (v) => `${plFmt(v)} đ`;
@@ -26220,17 +26240,24 @@ ${row('ship', `− Vận chuyển <input data-bk-ship value="${bkShip()}" style=
       hh += x.commissionType === 'PERCENT' || !x.commissionType ? ((Number(x.totalPrice) || 0) * cv) / 100 : cv * (Number(x.quantity) || 0);
     }
     if (!prods.length && d.commissionValue) hh = (rev * Number(d.commissionValue)) / 100;
-    const pcts = [...new Set(prods.filter((x) => x.commissionType === 'PERCENT' || !x.commissionType).map((x) => Number(x.commissionValue) || 0))];
+    const erpPct = rev > 0 ? Math.round((hh / rev) * 10000) / 100 : 0; // % hoa hồng theo ERP (bình quân nếu mỗi sản phẩm 1 mức)
+    const own = bkHhMap()[id];
+    const hhPct = Number.isFinite(own) ? own : erpPct;
+    if (Number.isFinite(own)) hh = (rev * own) / 100;
+    const hhInp = box.querySelector('[data-bk-hh]');
+    if (document.activeElement !== hhInp && pctNum(hhInp.value) !== hhPct) hhInp.value = String(hhPct).replace('.', ',');
+    set('hhsrc', Number.isFinite(own) ? (own !== erpPct ? `(sửa tay · ERP ${String(erpPct).replace('.', ',')}%)` : '') : '(theo ERP)');
     const ship = (rev * bkShip()) / 100;
     const rest = rev - paper - plLabor - hh - ship;
+    bkRev = rev;
+    for (const [k, v] of [['paper', paper], ['labor', plLabor], ['hh', hh], ['ship', ship], ['rest', rest]]) set(`${k}p`, bkPct(v));
     set('rev', money(rev));
     set('paper', money(paper));
     set('pvat', tt ? `(Tổng thanh toán ${plFmt(tt)} ÷ ${1 + tax / 100})` : '(chưa có Tổng thanh toán)');
     set('labor', money(plLabor));
     set('hh', money(hh));
-    set('hhp', pcts.length === 1 ? `${pcts[0]}%` : pcts.length ? `${pcts.join('/')}%` : '');
     set('ship', money(ship));
-    set('rest', `${rest < 0 ? '−' : ''}${money(Math.abs(rest))}${rev ? ` (${((rest / rev) * 100).toFixed(1)}%)` : ''}`);
+    set('rest', `${rest < 0 ? '−' : ''}${money(Math.abs(rest))}`);
     const re = box.querySelector('[data-bk="rest"]');
     re.style.color = rest < 0 ? '#dc2626' : '#15803d';
     set('note', `Doanh thu, hoa hồng lấy từ ERP (BG${id}) · tiền giấy theo PO nhà cung cấp đang chọn`);
