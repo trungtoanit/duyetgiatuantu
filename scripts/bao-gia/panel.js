@@ -25890,6 +25890,82 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
   }
   if (IS_TOP) setInterval(() => checkScriptVersion().catch(() => {}), 10000);
 
+  // ---------- 📐 Hộp "Tạo PO": nút ×2+20 / ×3+20 ở tiêu đề cột Quy cách (W), (L) ----------
+  // Bấm → cả cột = số gốc × 2 (hoặc × 3) + 20 mm, cột Số lượng tấm nhỏ ÷ 2 (÷ 3). Nhớ số gốc trên từng ô: bấm lại / đổi ×2 ↔ ×3 tính từ số gốc, không nhân chồng; ↺ trả về số gốc.
+  const qcNum = (v) => Number(String(v || '').replace(/\s/g, '').replace(/\./g, '').replace(',', '.'));
+  async function qcSetInput(inp, v) {
+    inp.focus();
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(inp, v);
+    inp.dispatchEvent(new Event('input', { bubbles: true }));
+    inp.dispatchEvent(new Event('change', { bubbles: true }));
+    await sleep(60);
+    if (qcNum(inp.value) !== qcNum(v)) {
+      inp.select?.();
+      document.execCommand('insertText', false, v);
+    }
+    inp.blur();
+  }
+  // điền 1 ô theo số gốc: ô vẫn đang giữ số extension vừa điền → tính từ số gốc; người dùng đã sửa tay → lấy số mới làm gốc
+  async function qcCell(inp, calc) {
+    if (!inp || inp.disabled || inp.readOnly) return;
+    const cur = qcNum(inp.value);
+    if (!(inp.dataset.dgQcBase && cur === Number(inp.dataset.dgQcLast))) inp.dataset.dgQcBase = String(cur);
+    const base = Number(inp.dataset.dgQcBase);
+    if (!Number.isFinite(base) || base <= 0) return;
+    const v = calc(base);
+    if (v !== qcNum(inp.value)) await qcSetInput(inp, String(v));
+    inp.dataset.dgQcLast = String(v);
+    if (v === base) delete inp.dataset.dgQcBase;
+  }
+  // W/L ×2 → số lượng tấm nhỏ ÷2, ×3 → ÷3; bấm cả W lẫn L thì chia cho tích (vd. W×2, L×3 → ÷6), làm tròn lên cho đủ tấm
+  async function qcApply(th, mul) {
+    const modal = th.closest('.ant-modal-wrap');
+    const idx = th.cellIndex;
+    if (!modal || idx < 0) return;
+    const key = /\(W\)/.test(th.textContent) ? 'dgQcW' : 'dgQcL';
+    const qtyTh = [...modal.querySelectorAll('.ant-table-thead th')].find((x) => /^Số lượng tấm nhỏ/.test(x.textContent.trim()));
+    for (const tr of modal.querySelectorAll('.ant-table-tbody > tr.ant-table-row')) {
+      await qcCell(tr.children[idx]?.querySelector('input'), (b) => (mul ? Math.round(b * mul + 20) : b));
+      tr.dataset[key] = String(mul || 1);
+      const f = Number(tr.dataset.dgQcW || 1) * Number(tr.dataset.dgQcL || 1);
+      if (qtyTh) await qcCell(tr.children[qtyTh.cellIndex]?.querySelector('input'), (b) => (f > 1 ? Math.ceil(b / f) : b));
+      await sleep(40);
+    }
+  }
+  function qcInject() {
+    const modal = poModalNow();
+    if (!modal) return;
+    for (const th of modal.querySelectorAll('.ant-table-thead th')) {
+      if (th.querySelector('.dg-qc') || !/^Quy cách \((W|L)\)/.test(th.textContent.trim())) continue;
+      const box = document.createElement('span');
+      box.className = 'dg-qc';
+      box.style.cssText = 'display:inline-flex;gap:3px;margin-left:6px;vertical-align:middle';
+      for (const [mul, t, tip] of [[2, '×2+20', 'Cả cột = số gốc × 2 + 20mm, số lượng tấm nhỏ ÷ 2'], [3, '×3+20', 'Cả cột = số gốc × 3 + 20mm, số lượng tấm nhỏ ÷ 3'], [0, '↺', 'Trả cả cột về số gốc (và số lượng tấm nhỏ)']]) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = t;
+        b.title = tip;
+        b.style.cssText = `cursor:pointer;border:1px solid ${mul ? '#93c5fd' : '#d1d5db'};background:${mul ? '#eff6ff' : '#f9fafb'};color:${mul ? '#1d4ed8' : '#4b5563'};border-radius:6px;padding:0 6px;font:700 11px/18px -apple-system,"Segoe UI",Roboto,Arial,sans-serif`;
+        b.addEventListener('click', async (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          if (box.dataset.busy) return;
+          box.dataset.busy = '1';
+          box.style.opacity = '.5';
+          try {
+            await qcApply(th, mul);
+          } finally {
+            delete box.dataset.busy;
+            box.style.opacity = '';
+          }
+        });
+        box.append(b);
+      }
+      th.append(box);
+    }
+  }
+  if (IS_TOP) setInterval(() => { try { qcInject(); } catch {} }, 800);
+
   // ---------- 🌐 Gửi nhãn báo giá lên website Phễu Tuấn Tú (data.baobidaiduong.com/pheutuantu) ----------
   // Chỉ ở trang Tuấn Tú, trên máy đã nhập khoá API (kv 'webLblCfg' – lưu tại máy, KHÔNG đưa vào mã nguồn vì repo công khai).
   // Dùng đúng các nhãn đang hiện trên danh sách báo giá (CRM_F). Chỉ gửi phần thay đổi so với lần gửi trước (add / remove),
