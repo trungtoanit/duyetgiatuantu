@@ -25964,7 +25964,96 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
       th.append(box);
     }
   }
-  if (IS_TOP) setInterval(() => { try { qcInject(); } catch {} }, 800);
+  // ---------- 🏭 Hộp "Tạo PO": tóm tắt tiền công sản xuất (cạnh nút Tạo BID) ----------
+  // Số lượng ban đầu = số tấm nhỏ lúc mới mở hộp (chưa bấm ×2 / ×3, chưa sửa tay); số lượng tạm = số đang hiện.
+  // In, Dán theo SL ban đầu; Chạp, Bế, Gỡ bế theo SL tạm. Có In thì không tính Chạp. Đơn giá + ô check lưu tại máy (localStorage 'dgPoLabor').
+  const PL_STEPS = [
+    ['in', 'In', 'ban đầu', 27, 'sản phẩm'],
+    ['chap', 'Chạp', 'tạm', 27, 'sản phẩm'], // có In thì không tính Chạp (2 ô loại trừ nhau)
+    ['be', 'Bế', 'tạm', 100, 'nhịp'],
+    ['gobe', 'Gỡ bế', 'tạm', 80, 'nhịp'],
+    ['dan', 'Dán', 'ban đầu', 38, 'sản phẩm'],
+  ];
+  const plCfg = () => {
+    let c = {};
+    try { c = JSON.parse(localStorage.getItem('dgPoLabor') || '{}'); } catch {}
+    return Object.fromEntries(PL_STEPS.map(([k, , , r]) => [k, { on: c[k]?.on ?? k !== 'chap', rate: Number.isFinite(c[k]?.rate) ? c[k].rate : r }]));
+  };
+  const plSave = (c) => { try { localStorage.setItem('dgPoLabor', JSON.stringify(c)); } catch {} };
+  const plFirst = new WeakMap(); // hộp PO → { dòng: số lượng lúc mới thấy }
+  const plFmt = (n) => Math.round(n).toLocaleString('vi-VN');
+  function plQty(modal) {
+    const qtyTh = [...modal.querySelectorAll('.ant-table-thead th')].find((x) => /^Số lượng tấm nhỏ/.test(x.textContent.trim()));
+    if (!qtyTh) return null;
+    if (!plFirst.has(modal)) plFirst.set(modal, {});
+    const first = plFirst.get(modal);
+    let orig = 0;
+    let cur = 0;
+    let n = 0;
+    [...modal.querySelectorAll('.ant-table-tbody > tr.ant-table-row')].forEach((tr, i) => {
+      const inp = tr.children[qtyTh.cellIndex]?.querySelector('input');
+      if (!inp) return;
+      const v = qcNum(inp.value) || 0;
+      const k = `${i}|${tr.children[0]?.textContent.trim()}`;
+      if (!(k in first)) first[k] = inp.dataset.dgQcBase ? Number(inp.dataset.dgQcBase) : v;
+      orig += inp.dataset.dgQcBase ? Number(inp.dataset.dgQcBase) : first[k];
+      cur += v;
+      n++;
+    });
+    return { orig, cur, n };
+  }
+  function plInject() {
+    const modal = poModalNow();
+    if (!modal) return;
+    const q = plQty(modal);
+    if (!q?.n) return;
+    let box = modal.querySelector('.dg-plabor');
+    if (!box) {
+      const bid = [...modal.querySelectorAll('button')].find((b) => /^(Tạo BID|Load giấy tấm)$/.test(b.innerText.trim()));
+      if (!bid) return;
+      box = document.createElement('div');
+      box.className = 'dg-plabor';
+      box.style.cssText = 'display:inline-block;vertical-align:top;margin:0 0 6px 24px;padding:8px 12px;border:1px solid #fed7aa;border-radius:10px;background:#fff7ed;font:12px/1.5 -apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#431407;min-width:420px;text-align:left';
+      const c = plCfg();
+      box.innerHTML = `<div style="font-weight:800;margin-bottom:4px">🏭 Tiền công sản xuất</div>
+<div style="margin-bottom:4px">Số lượng đặt hàng (ban đầu): <b data-pl="orig"></b> · Số lượng tấm nhỏ hiện tại (tạm): <b data-pl="cur"></b></div>
+<table style="border-collapse:collapse;width:100%">${PL_STEPS.map(([k, name, by, , unit]) => `<tr data-pl-row="${k}">
+<td style="padding:1px 4px"><label style="cursor:pointer;white-space:nowrap"><input type="checkbox" data-pl-on="${k}" ${c[k].on ? 'checked' : ''}> <b>${name}</b></label></td>
+<td style="padding:1px 4px;color:#9a3412;white-space:nowrap">SL ${by} <span data-pl-q="${k}"></span></td>
+<td style="padding:1px 4px;white-space:nowrap">× <input data-pl-rate="${k}" value="${c[k].rate}" style="width:48px;text-align:right;border:1px solid #fdba74;border-radius:4px;padding:0 3px;font:inherit"> đ/${unit}</td>
+<td style="padding:1px 4px;text-align:right;font-weight:700;white-space:nowrap" data-pl-m="${k}"></td></tr>`).join('')}
+<tr><td colspan="3" style="padding:3px 4px;border-top:1px solid #fdba74;font-weight:800">Tổng tiền công</td><td style="padding:3px 4px;border-top:1px solid #fdba74;text-align:right;font-weight:800;color:#c2410c" data-pl="sum"></td></tr></table>`;
+      const save = (e) => {
+        // In ↔ Chạp: chọn cái này thì bỏ cái kia
+        const t = e?.target?.dataset?.plOn;
+        if ((t === 'in' || t === 'chap') && e.target.checked) box.querySelector(`[data-pl-on="${t === 'in' ? 'chap' : 'in'}"]`).checked = false;
+        const c2 = {};
+        for (const [k] of PL_STEPS) c2[k] = { on: box.querySelector(`[data-pl-on="${k}"]`).checked, rate: qcNum(box.querySelector(`[data-pl-rate="${k}"]`).value.replace(/\./g, '')) || 0 };
+        plSave(c2);
+        plInject();
+      };
+      box.addEventListener('change', save);
+      box.addEventListener('input', save);
+      for (const ev of ['keydown', 'keyup', 'keypress']) box.addEventListener(ev, (e) => e.stopPropagation()); // gõ đơn giá không lọt phím vào hộp CRM
+      bid.parentElement.append(box);
+    }
+    const c = plCfg();
+    let sum = 0;
+    for (const [k, , by] of PL_STEPS) {
+      const qty = by === 'tạm' ? q.cur : q.orig;
+      const m = qty * c[k].rate;
+      const on = c[k].on && !(k === 'chap' && c.in.on);
+      if (on) sum += m;
+      box.querySelector(`[data-pl-q="${k}"]`).textContent = plFmt(qty);
+      const cell = box.querySelector(`[data-pl-m="${k}"]`);
+      cell.textContent = `${plFmt(m)} đ`;
+      box.querySelector(`[data-pl-row="${k}"]`).style.opacity = on ? '' : '.45';
+    }
+    box.querySelector('[data-pl="orig"]').textContent = plFmt(q.orig);
+    box.querySelector('[data-pl="cur"]').textContent = plFmt(q.cur);
+    box.querySelector('[data-pl="sum"]').textContent = `${plFmt(sum)} đ`;
+  }
+  if (IS_TOP) setInterval(() => { try { qcInject(); } catch {} try { plInject(); } catch {} }, 800);
 
   // ---------- 🌐 Gửi nhãn báo giá lên website Phễu Tuấn Tú (data.baobidaiduong.com/pheutuantu) ----------
   // Chỉ ở trang Tuấn Tú, trên máy đã nhập khoá API (kv 'webLblCfg' – lưu tại máy, KHÔNG đưa vào mã nguồn vì repo công khai).
