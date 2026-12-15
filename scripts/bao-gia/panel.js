@@ -1062,6 +1062,8 @@ Chỉ trả về JSON array, không giải thích, không markdown. Mẫu: [{"nh
   setInterval(() => autofillComment().catch(() => {}), 1500);
   // Chỉ điền nội dung, KHÔNG tự bấm gửi – người dùng xem lại rồi tự bấm "Bình luận".
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  // Tên cột của bảng CRM, bỏ chữ của nút nằm trong tiêu đề (CRM 12/2026 thêm "Hàng loạt" vào cột Số lượng, "Đổi ID hàng loạt" vào Kết cấu giấy)
+  const thName = (th) => String(th?.innerText || '').trim().split('\n')[0].replace(/\s*(?:đổi id\s*)?hàng loạt\s*$/i, '').trim();
 
   // Trang báo giá hiện cả luồng bình luận của các báo giá khác cùng khách.
   // Luồng của báo giá đang mở có nhãn mã (ant-tag) màu xanh = đúng mã báo giá.
@@ -1632,11 +1634,11 @@ Chỉ trả về JSON array, không giải thích, không markdown. Mẫu: [{"nh
   // → kindTotals { flexo, offset, other, flexoSup[], offsetSup[] } lưu vào margins[mã BG] (đồng bộ).
   function readKindTotals(doc) {
     const t = [...doc.querySelectorAll('.ant-table')].find((x) => {
-      const hs = [...x.querySelectorAll('thead th')].map((th) => th.innerText.trim());
+      const hs = [...x.querySelectorAll('thead th')].map(thName);
       return hs.includes('Tổng tiền') && hs.includes('Số lượng');
     });
     if (!t) return null;
-    const hs = [...t.querySelectorAll('thead th')].map((th) => th.innerText.trim());
+    const hs = [...t.querySelectorAll('thead th')].map(thName);
     const iStt = hs.indexOf('STT');
     const iKc = hs.indexOf('Kết cấu giấy');
     const iTot = hs.lastIndexOf('Tổng tiền');
@@ -1673,9 +1675,9 @@ Chỉ trả về JSON array, không giải thích, không markdown. Mẫu: [{"nh
       }
     };
     // Cột "Số lượng" của bảng sản phẩm
-    const table = [...doc.querySelectorAll('.ant-table')].find((t) => [...t.querySelectorAll('th')].some((th) => th.innerText.trim() === 'Số lượng'));
+    const table = [...doc.querySelectorAll('.ant-table')].find((t) => [...t.querySelectorAll('th')].some((th) => thName(th) === 'Số lượng'));
     if (!table) return;
-    const idx = [...table.querySelectorAll('thead th')].findIndex((th) => th.innerText.trim() === 'Số lượng');
+    const idx = [...table.querySelectorAll('thead th')].findIndex((th) => thName(th) === 'Số lượng');
     const rows = [...table.querySelectorAll('.ant-table-tbody tr')].filter((tr) => !tr.classList.contains('ant-table-measure-row') && tr.cells.length > idx);
     // Ghi thứ tự sản phẩm trên báo giá (để bảng Giải thích xếp đúng thứ tự)
     if (code) {
@@ -2083,7 +2085,7 @@ Chỉ trả về JSON array, không giải thích, không markdown. Mẫu: [{"nh
     if (!t) return [];
     const heads = [...t.querySelectorAll('thead th')];
     const pIdx = heads.findIndex((th) => /^Giá thực bán/i.test(th.innerText.trim()));
-    const qIdx = heads.findIndex((th) => /^Số lượng$/i.test(th.innerText.trim()));
+    const qIdx = heads.findIndex((th) => /^Số lượng$/i.test(thName(th)));
     const tIdx = heads.findIndex((th) => /^Mã SP$/i.test(th.innerText.trim()));
     return [...t.querySelectorAll('.ant-table-tbody tr')]
       .filter((tr) => !tr.classList.contains('ant-table-measure-row') && tr.innerText.trim())
@@ -3460,7 +3462,7 @@ Chỉ trả về JSON array, không giải thích, không markdown. Mẫu: [{"nh
   function openAddCost(t, idx, btns) {
     document.getElementById('dg-addcost')?.remove();
     const heads = [...t.querySelectorAll('thead th')];
-    const qIdx = heads.findIndex((th) => /^Số lượng$/i.test(th.innerText.trim()));
+    const qIdx = heads.findIndex((th) => /^Số lượng$/i.test(thName(th)));
     const rows = [...t.querySelectorAll('.ant-table-tbody tr')]
       .filter((tr) => !tr.classList.contains('ant-table-measure-row') && tr.cells[idx])
       .map((tr, i) => {
@@ -4009,7 +4011,7 @@ Chỉ trả về JSON array, không giải thích, không markdown. Mẫu: [{"nh
   // Mỗi dòng có ⚠️: bấm số lượng → hộp "Tính giá carton" → "Đồng bộ giá carton mới" → Lưu → dòng kế.
   function productTable() {
     for (const t of document.querySelectorAll('.ant-table')) {
-      const hs = [...t.querySelectorAll('thead th')].map((th) => th.innerText.trim());
+      const hs = [...t.querySelectorAll('thead th')].map(thName);
       const iQty = hs.indexOf('Số lượng');
       const iKc = hs.findIndex((h) => /^Kết cấu giấy/i.test(h));
       if (iQty >= 0 && iKc >= 0) return { t, iQty, iKc };
@@ -6215,7 +6217,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
   async function fillDayDiffs() {
     if (!IS_TOP || dayDiffBusy || dayOrdersBusy || (collect.running && !state.diffFocus) || !MY_ADMIN || (!state.dayOrders && !state.misaNeed?.length && !state.listNeed?.length)) return;
     const [d0, d1] = kpiDayRange();
-    const tried = JSON.parse(lsGet('dgDayDiffTry') || '{}');
+    const tried = JSON.parse(lsGet('dgDayDiffTry2') || '{}');
     const byCode = renderCtx.byCode || {};
     const need = [...(state.misaNeed || []), ...(state.listNeed || []), ...Object.values(state.dayOrders || {})]
       .filter((o, i, arr) => o?.bg && !o.cancel && Date.now() - (tried[o.bg] || 0) > 3 * 3600e3 && arr.findIndex((x) => x?.bg === o.bg) === i)
@@ -6234,7 +6236,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
         state.diffReading = { bg: o.bg, step: 'mở báo giá', left: need.length - ni - 1 };
         try { misaListDiff(); } catch {}
         tried[o.bg] = Date.now();
-        lsSet('dgDayDiffTry', JSON.stringify(tried));
+        lsSet('dgDayDiffTry2', JSON.stringify(tried));
         let q = byCode[o.bg];
         // chưa có báo giá trong dữ liệu → mở trang chi tiết 1 lần để lấy (loại Flexo/Offset, số tiền)
         if (!q && o.qid) {
@@ -6355,12 +6357,12 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
   }
   function openMissDiff(scope) {
     document.getElementById('dg-miss')?.remove();
-    const tried = () => JSON.parse(lsGet('dgDayDiffTry') || '{}');
+    const tried = () => JSON.parse(lsGet('dgDayDiffTry2') || '{}');
     // mở hộp = tính lại ngay các đơn này (bỏ thời gian chờ 3 giờ), ưu tiên trước
     const t0 = tried();
     const first = missDiffList(scope);
     for (const o of first) if (o.bg) delete t0[o.bg];
-    lsSet('dgDayDiffTry', JSON.stringify(t0));
+    lsSet('dgDayDiffTry2', JSON.stringify(t0));
     state.diffFocus = new Set(first.map((o) => o.bg).filter(Boolean));
     lsSet('dgDayDiffLock', JSON.stringify({ tab: TAB_ID, at: Date.now() })); // tab đang mở hộp nhận việc đọc
     const box = document.createElement('div');
@@ -7726,7 +7728,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
   function dealTable(doc = document) {
     for (const t of doc.querySelectorAll('.ant-table')) {
       if (t.closest('.ant-modal-wrap, #dg-root')) continue;
-      const hs = [...t.querySelectorAll('thead th')].map((th) => th.innerText.trim());
+      const hs = [...t.querySelectorAll('thead th')].map(thName);
       const iDeal = hs.findIndex((h) => /^Giá deal/i.test(h));
       const iSell = hs.findIndex((h) => /^Giá thực bán/i.test(h));
       const iQty = hs.indexOf('Số lượng');
@@ -13648,7 +13650,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
   // Dòng sản phẩm của báo giá đang mở (đọc thẳng bảng sản phẩm trên trang) – ưu tiên hơn thứ tự đã lưu
   function pageProductRows() {
     if (!IS_TOP || !currentQuoteId()) return null;
-    const table = [...document.querySelectorAll('.ant-table')].find((t) => [...t.querySelectorAll('th')].some((th) => th.innerText.trim() === 'Số lượng'));
+    const table = [...document.querySelectorAll('.ant-table')].find((t) => [...t.querySelectorAll('th')].some((th) => thName(th) === 'Số lượng'));
     if (!table) return null;
     const rows = [...table.querySelectorAll('.ant-table-tbody tr')].filter((tr) => !tr.classList.contains('ant-table-measure-row') && tr.innerText.trim());
     return rows.length ? rows.map((tr) => tr.innerText.replace(/\s+/g, ' ').slice(0, 400)) : null;
