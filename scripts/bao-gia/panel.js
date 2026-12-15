@@ -26052,8 +26052,20 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
     const one = groups.size === 1;
     box.innerHTML = [...groups.values()].map(({ fw, fl, items }) => {
       const f = items[0];
-      const cell = (i, j) => `<td style="border:1.5px dashed #60a5fa;background:#fff;width:${Math.max(44, Math.min(90, 240 / fl))}px;height:${Math.max(30, Math.min(56, 160 / fw))}px;text-align:center;vertical-align:middle;font-size:11px;color:#1e3a8a"><b>${j * fl + i + 1}</b><br><span style="color:#64748b">${plFmt(f.w0)}×${plFmt(f.l0)}</span></td>`;
-      const grid = `<table style="border-collapse:collapse;border:2px solid #1d4ed8;margin:4px 0">${Array.from({ length: fw }, (_, j) => `<tr>${Array.from({ length: fl }, (_, i) => cell(i, j)).join('')}</tr>`).join('')}</table>`;
+      // vẽ đúng tỉ lệ: cạnh dọc = W tấm, cạnh ngang = L tấm; mỗi con w0 × l0; phần dư (biên 20mm) tô xám
+      const SW = Math.max(f.w || 0, fw * f.w0, 1);
+      const SL = Math.max(f.l || 0, fl * f.l0, 1);
+      const k = Math.min(300 / SL, 220 / SW);
+      const px = (v) => Math.max(1, Math.round(v * k));
+      const cells = [];
+      for (let j = 0; j < fw; j++) {
+        for (let i = 0; i < fl; i++) {
+          const ch = px(f.w0);
+          const cw = px(f.l0);
+          cells.push(`<div style="position:absolute;top:${px(j * f.w0)}px;left:${px(i * f.l0)}px;width:${cw}px;height:${ch}px;box-sizing:border-box;border:1px dashed #3b82f6;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;font-size:${ch < 26 || cw < 40 ? 9 : 11}px;line-height:1.15;color:#1e3a8a"><b>${j * fl + i + 1}</b>${ch >= 26 && cw >= 40 ? `<span style="color:#64748b">${plFmt(f.w0)}×${plFmt(f.l0)}</span>` : ''}</div>`);
+        }
+      }
+      const grid = `<div title="Tấm ${plFmt(SW)} × ${plFmt(SL)} mm · con ${plFmt(f.w0)} × ${plFmt(f.l0)} mm · vùng xám = phần dư" style="position:relative;width:${px(SL)}px;height:${px(SW)}px;box-sizing:content-box;border:2px solid #1d4ed8;margin:4px 0;background:repeating-linear-gradient(45deg,#e5e7eb 0 4px,#f3f4f6 4px 8px)">${cells.join('')}</div>`;
       return `<div style="margin-bottom:6px">
 <div style="font-weight:800;font-size:16px;line-height:1.3;margin-bottom:4px">🧩 Số out: <span style="font-size:30px;color:#1d4ed8;letter-spacing:.5px">${fw} × ${fl}</span>${fw * fl > 1 ? ` <span style="font-size:22px">=</span> <span style="font-size:30px;color:#c2410c">${fw * fl}</span> <span style="font-size:16px;color:#c2410c">con/tấm</span>` : ' <span style="font-weight:400;font-size:12px;color:#64748b">(chưa ghép – bấm ×2+20 / ×3+20 ở cột W, L)</span>'}</div>
 <div style="display:flex;gap:10px;align-items:flex-start">
