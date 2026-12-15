@@ -26015,7 +26015,7 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
     at.after(side);
     return side;
   }
-  // 🧩 Số out: W ×2 → 2 × 1, thêm L ×3 → 2 × 3 = 6 con/tấm; vẽ lưới các con ghép trên tấm (theo từng nhóm dòng cùng cách ghép)
+  // 🧩 Số out: W ×2 → 2 × 1, thêm L ×3 → 2 × 3 = 6 con/tấm; vẽ lưới các con ghép trên tấm (cạnh dọc = W, cạnh ngang = L) (theo từng nhóm dòng cùng cách ghép)
   function outInject(modal) {
     const side = poSide(modal);
     if (!side) return;
@@ -26048,12 +26048,12 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
     const one = groups.size === 1;
     box.innerHTML = [...groups.values()].map(({ fw, fl, items }) => {
       const f = items[0];
-      const cell = (i, j) => `<td style="border:1.5px dashed #60a5fa;background:#fff;width:${Math.max(44, Math.min(90, 240 / fw))}px;height:${Math.max(30, Math.min(56, 160 / fl))}px;text-align:center;vertical-align:middle;font-size:11px;color:#1e3a8a"><b>${j * fw + i + 1}</b><br><span style="color:#64748b">${plFmt(f.w0)}×${plFmt(f.l0)}</span></td>`;
-      const grid = `<table style="border-collapse:collapse;border:2px solid #1d4ed8;margin:4px 0">${Array.from({ length: fl }, (_, j) => `<tr>${Array.from({ length: fw }, (_, i) => cell(i, j)).join('')}</tr>`).join('')}</table>`;
+      const cell = (i, j) => `<td style="border:1.5px dashed #60a5fa;background:#fff;width:${Math.max(44, Math.min(90, 240 / fl))}px;height:${Math.max(30, Math.min(56, 160 / fw))}px;text-align:center;vertical-align:middle;font-size:11px;color:#1e3a8a"><b>${j * fl + i + 1}</b><br><span style="color:#64748b">${plFmt(f.w0)}×${plFmt(f.l0)}</span></td>`;
+      const grid = `<table style="border-collapse:collapse;border:2px solid #1d4ed8;margin:4px 0">${Array.from({ length: fw }, (_, j) => `<tr>${Array.from({ length: fl }, (_, i) => cell(i, j)).join('')}</tr>`).join('')}</table>`;
       return `<div style="margin-bottom:6px">
 <div style="font-weight:800;font-size:13px">🧩 Số out: <span style="color:#1d4ed8">${fw} × ${fl}</span>${fw * fl > 1 ? ` = <span style="color:#c2410c">${fw * fl} con/tấm</span>` : ' <span style="font-weight:400;color:#64748b">(chưa ghép – bấm ×2+20 / ×3+20 ở cột W, L)</span>'}</div>
 <div style="display:flex;gap:10px;align-items:flex-start">
-<div><div style="text-align:center;font-size:11px;color:#475569">W tấm ${plFmt(f.w)} (${fw} con)</div><div style="display:flex;align-items:center;gap:4px"><span style="writing-mode:vertical-rl;transform:rotate(180deg);font-size:11px;color:#475569">L tấm ${plFmt(f.l)} (${fl} con)</span>${grid}</div></div>
+<div><div style="text-align:center;font-size:11px;color:#475569">L tấm ${plFmt(f.l)} (${fl} con)</div><div style="display:flex;align-items:center;gap:4px"><span style="writing-mode:vertical-rl;transform:rotate(180deg);font-size:11px;color:#475569">W tấm ${plFmt(f.w)} (${fw} con)</span>${grid}</div></div>
 ${one && items.length > 1 || !one ? `<table style="border-collapse:collapse;font-size:11px">${items.map((x) => `<tr><td style="padding:0 6px 0 0;color:#334155">${esc(x.name)}</td><td style="padding:0 6px;white-space:nowrap">con ${plFmt(x.w0)}×${plFmt(x.l0)}</td><td style="white-space:nowrap;color:#1d4ed8">→ tấm ${plFmt(x.w)}×${plFmt(x.l)}</td></tr>`).join('')}</table>` : ''}
 </div></div>`;
     }).join('');
