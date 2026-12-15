@@ -26113,7 +26113,25 @@ ${one && items.length > 1 || !one ? `<table style="border-collapse:collapse;font
     box.querySelector('[data-pl="cur"]').textContent = plFmt(q.cur);
     box.querySelector('[data-pl="sum"]').textContent = `${plFmt(sum)} đ`;
   }
-  if (IS_TOP) setInterval(() => { try { qcInject(); } catch {} try { plInject(); } catch {} try { const m = poModalNow(); if (m) outInject(m); } catch {} }, 800);
+  // 🏷 Hộp "Tạo PO": ô Nhà cung cấp còn trống mà chỉ có 1 nút nhà cung cấp (vd. GP) → tự bấm nút đó (1 lần mỗi lần mở hộp)
+  const poSupDone = new WeakSet();
+  function poAutoSupplier() {
+    const modal = poModalNow();
+    if (!modal || poSupDone.has(modal)) return;
+    const lbl = [...modal.querySelectorAll('label')].find((l) => /^Nhà cung cấp$/.test(l.textContent.trim()));
+    const item = lbl?.closest('.ant-form-item, .ant-row');
+    if (!item) return;
+    if (item.querySelector('.ant-select-selection-item')?.textContent.trim()) return poSupDone.add(modal); // đã có nhà cung cấp
+    const chips = [];
+    for (const b of modal.querySelectorAll('button.ant-btn')) {
+      const t = b.innerText.trim();
+      if (/^[A-Z][A-Z0-9_.&-]{1,12}$/.test(t) && t !== 'OUT' && !b.disabled && !chips.some((c) => c.innerText.trim() === t)) chips.push(b);
+    }
+    if (!chips.length) return; // nút chưa vẽ xong → lần sau xem lại
+    poSupDone.add(modal);
+    if (chips.length === 1) chips[0].click();
+  }
+  if (IS_TOP) setInterval(() => { try { poAutoSupplier(); } catch {} try { qcInject(); } catch {} try { plInject(); } catch {} try { const m = poModalNow(); if (m) outInject(m); } catch {} }, 800);
 
   // ---------- 🌐 Gửi nhãn báo giá lên website Phễu Tuấn Tú (data.baobidaiduong.com/pheutuantu) ----------
   // Chỉ ở trang Tuấn Tú, trên máy đã nhập khoá API (kv 'webLblCfg' – lưu tại máy, KHÔNG đưa vào mã nguồn vì repo công khai).
