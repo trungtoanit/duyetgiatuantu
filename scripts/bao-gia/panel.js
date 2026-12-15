@@ -26002,6 +26002,62 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
     });
     return { orig, cur, n };
   }
+  // khung bên phải nút "Tạo BID" (chỗ trống) chứa bảng tiền công + số out
+  function poSide(modal) {
+    let side = modal.querySelector('.dg-po-side');
+    if (side) return side;
+    const btns = [...modal.querySelectorAll('button')];
+    const at = ['Tạo BID', 'Sắp xếp', 'Load giấy tấm'].map((t) => btns.find((b) => b.innerText.trim() === t || b.innerText.trim().endsWith(` ${t}`))).find(Boolean);
+    if (!at) return null;
+    side = document.createElement('div');
+    side.className = 'dg-po-side';
+    side.style.cssText = 'display:inline-flex;gap:12px;align-items:flex-start;vertical-align:top;margin:0 0 6px 16px;text-align:left';
+    at.after(side);
+    return side;
+  }
+  // 🧩 Số out: W ×2 → 2 × 1, thêm L ×3 → 2 × 3 = 6 con/tấm; vẽ lưới các con ghép trên tấm (theo từng nhóm dòng cùng cách ghép)
+  function outInject(modal) {
+    const side = poSide(modal);
+    if (!side) return;
+    const ths = [...modal.querySelectorAll('.ant-table-thead th')];
+    const wTh = ths.find((x) => /^Quy cách \(W\)/.test(x.textContent.trim()));
+    const lTh = ths.find((x) => /^Quy cách \(L\)/.test(x.textContent.trim()));
+    if (!wTh || !lTh) return;
+    const val = (inp) => (inp ? (inp.dataset.dgQcBase ? Number(inp.dataset.dgQcBase) : qcNum(inp.value)) : 0);
+    const groups = new Map();
+    for (const tr of modal.querySelectorAll('.ant-table-tbody > tr.ant-table-row')) {
+      const wi = tr.children[wTh.cellIndex]?.querySelector('input');
+      const li = tr.children[lTh.cellIndex]?.querySelector('input');
+      const fw = Number(tr.dataset.dgQcW || 1);
+      const fl = Number(tr.dataset.dgQcL || 1);
+      const k = `${fw}x${fl}`;
+      if (!groups.has(k)) groups.set(k, { fw, fl, items: [] });
+      groups.get(k).items.push({ name: tr.children[0]?.textContent.trim() || '', w0: val(wi), l0: val(li), w: qcNum(wi?.value), l: qcNum(li?.value) });
+    }
+    if (!groups.size) return;
+    const sig = JSON.stringify([...groups.values()]);
+    let box = side.querySelector('.dg-po-out');
+    if (box?.dataset.sig === sig) return;
+    if (!box) {
+      box = document.createElement('div');
+      box.className = 'dg-po-out';
+      box.style.cssText = 'padding:8px 12px;border:1px solid #bfdbfe;border-radius:10px;background:#eff6ff;font:12px/1.5 -apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#172554;max-width:520px';
+      side.append(box);
+    }
+    box.dataset.sig = sig;
+    const one = groups.size === 1;
+    box.innerHTML = [...groups.values()].map(({ fw, fl, items }) => {
+      const f = items[0];
+      const cell = (i, j) => `<td style="border:1.5px dashed #60a5fa;background:#fff;width:${Math.max(44, Math.min(90, 240 / fw))}px;height:${Math.max(30, Math.min(56, 160 / fl))}px;text-align:center;vertical-align:middle;font-size:11px;color:#1e3a8a"><b>${j * fw + i + 1}</b><br><span style="color:#64748b">${plFmt(f.w0)}×${plFmt(f.l0)}</span></td>`;
+      const grid = `<table style="border-collapse:collapse;border:2px solid #1d4ed8;margin:4px 0">${Array.from({ length: fl }, (_, j) => `<tr>${Array.from({ length: fw }, (_, i) => cell(i, j)).join('')}</tr>`).join('')}</table>`;
+      return `<div style="margin-bottom:6px">
+<div style="font-weight:800;font-size:13px">🧩 Số out: <span style="color:#1d4ed8">${fw} × ${fl}</span>${fw * fl > 1 ? ` = <span style="color:#c2410c">${fw * fl} con/tấm</span>` : ' <span style="font-weight:400;color:#64748b">(chưa ghép – bấm ×2+20 / ×3+20 ở cột W, L)</span>'}</div>
+<div style="display:flex;gap:10px;align-items:flex-start">
+<div><div style="text-align:center;font-size:11px;color:#475569">W tấm ${plFmt(f.w)} (${fw} con)</div><div style="display:flex;align-items:center;gap:4px"><span style="writing-mode:vertical-rl;transform:rotate(180deg);font-size:11px;color:#475569">L tấm ${plFmt(f.l)} (${fl} con)</span>${grid}</div></div>
+${one && items.length > 1 || !one ? `<table style="border-collapse:collapse;font-size:11px">${items.map((x) => `<tr><td style="padding:0 6px 0 0;color:#334155">${esc(x.name)}</td><td style="padding:0 6px;white-space:nowrap">con ${plFmt(x.w0)}×${plFmt(x.l0)}</td><td style="white-space:nowrap;color:#1d4ed8">→ tấm ${plFmt(x.w)}×${plFmt(x.l)}</td></tr>`).join('')}</table>` : ''}
+</div></div>`;
+    }).join('');
+  }
   function plInject() {
     const modal = poModalNow();
     if (!modal) return;
@@ -26009,11 +26065,11 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
     if (!q?.n) return;
     let box = modal.querySelector('.dg-plabor');
     if (!box) {
-      const bid = [...modal.querySelectorAll('button')].find((b) => /^(Tạo BID|Load giấy tấm)$/.test(b.innerText.trim()));
-      if (!bid) return;
+      const side = poSide(modal);
+      if (!side) return;
       box = document.createElement('div');
       box.className = 'dg-plabor';
-      box.style.cssText = 'display:inline-block;vertical-align:top;margin:0 0 6px 24px;padding:8px 12px;border:1px solid #fed7aa;border-radius:10px;background:#fff7ed;font:12px/1.5 -apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#431407;min-width:420px;text-align:left';
+      box.style.cssText = 'padding:8px 12px;border:1px solid #fed7aa;border-radius:10px;background:#fff7ed;font:12px/1.5 -apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#431407;min-width:420px;text-align:left';
       const c = plCfg();
       box.innerHTML = `<div style="font-weight:800;margin-bottom:4px">🏭 Tiền công sản xuất</div>
 <div style="margin-bottom:4px">Số lượng đặt hàng (ban đầu): <b data-pl="orig"></b> · Số lượng tấm nhỏ hiện tại (tạm): <b data-pl="cur"></b></div>
@@ -26035,7 +26091,7 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
       box.addEventListener('change', save);
       box.addEventListener('input', save);
       for (const ev of ['keydown', 'keyup', 'keypress']) box.addEventListener(ev, (e) => e.stopPropagation()); // gõ đơn giá không lọt phím vào hộp CRM
-      bid.parentElement.append(box);
+      side.prepend(box);
     }
     const c = plCfg();
     let sum = 0;
@@ -26053,7 +26109,7 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
     box.querySelector('[data-pl="cur"]').textContent = plFmt(q.cur);
     box.querySelector('[data-pl="sum"]').textContent = `${plFmt(sum)} đ`;
   }
-  if (IS_TOP) setInterval(() => { try { qcInject(); } catch {} try { plInject(); } catch {} }, 800);
+  if (IS_TOP) setInterval(() => { try { qcInject(); } catch {} try { plInject(); } catch {} try { const m = poModalNow(); if (m) outInject(m); } catch {} }, 800);
 
   // ---------- 🌐 Gửi nhãn báo giá lên website Phễu Tuấn Tú (data.baobidaiduong.com/pheutuantu) ----------
   // Chỉ ở trang Tuấn Tú, trên máy đã nhập khoá API (kv 'webLblCfg' – lưu tại máy, KHÔNG đưa vào mã nguồn vì repo công khai).
