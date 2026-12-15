@@ -25980,6 +25980,7 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
     return Object.fromEntries(PL_STEPS.map(([k, , , r]) => [k, { on: c[k]?.on ?? k !== 'chap', rate: Number.isFinite(c[k]?.rate) ? c[k].rate : r }]));
   };
   const plSave = (c) => { try { localStorage.setItem('dgPoLabor', JSON.stringify(c)); } catch {} };
+  let plLabor = 0; // tổng tiền công đang tính (bảng kê dùng)
   const plFirst = new WeakMap(); // hộp PO → { dòng: số lượng lúc mới thấy }
   const plFmt = (n) => Math.round(n).toLocaleString('vi-VN');
   function plQty(modal) {
@@ -26124,6 +26125,7 @@ ${one && items.length > 1 || !one ? `<table style="border-collapse:collapse;font
     box.querySelector('[data-pl="orig"]').textContent = plFmt(q.orig);
     box.querySelector('[data-pl="cur"]').textContent = plFmt(q.cur);
     box.querySelector('[data-pl="sum"]').textContent = `${plFmt(sum)} đ`;
+    plLabor = sum;
   }
   // 🏷 Hộp "Tạo PO": ô Nhà cung cấp còn trống mà chỉ có 1 nút nhà cung cấp (vd. GP) → tự bấm nút đó (1 lần mỗi lần mở hộp)
   const poSupDone = new WeakSet();
@@ -26143,7 +26145,98 @@ ${one && items.length > 1 || !one ? `<table style="border-collapse:collapse;font
     poSupDone.add(modal);
     if (chips.length === 1) chips[0].click();
   }
-  if (IS_TOP) setInterval(() => { try { poAutoSupplier(); } catch {} try { qcInject(); } catch {} try { plInject(); } catch {} try { const m = poModalNow(); if (m) outInject(m); } catch {} }, 800);
+  // ---------- 📋 Hộp "Tạo PO": bảng kê – doanh thu trước VAT − giấy − tiền công − hoa hồng − vận chuyển = còn lại ----------
+  // Doanh thu trước VAT + hoa hồng: API công khai ERP /v1/public/quote/{id} (moneyProduct, commissionValue từng sản phẩm).
+  // Tiền giấy: "Tổng thanh toán" của PO (đã gồm VAT theo ô % Thuế) → quy về trước VAT. % vận chuyển sửa được, lưu tại máy.
+  const bkMem = new Map(); // id → { at, d }
+  async function bkDetail(id) {
+    const m = bkMem.get(id);
+    if (m && (m.d || Date.now() - m.at < 20e3) && Date.now() - m.at < 120e3) return m.d;
+    bkMem.set(id, { at: Date.now(), d: m?.d || null });
+    try {
+      const r = await rawCall({ type: 'http', url: `https://sale.tuantu.com.vn:8080/v1/public/quote/${id}` });
+      const d = JSON.parse(r.text)?.data;
+      if (Number(d?.id) === Number(id)) bkMem.set(id, { at: Date.now(), d });
+    } catch {}
+    return bkMem.get(id).d;
+  }
+  const bkShip = () => {
+    const v = Number(localStorage.getItem('dgPoShipPct'));
+    return Number.isFinite(v) && localStorage.getItem('dgPoShipPct') !== null ? v : 3.5;
+  };
+  async function bkInject() {
+    const modal = poModalNow();
+    if (!modal || SITE.key !== 'tuantu') return;
+    const side = poSide(modal);
+    if (!side) return;
+    const id = Number((modal.innerText.match(/Tạo PO cho báo giá\s*#?BG(\d+)/) || [])[1]);
+    if (!id) return;
+    let box = side.querySelector('.dg-po-bk');
+    if (!box) {
+      box = document.createElement('div');
+      box.className = 'dg-po-bk';
+      box.style.cssText = 'padding:8px 12px;border:1px solid #bbf7d0;border-radius:10px;background:#f0fdf4;font:12px/1.6 -apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#052e16;min-width:330px';
+      const row = (k, label) => `<tr><td style="padding:1px 6px 1px 0">${label}</td><td style="padding:1px 0;text-align:right;font-weight:700;white-space:nowrap" data-bk="${k}"></td></tr>`;
+      box.innerHTML = `<div style="font-weight:800;margin-bottom:4px">📋 Bảng kê</div>
+<table style="border-collapse:collapse;width:100%">
+${row('rev', 'Doanh thu bán ra (trước VAT)')}
+${row('paper', '− Tổng tiền mua giấy <span data-bk="pvat" style="color:#64748b;font-weight:400"></span>')}
+${row('labor', '− Tổng tiền công')}
+${row('hh', '− Hoa hồng <span data-bk="hhp" style="color:#64748b"></span> trên doanh thu trước VAT')}
+${row('ship', `− Vận chuyển <input data-bk-ship value="${bkShip()}" style="width:38px;text-align:right;border:1px solid #86efac;border-radius:4px;padding:0 3px;font:inherit">% doanh thu trước VAT`)}
+<tr><td style="padding:4px 6px 0 0;border-top:1.5px solid #16a34a;font-weight:800;font-size:14px">Còn lại</td><td style="padding:4px 0 0;border-top:1.5px solid #16a34a;text-align:right;font-weight:800;font-size:18px;white-space:nowrap" data-bk="rest"></td></tr>
+</table><div data-bk="note" style="color:#64748b;font-size:11px"></div>`;
+      const inp = box.querySelector('[data-bk-ship]');
+      inp.addEventListener('input', () => {
+        const v = qcNum(inp.value);
+        if (Number.isFinite(v)) localStorage.setItem('dgPoShipPct', String(v));
+        bkInject();
+      });
+      for (const ev of ['keydown', 'keyup', 'keypress']) inp.addEventListener(ev, (e) => e.stopPropagation());
+      side.append(box);
+    }
+    const d = await bkDetail(id);
+    const set = (k, v) => { const e = box.querySelector(`[data-bk="${k}"]`); if (e && e.textContent !== v) e.textContent = v; };
+    const money = (v) => `${plFmt(v)} đ`;
+    // tiền giấy: "Tổng thanh toán" của PO đang mở, quy về trước VAT theo ô "% Thuế" (mặc định 8%)
+    const tt = Number((modal.innerText.match(/Tổng thanh toán:\s*([\d.]+)/) || [])[1]?.replace(/\./g, '') || 0);
+    const taxLbl = [...modal.querySelectorAll('label, div, span')].find((e) => e.children.length === 0 && /^% ?Thuế$/.test(e.textContent.trim()));
+    let taxInp = null;
+    for (let e = taxLbl, i = 0; e && i < 4 && !taxInp; i++) {
+      e = e.parentElement;
+      taxInp = e?.querySelector('input:not([type=checkbox]):not([type=radio])') || null;
+    }
+    const tax = taxInp && Number.isFinite(qcNum(taxInp.value)) && taxInp.value !== '' ? qcNum(taxInp.value) : PAPER_VAT;
+    const paper = tt / (1 + tax / 100);
+    if (!d) {
+      set('note', 'Đang lấy doanh thu từ ERP…');
+      return;
+    }
+    const prods = d.opportunityProducts || [];
+    const rev = Number(d.moneyProduct) || prods.reduce((a, x) => a + (Number(x.totalPrice) || 0), 0);
+    let hh = 0;
+    for (const x of prods) {
+      const cv = Number(x.commissionValue) || 0;
+      hh += x.commissionType === 'PERCENT' || !x.commissionType ? ((Number(x.totalPrice) || 0) * cv) / 100 : cv * (Number(x.quantity) || 0);
+    }
+    if (!prods.length && d.commissionValue) hh = (rev * Number(d.commissionValue)) / 100;
+    const pcts = [...new Set(prods.filter((x) => x.commissionType === 'PERCENT' || !x.commissionType).map((x) => Number(x.commissionValue) || 0))];
+    const ship = (rev * bkShip()) / 100;
+    const rest = rev - paper - plLabor - hh - ship;
+    set('rev', money(rev));
+    set('paper', money(paper));
+    set('pvat', tt ? `(Tổng thanh toán ${plFmt(tt)} ÷ ${1 + tax / 100})` : '(chưa có Tổng thanh toán)');
+    set('labor', money(plLabor));
+    set('hh', money(hh));
+    set('hhp', pcts.length === 1 ? `${pcts[0]}%` : pcts.length ? `${pcts.join('/')}%` : '');
+    set('ship', money(ship));
+    set('rest', `${rest < 0 ? '−' : ''}${money(Math.abs(rest))}${rev ? ` (${((rest / rev) * 100).toFixed(1)}%)` : ''}`);
+    const re = box.querySelector('[data-bk="rest"]');
+    re.style.color = rest < 0 ? '#dc2626' : '#15803d';
+    set('note', `Doanh thu, hoa hồng lấy từ ERP (BG${id}) · tiền giấy theo PO nhà cung cấp đang chọn`);
+  }
+  let bkBusy = false;
+  if (IS_TOP) setInterval(() => { if (!bkBusy) { bkBusy = true; bkInject().catch(() => {}).finally(() => { bkBusy = false; }); } try { poAutoSupplier(); } catch {} try { qcInject(); } catch {} try { plInject(); } catch {} try { const m = poModalNow(); if (m) outInject(m); } catch {} }, 800);
 
   // ---------- 🌐 Gửi nhãn báo giá lên website Phễu Tuấn Tú (data.baobidaiduong.com/pheutuantu) ----------
   // Chỉ ở trang Tuấn Tú, trên máy đã nhập khoá API (kv 'webLblCfg' – lưu tại máy, KHÔNG đưa vào mã nguồn vì repo công khai).
