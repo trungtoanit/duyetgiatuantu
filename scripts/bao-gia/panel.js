@@ -6149,7 +6149,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
       const list = flt.why.length ? all.filter(flt.test) : all;
       const amt = (q) => Number(q.amount) || 0;
       // cùng số tiền → giữ thứ tự của CRM (sort của JS ổn định)
-      ddScanMemo.val = { all, p5: all.filter((q) => ddMakePly5(q)).length, warnN: list.filter((q) => ddMakeOf(q).warn.length).length, list: sort ? [...list].sort((a, b) => (sort === 'amtDesc' ? amt(b) - amt(a) : amt(a) - amt(b))) : list, sort };
+      ddScanMemo.val = { all, p5: all.filter((q) => ddMakePly5(q)).length, warnN: list.filter((q) => ddScanSpecs(q, flt.sel === 'ply5').some((x) => x.startsWith('⚠️'))).length, list: sort ? [...list].sort((a, b) => (sort === 'amtDesc' ? amt(b) - amt(a) : amt(a) - amt(b))) : list, sort };
     }
     return { ...ddScanMemo.val, flt };
   };
@@ -6166,7 +6166,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
     const rows = [['Mã báo giá', 'Link', 'Ngày tạo', 'Khách hàng', 'NVKD', 'Tên báo giá', 'Số mã hàng đạt', 'Tổng mã hàng thùng carton', 'Mã hàng đạt (Dài × Rộng × Cao, mm)', `Cảnh báo: ${DD_WARN_TXT}`, 'Số tiền']];
     for (const q of list) {
       const d = ddMakeOf(q);
-      rows.push([q.code, `${location.origin}/bao-gia/update/${q.id}`, cpDay(q.createdAt), q.customer?.name || '', staffOf(q), q.name, d.ok.length, d.all.length, ddScanSpecs(q, flt.sel === 'ply5').join('; '), d.warn.map(([w, h, , l]) => `${l} × ${w} × ${h}`).join('; '), Math.round(Number(q.amount) || 0)]);
+      rows.push([q.code, `${location.origin}/bao-gia/update/${q.id}`, cpDay(q.createdAt), q.customer?.name || '', staffOf(q), q.name, d.ok.length, d.all.length, ddScanSpecs(q, flt.sel === 'ply5').join('; '), ddScanSpecs(q, flt.sel === 'ply5').filter((x) => x.startsWith('⚠️')).map((x) => x.replace(/^⚠️\s*/, '')).join('; '), Math.round(Number(q.amount) || 0)]);
     }
     const blob = new Blob(['﻿' + rows.map((r) => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
@@ -6262,7 +6262,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
       .map((q, i) => {
         const d = ddMakeOf(q);
         const sp = ddScanSpecs(q, flt.sel === 'ply5');
-        return `<tr style="border-top:1px solid #ccfbf1"><td style="padding:3px 6px;color:#94a3b8;text-align:right">${i + 1}</td><td style="padding:3px 6px;white-space:nowrap"><a href="/bao-gia/update/${Number(q.id)}" target="_blank" rel="noopener" style="font-weight:700;color:#0f766e">${esc(q.code || `#${q.id}`)}</a></td><td style="padding:3px 6px;white-space:nowrap;color:#64748b">${cpDay(q.createdAt)}</td><td style="padding:3px 6px">${esc(q.customer?.name || '')}</td><td style="padding:3px 6px;white-space:nowrap">${esc(staffOf(q))}</td><td style="padding:3px 6px">${esc(q.name || '')}</td><td style="padding:3px 6px" title="${esc(sp.join(' · '))}${d.warn.length ? esc(`\n⚠️ ${DD_WARN_TXT}`) : ''}">${sp.slice(0, 3).map((x) => (x.startsWith('⚠️') ? `<span style="color:#b45309;font-weight:700">${esc(x)}</span>` : esc(x))).join(' · ')}${sp.length > 3 ? ` <span style="color:#64748b">+${sp.length - 3}</span>` : ''}${d.ok.length < d.all.length ? ` <span style="color:#64748b">(${d.ok.length}/${d.all.length} mã đạt)</span>` : ''}</td><td style="padding:3px 6px;text-align:right;white-space:nowrap">${q.amount ? n(Math.round(q.amount)) : ''}</td></tr>`;
+        return `<tr style="border-top:1px solid #ccfbf1"><td style="padding:3px 6px;color:#94a3b8;text-align:right">${i + 1}</td><td style="padding:3px 6px;white-space:nowrap"><a href="/bao-gia/update/${Number(q.id)}" target="_blank" rel="noopener" style="font-weight:700;color:#0f766e">${esc(q.code || `#${q.id}`)}</a></td><td style="padding:3px 6px;white-space:nowrap;color:#64748b">${cpDay(q.createdAt)}</td><td style="padding:3px 6px">${esc(q.customer?.name || '')}</td><td style="padding:3px 6px;white-space:nowrap">${esc(staffOf(q))}</td><td style="padding:3px 6px">${esc(q.name || '')}</td><td style="padding:3px 6px" title="${esc(sp.join(' · '))}${sp.some((x) => x.startsWith('⚠️')) ? esc(`\n⚠️ ${DD_WARN_TXT}`) : ''}">${sp.slice(0, 3).map((x) => (x.startsWith('⚠️') ? `<span style="color:#b45309;font-weight:700">${esc(x)}</span>` : esc(x))).join(' · ')}${sp.length > 3 ? ` <span style="color:#64748b">+${sp.length - 3}</span>` : ''}${d.ok.length < d.all.length ? ` <span style="color:#64748b">(${d.ok.length}/${d.all.length} mã đạt)</span>` : ''}</td><td style="padding:3px 6px;text-align:right;white-space:nowrap">${q.amount ? n(Math.round(q.amount)) : ''}</td></tr>`;
       })
       .join('');
     const th = (t, extra = '') => `<th style="padding:4px 6px;text-align:left;font-weight:700;color:#475569;white-space:nowrap;${extra}">${t}</th>`;
