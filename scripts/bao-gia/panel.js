@@ -12606,12 +12606,15 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
   // 🧱 Báo giá có sản phẩm 5 lớp (số lớp đọc từ sản phẩm; chưa có dữ liệu sản phẩm → đọc tên báo giá "… 5 lớp …")
   const isPly5 = (q) => !!q && (q.ply >= 5 || (!q.ply && /\b5\s*(?:lớp|lop)\b/i.test(q.name || '')));
   const ply5Tag = (q) => (isPly5(q) ? ` <span class="pkd" title="Báo giá có sản phẩm 5 lớp${q.ply ? ` (${q.ply} lớp)` : ''}" style="color:#7c2d12;border-color:#ea580c88;background:linear-gradient(90deg,#fed7aa,#fde68a);box-shadow:0 0 0 1px #fff inset">🧱 5 lớp</span>` : '');
-  // 🏭 Đại Dương sản xuất: báo giá có mã hàng thùng carton Rộng + Cao ≤ 600mm (chỉ Đại Dương).
-  // q.wh = [[rộng, cao, số lớp], …] (mm) do hook.js đọc từ sản phẩm của báo giá; báo giá chưa có dữ liệu này thì không gắn nhãn.
-  const DD_MAKE_MAX = 600;
+  // 🏭 Đại Dương sản xuất: báo giá có mã hàng thùng carton đạt CẢ HAI: Rộng + Cao ≤ 600mm và Dài + Rộng ≤ 810mm (chỉ Đại Dương).
+  // q.wh = [[rộng, cao, số lớp, dài], …] (mm) do hook.js đọc từ sản phẩm của báo giá; báo giá chưa có dữ liệu này thì không gắn nhãn.
+  // Mã hàng chưa có chiều dài (dữ liệu lưu từ bản 1.3.30–1.3.31, chưa hiện lại trên danh sách) → chưa xét được Dài + Rộng → coi là chưa đạt.
+  const DD_MAKE_MAX = 600; // Rộng + Cao
+  const DD_MAKE_LW = 810; // Dài + Rộng
+  const ddMakeFit = ([w, h, , l]) => w + h <= DD_MAKE_MAX && l > 0 && l + w <= DD_MAKE_LW;
   const ddMakeOf = (q) => {
     const all = PROD_TAGS_ON && Array.isArray(q?.wh) ? q.wh.filter((x) => Array.isArray(x) && x[0] > 0 && x[1] > 0) : [];
-    const ok = all.filter(([w, h]) => w + h <= DD_MAKE_MAX);
+    const ok = all.filter(ddMakeFit);
     return ok.length ? { ok, all } : null;
   };
   // Lọc cùng lúc "5 lớp" + "Đại Dương sản xuất": cùng 1 mã hàng phải vừa 5 lớp vừa đạt khổ. Dữ liệu chưa có số lớp từng mã → xét theo cả báo giá.
@@ -12622,7 +12625,12 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
   const ddMakeTag = (q) => {
     const d = ddMakeOf(q);
     if (!d) return '';
-    const tip = `Đại Dương sản xuất được ${d.ok.length}/${d.all.length} mã hàng thùng carton (Rộng + Cao ≤ ${DD_MAKE_MAX}mm): ${d.all.map(([w, h, l]) => `${w} + ${h} = ${w + h}${w + h <= DD_MAKE_MAX ? ' ✓' : ' ✗'}${l ? ` (${l} lớp)` : ''}`).join(' · ')}`;
+    const tip = `Đại Dương sản xuất được ${d.ok.length}/${d.all.length} mã hàng thùng carton (Rộng + Cao ≤ ${DD_MAKE_MAX}mm và Dài + Rộng ≤ ${DD_MAKE_LW}mm): ${d.all
+      .map((x) => {
+        const [w, h, ply, l] = x;
+        return `${l || '?'} × ${w} × ${h}${ply ? ` ${ply} lớp` : ''}: R+C = ${w + h}${w + h <= DD_MAKE_MAX ? ' ✓' : ' ✗'}, D+R = ${l ? `${l + w}${l + w <= DD_MAKE_LW ? ' ✓' : ' ✗'}` : '?'}`;
+      })
+      .join(' · ')}`;
     return ` <span class="pkd" title="${esc(tip)}" style="color:#0f766e;border-color:#0f766e55;background:#0f766e12">🏭 ĐD SX${d.ok.length < d.all.length ? ` ${d.ok.length}/${d.all.length}` : ''}</span>`;
   };
   const kindTag = (q) => {
