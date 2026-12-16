@@ -5951,7 +5951,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
     const anchor = wrap.closest('.ant-table-wrapper') || wrap;
     if (bar.nextElementSibling !== anchor) anchor.before(bar);
     const html = `<b style="color:#475569;flex:0 0 100px;width:100px">🏷️ Lọc nhãn:</b>${CRM_F.filter(([k]) => counts[k] || sel === k || (k === 'ddmake' && selDD))
-      .map(([k, ic, label, col]) => `<span data-f="${k}"${k === 'ddmake' ? ' title="Mã hàng thùng carton Rộng + Cao ≤ 600mm và Dài + Rộng ≤ 810mm (⚠️ = Cao trên 300mm mà Rộng từ 260mm trở lên). Dòng nền xanh lá = mọi mã hàng thùng của báo giá đều đạt, không ⚠️. Lọc riêng – bấm thêm 1 nhãn khác (vd. 5 lớp) để lọc cả hai cùng lúc"' : ''} style="cursor:pointer;border-radius:999px;padding:2px 10px;font-weight:700;border:1px solid ${col}55;${(k === 'ddmake' ? selDD : sel === k) ? `background:${col};color:#fff` : `background:${col}12;color:${col}`}">${ic} ${label} <b>${counts[k] || 0}</b></span>`)
+      .map(([k, ic, label, col]) => `<span data-f="${k}"${k === 'ddmake' ? ' title="Mã hàng thùng carton Rộng + Cao từ 200 đến 600mm và Dài + Rộng ≤ 810mm (⚠️ = Cao trên 300mm mà Rộng từ 260mm trở lên). Dòng nền xanh lá = mọi mã hàng thùng của báo giá đều đạt, không ⚠️. Lọc riêng – bấm thêm 1 nhãn khác (vd. 5 lớp) để lọc cả hai cùng lúc"' : ''} style="cursor:pointer;border-radius:999px;padding:2px 10px;font-weight:700;border:1px solid ${col}55;${(k === 'ddmake' ? selDD : sel === k) ? `background:${col};color:#fff` : `background:${col}12;color:${col}`}">${ic} ${label} <b>${counts[k] || 0}</b></span>`)
       .join('')}${sel || selDD ? '<span data-f="" style="cursor:pointer;color:#64748b;text-decoration:underline;margin-left:6px">✕ Bỏ lọc</span>' : ''}${PROD_TAGS_ON ? `<span data-ddscan title="Gom báo giá Thất bại mà Đại Dương sản xuất được trên MỌI trang của tab «Thất bại» (bộ lọc nhãn chỉ xét trang đang mở)" style="cursor:pointer;border-radius:6px;padding:2px 10px;font-weight:700;margin-left:6px;border:1px dashed #0f766e;${lsGet('dgDdScanOpen') === '1' ? 'background:#0f766e;color:#fff' : 'background:#fff;color:#0f766e'}">🔎 Thất bại: gom mọi trang</span>` : ''}<span style="color:#94a3b8;margin-left:auto">${nShown < total ? `đang hiện <b style="color:#475569">${nShown}</b> / ${total} dòng của trang này` : `lọc trong ${total} dòng của trang này`}</span>
       <div style="flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin-top:2px"><b style="color:#475569;flex:0 0 100px;width:100px">👤 NVKD:</b>${Object.entries(selS && !staffN[selS] ? { ...staffN, [selS]: 0 } : staffN)
         .sort((a, b) => b[1] - a[1])
@@ -8573,7 +8573,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
             if (v) counts[k] = (counts[k] || 0) + 1;
             if (k === sel && v) match = true;
           }
-        // 🏭 Đại Dương sản xuất: lọc riêng, cộng dồn với nhãn đang chọn. Đang chọn "5 lớp" → phải CÙNG 1 mã hàng vừa 5 lớp vừa Rộng + Cao ≤ 600mm
+        // 🏭 Đại Dương sản xuất: lọc riêng, cộng dồn với nhãn đang chọn. Đang chọn "5 lớp" → phải CÙNG 1 mã hàng vừa 5 lớp vừa đạt khổ (ddMakeFit)
         if (selDD && !(q && (sel === 'ply5' ? ddMakePly5(q) : ddMakeOf(q)))) match = false;
         const who = q ? staffOf(q, c) : '';
         if (who && !isExcluded(who)) staffN[who] = (staffN[who] || 0) + 1;
@@ -12956,12 +12956,13 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
   // 🧱 Báo giá có sản phẩm 5 lớp (số lớp đọc từ sản phẩm; chưa có dữ liệu sản phẩm → đọc tên báo giá "… 5 lớp …")
   const isPly5 = (q) => !!q && (q.ply >= 5 || (!q.ply && /\b5\s*(?:lớp|lop)\b/i.test(q.name || '')));
   const ply5Tag = (q) => (isPly5(q) ? ` <span class="pkd" title="Báo giá có sản phẩm 5 lớp${q.ply ? ` (${q.ply} lớp)` : ''}" style="color:#7c2d12;border-color:#ea580c88;background:linear-gradient(90deg,#fed7aa,#fde68a);box-shadow:0 0 0 1px #fff inset">🧱 5 lớp</span>` : '');
-  // 🏭 Đại Dương sản xuất: báo giá có mã hàng thùng carton đạt CẢ HAI: Rộng + Cao ≤ 600mm và Dài + Rộng ≤ 810mm (chỉ Đại Dương).
+  // 🏭 Đại Dương sản xuất: báo giá có mã hàng thùng carton đạt ĐỦ: Rộng + Cao từ 200 đến 600mm và Dài + Rộng ≤ 810mm (chỉ Đại Dương).
   // q.wh = [[rộng, cao, số lớp, dài], …] (mm) do hook.js đọc từ sản phẩm của báo giá; báo giá chưa có dữ liệu này thì không gắn nhãn.
   // Mã hàng chưa có chiều dài (dữ liệu lưu từ bản 1.3.30–1.3.31, chưa hiện lại trên danh sách) → chưa xét được Dài + Rộng → coi là chưa đạt.
-  const DD_MAKE_MAX = 600; // Rộng + Cao
+  const DD_MAKE_MAX = 600; // Rộng + Cao tối đa
+  const DD_MAKE_MIN = 200; // Rộng + Cao tối thiểu (thùng nhỏ hơn không làm)
   const DD_MAKE_LW = 810; // Dài + Rộng
-  const ddMakeFit = ([w, h, , l]) => w + h <= DD_MAKE_MAX && l > 0 && l + w <= DD_MAKE_LW;
+  const ddMakeFit = ([w, h, , l]) => w + h >= DD_MAKE_MIN && w + h <= DD_MAKE_MAX && l > 0 && l + w <= DD_MAKE_LW;
   // ⚠️ Cảnh báo (vẫn tính là đạt): thùng Cao trên 300mm thì Rộng phải dưới 260mm – Rộng từ 260mm trở lên → gắn ⚠️ để xem lại trước khi nhận
   const DD_WARN_H = 300;
   const DD_WARN_W = 260;
@@ -12987,10 +12988,10 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
   const ddMakeTag = (q) => {
     const d = ddMakeOf(q);
     if (!d) return '';
-    const tip = `Đại Dương sản xuất được ${d.ok.length}/${d.all.length} mã hàng thùng carton (Rộng + Cao ≤ ${DD_MAKE_MAX}mm và Dài + Rộng ≤ ${DD_MAKE_LW}mm): ${d.all
+    const tip = `Đại Dương sản xuất được ${d.ok.length}/${d.all.length} mã hàng thùng carton (Rộng + Cao từ ${DD_MAKE_MIN} đến ${DD_MAKE_MAX}mm và Dài + Rộng ≤ ${DD_MAKE_LW}mm): ${d.all
       .map((x) => {
         const [w, h, ply, l] = x;
-        return `${l || '?'} × ${w} × ${h}${ply ? ` ${ply} lớp` : ''}: R+C = ${w + h}${w + h <= DD_MAKE_MAX ? ' ✓' : ' ✗'}, D+R = ${l ? `${l + w}${l + w <= DD_MAKE_LW ? ' ✓' : ' ✗'}` : '?'}${ddMakeFit(x) && ddMakeWarn(x) ? ` ⚠️ ${DD_WARN_TXT}` : ''}`;
+        return `${l || '?'} × ${w} × ${h}${ply ? ` ${ply} lớp` : ''}: R+C = ${w + h}${w + h >= DD_MAKE_MIN && w + h <= DD_MAKE_MAX ? ' ✓' : w + h < DD_MAKE_MIN ? ` ✗ (dưới ${DD_MAKE_MIN})` : ' ✗'}, D+R = ${l ? `${l + w}${l + w <= DD_MAKE_LW ? ' ✓' : ' ✗'}` : '?'}${ddMakeFit(x) && ddMakeWarn(x) ? ` ⚠️ ${DD_WARN_TXT}` : ''}`;
       })
       .join(' · ')}${d.warn.length ? `\n⚠️ Cảnh báo ${d.warn.length} mã hàng: ${DD_WARN_TXT}.` : ''}`;
     const col = d.warn.length ? '#b45309' : '#0f766e';

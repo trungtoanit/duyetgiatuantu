@@ -394,7 +394,7 @@
     return best || undefined;
   }
   // Đại Dương: [Rộng, Cao, số lớp, Dài] (mm) của từng mã hàng thùng carton – bỏ hàng Offset, dòng đã xoá, dòng không có kích thước (băng keo, phụ phí…)
-  // → nhãn / bộ lọc "Đại Dương sản xuất" trên danh sách báo giá (Rộng + Cao ≤ 600mm và Dài + Rộng ≤ 810mm, ngưỡng nằm ở panel.js)
+  // → nhãn / bộ lọc "Đại Dương sản xuất" trên danh sách báo giá (Rộng + Cao từ 200 đến 600mm và Dài + Rộng ≤ 810mm, ngưỡng nằm ở panel.js)
   const whOf = (products) =>
     DD_SITE && Array.isArray(products)
       ? products
