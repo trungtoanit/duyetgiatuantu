@@ -5951,7 +5951,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
     const anchor = wrap.closest('.ant-table-wrapper') || wrap;
     if (bar.nextElementSibling !== anchor) anchor.before(bar);
     const html = `<b style="color:#475569;flex:0 0 100px;width:100px">🏷️ Lọc nhãn:</b>${CRM_F.filter(([k]) => counts[k] || sel === k || (k === 'ddmake' && selDD))
-      .map(([k, ic, label, col]) => `<span data-f="${k}"${k === 'ddmake' ? ' title="Mã hàng thùng carton Rộng + Cao ≤ 600mm và Dài + Rộng ≤ 810mm. Lọc riêng – bấm thêm 1 nhãn khác (vd. 5 lớp) để lọc cả hai cùng lúc"' : ''} style="cursor:pointer;border-radius:999px;padding:2px 10px;font-weight:700;border:1px solid ${col}55;${(k === 'ddmake' ? selDD : sel === k) ? `background:${col};color:#fff` : `background:${col}12;color:${col}`}">${ic} ${label} <b>${counts[k] || 0}</b></span>`)
+      .map(([k, ic, label, col]) => `<span data-f="${k}"${k === 'ddmake' ? ' title="Mã hàng thùng carton Rộng + Cao ≤ 600mm và Dài + Rộng ≤ 810mm (⚠️ = Cao trên 300mm mà Rộng từ 260mm trở lên). Lọc riêng – bấm thêm 1 nhãn khác (vd. 5 lớp) để lọc cả hai cùng lúc"' : ''} style="cursor:pointer;border-radius:999px;padding:2px 10px;font-weight:700;border:1px solid ${col}55;${(k === 'ddmake' ? selDD : sel === k) ? `background:${col};color:#fff` : `background:${col}12;color:${col}`}">${ic} ${label} <b>${counts[k] || 0}</b></span>`)
       .join('')}${sel || selDD ? '<span data-f="" style="cursor:pointer;color:#64748b;text-decoration:underline;margin-left:6px">✕ Bỏ lọc</span>' : ''}${PROD_TAGS_ON ? `<span data-ddscan title="Gom báo giá Thất bại mà Đại Dương sản xuất được trên MỌI trang của tab «Thất bại» (bộ lọc nhãn chỉ xét trang đang mở)" style="cursor:pointer;border-radius:6px;padding:2px 10px;font-weight:700;margin-left:6px;border:1px dashed #0f766e;${lsGet('dgDdScanOpen') === '1' ? 'background:#0f766e;color:#fff' : 'background:#fff;color:#0f766e'}">🔎 Thất bại: gom mọi trang</span>` : ''}<span style="color:#94a3b8;margin-left:auto">${nShown < total ? `đang hiện <b style="color:#475569">${nShown}</b> / ${total} dòng của trang này` : `lọc trong ${total} dòng của trang này`}</span>
       <div style="flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin-top:2px"><b style="color:#475569;flex:0 0 100px;width:100px">👤 NVKD:</b>${Object.entries(selS && !staffN[selS] ? { ...staffN, [selS]: 0 } : staffN)
         .sort((a, b) => b[1] - a[1])
@@ -6149,7 +6149,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
       const list = flt.why.length ? all.filter(flt.test) : all;
       const amt = (q) => Number(q.amount) || 0;
       // cùng số tiền → giữ thứ tự của CRM (sort của JS ổn định)
-      ddScanMemo.val = { all, p5: all.filter((q) => ddMakePly5(q)).length, list: sort ? [...list].sort((a, b) => (sort === 'amtDesc' ? amt(b) - amt(a) : amt(a) - amt(b))) : list, sort };
+      ddScanMemo.val = { all, p5: all.filter((q) => ddMakePly5(q)).length, warnN: list.filter((q) => ddMakeOf(q).warn.length).length, list: sort ? [...list].sort((a, b) => (sort === 'amtDesc' ? amt(b) - amt(a) : amt(a) - amt(b))) : list, sort };
     }
     return { ...ddScanMemo.val, flt };
   };
@@ -6158,15 +6158,15 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
     const d = ddMakeOf(q);
     if (!d) return [];
     const hasPly = d.all.some((x) => x[2] > 0);
-    return (only5 && hasPly ? d.ok.filter((x) => x[2] >= 5) : d.ok).map(([w, h, ply, l]) => `${l} × ${w} × ${h}${ply ? ` (${ply} lớp)` : ''}`);
+    return (only5 && hasPly ? d.ok.filter((x) => x[2] >= 5) : d.ok).map((x) => `${ddMakeWarn(x) ? '⚠️ ' : ''}${x[3]} × ${x[0]} × ${x[1]}${x[2] ? ` (${x[2]} lớp)` : ''}`); // ⚠️ = Cao > 300 mà Rộng ≥ 260
   };
   function ddScanCsv() {
     const { list, flt } = ddScanList();
     const cell = (v) => `"${String(v ?? '').replace(/"/g, '""').replace(/\r?\n/g, ' ')}"`;
-    const rows = [['Mã báo giá', 'Link', 'Ngày tạo', 'Khách hàng', 'NVKD', 'Tên báo giá', 'Số mã hàng đạt', 'Tổng mã hàng thùng carton', 'Mã hàng đạt (Dài × Rộng × Cao, mm)', 'Số tiền']];
+    const rows = [['Mã báo giá', 'Link', 'Ngày tạo', 'Khách hàng', 'NVKD', 'Tên báo giá', 'Số mã hàng đạt', 'Tổng mã hàng thùng carton', 'Mã hàng đạt (Dài × Rộng × Cao, mm)', `Cảnh báo: ${DD_WARN_TXT}`, 'Số tiền']];
     for (const q of list) {
       const d = ddMakeOf(q);
-      rows.push([q.code, `${location.origin}/bao-gia/update/${q.id}`, cpDay(q.createdAt), q.customer?.name || '', staffOf(q), q.name, d.ok.length, d.all.length, ddScanSpecs(q, flt.sel === 'ply5').join('; '), Math.round(Number(q.amount) || 0)]);
+      rows.push([q.code, `${location.origin}/bao-gia/update/${q.id}`, cpDay(q.createdAt), q.customer?.name || '', staffOf(q), q.name, d.ok.length, d.all.length, ddScanSpecs(q, flt.sel === 'ply5').join('; '), d.warn.map(([w, h, , l]) => `${l} × ${w} × ${h}`).join('; '), Math.round(Number(q.amount) || 0)]);
     }
     const blob = new Blob(['﻿' + rows.map((r) => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
@@ -6226,7 +6226,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
     // Hộp đặt NGAY TRÊN thanh lọc (không chen giữa thanh lọc và bảng): crmFilterBar luôn kéo thanh lọc về sát trước bảng, hộp nằm giữa thì
     // mỗi 1,5 giây cả hai bị gắn lại vào trang → ô cuộn của bảng gom nhảy về đầu; crmStick cũng tìm bảng ở phần tử ngay sau thanh lọc.
     if (box.nextElementSibling !== bar) bar.before(box);
-    const { all, p5, list, flt, sort } = ddScanList();
+    const { all, p5, list, flt, sort, warnN } = ddScanList();
     if (ddScan.fsig !== flt.sig) Object.assign(ddScan, { fsig: flt.sig, show: 100 }); // đổi bộ lọc → về đầu bảng
     const n = (x) => Number(x || 0).toLocaleString('vi-VN');
     const btn = (k, label, col = '#0f766e', solid = false) => `<span data-ds="${k}" style="cursor:pointer;border-radius:6px;padding:3px 10px;font-weight:700;border:1px solid ${col};${solid ? `background:${col};color:#fff` : `background:#fff;color:${col}`}">${label}</span>`;
@@ -6262,7 +6262,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
       .map((q, i) => {
         const d = ddMakeOf(q);
         const sp = ddScanSpecs(q, flt.sel === 'ply5');
-        return `<tr style="border-top:1px solid #ccfbf1"><td style="padding:3px 6px;color:#94a3b8;text-align:right">${i + 1}</td><td style="padding:3px 6px;white-space:nowrap"><a href="/bao-gia/update/${Number(q.id)}" target="_blank" rel="noopener" style="font-weight:700;color:#0f766e">${esc(q.code || `#${q.id}`)}</a></td><td style="padding:3px 6px;white-space:nowrap;color:#64748b">${cpDay(q.createdAt)}</td><td style="padding:3px 6px">${esc(q.customer?.name || '')}</td><td style="padding:3px 6px;white-space:nowrap">${esc(staffOf(q))}</td><td style="padding:3px 6px">${esc(q.name || '')}</td><td style="padding:3px 6px" title="${esc(sp.join(' · '))}">${esc(sp.slice(0, 3).join(' · '))}${sp.length > 3 ? ` <span style="color:#64748b">+${sp.length - 3}</span>` : ''}${d.ok.length < d.all.length ? ` <span style="color:#64748b">(${d.ok.length}/${d.all.length} mã đạt)</span>` : ''}</td><td style="padding:3px 6px;text-align:right;white-space:nowrap">${q.amount ? n(Math.round(q.amount)) : ''}</td></tr>`;
+        return `<tr style="border-top:1px solid #ccfbf1"><td style="padding:3px 6px;color:#94a3b8;text-align:right">${i + 1}</td><td style="padding:3px 6px;white-space:nowrap"><a href="/bao-gia/update/${Number(q.id)}" target="_blank" rel="noopener" style="font-weight:700;color:#0f766e">${esc(q.code || `#${q.id}`)}</a></td><td style="padding:3px 6px;white-space:nowrap;color:#64748b">${cpDay(q.createdAt)}</td><td style="padding:3px 6px">${esc(q.customer?.name || '')}</td><td style="padding:3px 6px;white-space:nowrap">${esc(staffOf(q))}</td><td style="padding:3px 6px">${esc(q.name || '')}</td><td style="padding:3px 6px" title="${esc(sp.join(' · '))}${d.warn.length ? esc(`\n⚠️ ${DD_WARN_TXT}`) : ''}">${sp.slice(0, 3).map((x) => (x.startsWith('⚠️') ? `<span style="color:#b45309;font-weight:700">${esc(x)}</span>` : esc(x))).join(' · ')}${sp.length > 3 ? ` <span style="color:#64748b">+${sp.length - 3}</span>` : ''}${d.ok.length < d.all.length ? ` <span style="color:#64748b">(${d.ok.length}/${d.all.length} mã đạt)</span>` : ''}</td><td style="padding:3px 6px;text-align:right;white-space:nowrap">${q.amount ? n(Math.round(q.amount)) : ''}</td></tr>`;
       })
       .join('');
     const th = (t, extra = '') => `<th style="padding:4px 6px;text-align:left;font-weight:700;color:#475569;white-space:nowrap;${extra}">${t}</th>`;
@@ -6274,7 +6274,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
     const html = `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px"><b style="color:#0f766e">🏭 Báo giá Thất bại mà Đại Dương sản xuất được – gom mọi trang</b>${acts}<span data-ds="close" style="cursor:pointer;margin-left:auto;color:#64748b;text-decoration:underline">✕ Đóng</span></div>
       <div style="margin-top:5px;color:#475569">${status}</div>
       ${ddScan.running || (started && !ddScan.done) ? `<div style="margin-top:5px;height:5px;border-radius:3px;background:#ccfbf1;overflow:hidden"><div style="height:100%;width:${pct}%;background:#0f766e"></div></div>` : ''}
-      ${started ? `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:7px"><span>Đạt điều kiện: <b>${n(all.length)}</b> báo giá · trong đó có mã hàng 5 lớp đạt: <b>${n(p5)}</b>${ddScan.nowh && !stale ? ` · <span title="Báo giá không có mã hàng thùng carton nào ghi Rộng / Cao – đa số là báo giá cũ nhập sản phẩm dạng «Khác» (không có ô kích thước), băng keo, hàng Offset. Extension không đoán kích thước từ tên." style="color:#b45309;cursor:help">không xét được: <b>${n(ddScan.nowh)}</b> báo giá không có kích thước thùng</span>` : ''}</span>${list.length ? btn('csv', `⬇ Tải CSV (${n(list.length)} dòng)`, '#334155') : ''}</div>` : ''}
+      ${started ? `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:7px"><span>Đạt điều kiện: <b>${n(all.length)}</b> báo giá · trong đó có mã hàng 5 lớp đạt: <b>${n(p5)}</b>${warnN ? ` · <span title="${esc(DD_WARN_TXT)} – vẫn tính là đạt, dòng có dấu ⚠️ (đếm trong phần đang lọc)" style="color:#b45309;cursor:help">⚠️ cần xem lại: <b>${n(warnN)}</b> báo giá</span>` : ''}${ddScan.nowh && !stale ? ` · <span title="Báo giá không có mã hàng thùng carton nào ghi Rộng / Cao – đa số là báo giá cũ nhập sản phẩm dạng «Khác» (không có ô kích thước), băng keo, hàng Offset. Extension không đoán kích thước từ tên." style="color:#b45309;cursor:help">không xét được: <b>${n(ddScan.nowh)}</b> báo giá không có kích thước thùng</span>` : ''}</span>${list.length ? btn('csv', `⬇ Tải CSV (${n(list.length)} dòng)`, '#334155') : ''}</div>` : ''}
       ${fline}
       ${list.length ? `<div data-dsw="1" style="margin-top:6px;max-height:420px;overflow:auto;background:#fff;border:1px solid #ccfbf1;border-radius:6px"><table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead style="position:sticky;top:0;background:#f0fdfa"><tr>${th('#', 'text-align:right')}${th('Báo giá')}${th('Ngày tạo')}${th('Khách hàng')}${th('NVKD')}${th('Tên báo giá')}${th('Mã hàng đạt (Dài × Rộng × Cao)')}<th data-ds="sort" title="Bấm để sắp xếp theo Số tiền: giảm dần → tăng dần → thứ tự của CRM" style="padding:4px 6px;text-align:right;font-weight:700;white-space:nowrap;cursor:pointer;user-select:none;color:${sort ? '#0f766e' : '#475569'}">Số tiền ${sort === 'amtDesc' ? '▼' : sort === 'amtAsc' ? '▲' : '<span style="opacity:.45">⇅</span>'}</th></tr></thead><tbody>${rows}</tbody></table></div>
       <div style="display:flex;align-items:center;gap:8px;margin-top:5px;color:#64748b"><span>Đang hiện ${n(Math.min(ddScan.show, list.length))} / ${n(list.length)} báo giá (${sort === 'amtDesc' ? 'số tiền giảm dần' : sort === 'amtAsc' ? 'số tiền tăng dần' : 'theo thứ tự của CRM'})</span>${list.length > ddScan.show ? btn('more', 'Xem thêm 200', '#334155') : ''}</div>` : ''}`;
@@ -12946,11 +12946,16 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
   const DD_MAKE_MAX = 600; // Rộng + Cao
   const DD_MAKE_LW = 810; // Dài + Rộng
   const ddMakeFit = ([w, h, , l]) => w + h <= DD_MAKE_MAX && l > 0 && l + w <= DD_MAKE_LW;
+  // ⚠️ Cảnh báo (vẫn tính là đạt): thùng Cao trên 300mm thì Rộng phải dưới 260mm – Rộng từ 260mm trở lên → gắn ⚠️ để xem lại trước khi nhận
+  const DD_WARN_H = 300;
+  const DD_WARN_W = 260;
+  const ddMakeWarn = ([w, h]) => h > DD_WARN_H && w >= DD_WARN_W;
+  const DD_WARN_TXT = `Cao trên ${DD_WARN_H}mm mà Rộng từ ${DD_WARN_W}mm trở lên`;
   // Tính cả báo giá đã Thất bại: tab "Tất cả" của CRM không chứa báo giá Thất bại, muốn lọc chúng thì mở tab "Thất bại" – nhãn và bộ lọc chạy y như các tab khác.
   const ddMakeOf = (q) => {
     const all = PROD_TAGS_ON && Array.isArray(q?.wh) ? q.wh.filter((x) => Array.isArray(x) && x[0] > 0 && x[1] > 0) : [];
     const ok = all.filter(ddMakeFit);
-    return ok.length ? { ok, all } : null;
+    return ok.length ? { ok, all, warn: ok.filter(ddMakeWarn) } : null;
   };
   // Lọc cùng lúc "5 lớp" + "Đại Dương sản xuất": cùng 1 mã hàng phải vừa 5 lớp vừa đạt khổ. Dữ liệu chưa có số lớp từng mã → xét theo cả báo giá.
   const ddMakePly5 = (q) => {
@@ -12963,10 +12968,11 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
     const tip = `Đại Dương sản xuất được ${d.ok.length}/${d.all.length} mã hàng thùng carton (Rộng + Cao ≤ ${DD_MAKE_MAX}mm và Dài + Rộng ≤ ${DD_MAKE_LW}mm): ${d.all
       .map((x) => {
         const [w, h, ply, l] = x;
-        return `${l || '?'} × ${w} × ${h}${ply ? ` ${ply} lớp` : ''}: R+C = ${w + h}${w + h <= DD_MAKE_MAX ? ' ✓' : ' ✗'}, D+R = ${l ? `${l + w}${l + w <= DD_MAKE_LW ? ' ✓' : ' ✗'}` : '?'}`;
+        return `${l || '?'} × ${w} × ${h}${ply ? ` ${ply} lớp` : ''}: R+C = ${w + h}${w + h <= DD_MAKE_MAX ? ' ✓' : ' ✗'}, D+R = ${l ? `${l + w}${l + w <= DD_MAKE_LW ? ' ✓' : ' ✗'}` : '?'}${ddMakeFit(x) && ddMakeWarn(x) ? ` ⚠️ ${DD_WARN_TXT}` : ''}`;
       })
-      .join(' · ')}`;
-    return ` <span class="pkd" title="${esc(tip)}" style="color:#0f766e;border-color:#0f766e55;background:#0f766e12">🏭 ĐD SX${d.ok.length < d.all.length ? ` ${d.ok.length}/${d.all.length}` : ''}</span>`;
+      .join(' · ')}${d.warn.length ? `\n⚠️ Cảnh báo ${d.warn.length} mã hàng: ${DD_WARN_TXT}.` : ''}`;
+    const col = d.warn.length ? '#b45309' : '#0f766e';
+    return ` <span class="pkd" title="${esc(tip)}" style="color:${col};border-color:${col}55;background:${col}12">🏭 ĐD SX${d.ok.length < d.all.length ? ` ${d.ok.length}/${d.all.length}` : ''}${d.warn.length ? ' ⚠️' : ''}</span>`;
   };
   const kindTag = (q) => {
     const k = kindOf(q);
