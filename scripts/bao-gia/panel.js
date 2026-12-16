@@ -5935,7 +5935,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
     const anchor = wrap.closest('.ant-table-wrapper') || wrap;
     if (bar.nextElementSibling !== anchor) anchor.before(bar);
     const html = `<b style="color:#475569;flex:0 0 100px;width:100px">🏷️ Lọc nhãn:</b>${CRM_F.filter(([k]) => counts[k] || sel === k || (k === 'ddmake' && selDD))
-      .map(([k, ic, label, col]) => `<span data-f="${k}"${k === 'ddmake' ? ' title="Lọc riêng – bấm thêm 1 nhãn khác (vd. 5 lớp) để lọc cả hai cùng lúc"' : ''} style="cursor:pointer;border-radius:999px;padding:2px 10px;font-weight:700;border:1px solid ${col}55;${(k === 'ddmake' ? selDD : sel === k) ? `background:${col};color:#fff` : `background:${col}12;color:${col}`}">${ic} ${label} <b>${counts[k] || 0}</b></span>`)
+      .map(([k, ic, label, col]) => `<span data-f="${k}"${k === 'ddmake' ? ' title="Mã hàng thùng carton Rộng + Cao ≤ 600mm và Dài + Rộng ≤ 810mm, không tính báo giá đã Thất bại. Lọc riêng – bấm thêm 1 nhãn khác (vd. 5 lớp) để lọc cả hai cùng lúc"' : ''} style="cursor:pointer;border-radius:999px;padding:2px 10px;font-weight:700;border:1px solid ${col}55;${(k === 'ddmake' ? selDD : sel === k) ? `background:${col};color:#fff` : `background:${col}12;color:${col}`}">${ic} ${label} <b>${counts[k] || 0}</b></span>`)
       .join('')}${sel || selDD ? '<span data-f="" style="cursor:pointer;color:#64748b;text-decoration:underline;margin-left:6px">✕ Bỏ lọc</span>' : ''}<span style="color:#94a3b8;margin-left:auto">${nShown < total ? `đang hiện <b style="color:#475569">${nShown}</b> / ${total} dòng của trang này` : `lọc trong ${total} dòng của trang này`}</span>
       <div style="flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin-top:2px"><b style="color:#475569;flex:0 0 100px;width:100px">👤 NVKD:</b>${Object.entries(selS && !staffN[selS] ? { ...staffN, [selS]: 0 } : staffN)
         .sort((a, b) => b[1] - a[1])
@@ -12612,8 +12612,9 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
   const DD_MAKE_MAX = 600; // Rộng + Cao
   const DD_MAKE_LW = 810; // Dài + Rộng
   const ddMakeFit = ([w, h, , l]) => w + h <= DD_MAKE_MAX && l > 0 && l + w <= DD_MAKE_LW;
+  // Báo giá đã Thất bại (quoteStatus REJECT) không tính: không gắn nhãn, không đếm, không hiện khi lọc.
   const ddMakeOf = (q) => {
-    const all = PROD_TAGS_ON && Array.isArray(q?.wh) ? q.wh.filter((x) => Array.isArray(x) && x[0] > 0 && x[1] > 0) : [];
+    const all = PROD_TAGS_ON && q?.quoteStatus !== 'REJECT' && Array.isArray(q?.wh) ? q.wh.filter((x) => Array.isArray(x) && x[0] > 0 && x[1] > 0) : [];
     const ok = all.filter(ddMakeFit);
     return ok.length ? { ok, all } : null;
   };
