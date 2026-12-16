@@ -6167,22 +6167,24 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
     const sp = ddScanSpecs(q, only5);
     return !!d && d.ok.length === d.all.length && !sp.some((x) => x.startsWith('⚠️'));
   };
-  function ddScanCsv() {
+  // ⬇ Tải Excel (.xlsx) danh sách đang hiện (theo thanh lọc + thứ tự sắp xếp): dòng khớp hết tô nền xanh lá nhạt như trên bảng,
+  // Số tiền là ô số (có dòng tổng SUBTOTAL – lọc trong Excel thì tổng tính lại), tiêu đề cố định + có sẵn bộ lọc.
+  function ddScanXlsx() {
     const { list, flt } = ddScanList();
-    const cell = (v) => `"${String(v ?? '').replace(/"/g, '""').replace(/\r?\n/g, ' ')}"`;
+    const fill = new Set();
     const rows = [['Mã báo giá', 'Link', 'Ngày tạo', 'Khách hàng', 'NVKD', 'Tên báo giá', 'Số mã hàng đạt', 'Tổng mã hàng thùng carton', 'Khớp hết', 'Mã hàng đạt (Dài × Rộng × Cao, mm)', `Cảnh báo: ${DD_WARN_TXT}`, 'Số tiền']];
     for (const q of list) {
       const d = ddMakeOf(q);
+      if (ddScanFull(q, flt.sel === 'ply5')) fill.add(rows.length);
       rows.push([q.code, `${location.origin}/bao-gia/update/${q.id}`, cpDay(q.createdAt), q.customer?.name || '', staffOf(q), q.name, d.ok.length, d.all.length, ddScanFull(q, flt.sel === 'ply5') ? 'x' : '', ddScanSpecs(q, flt.sel === 'ply5').join('; '), ddScanSpecs(q, flt.sel === 'ply5').filter((x) => x.startsWith('⚠️')).map((x) => x.replace(/^⚠️\s*/, '')).join('; '), Math.round(Number(q.amount) || 0)]);
     }
-    const blob = new Blob(['﻿' + rows.map((r) => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `bao-gia-that-bai-dai-duong-san-xuat${flt.why.length ? '-da-loc' : ''}-${new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10)}.csv`;
-    document.documentElement.append(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+    const nRow = list.length;
+    const total = list.reduce((a, q) => a + Math.round(Number(q.amount) || 0), 0);
+    const sumRow = rows[0].map((_, i) => (i === 0 ? { t: `Tổng ${nRow} báo giá`, bold: true } : i === rows[0].length - 1 ? { f: `SUBTOTAL(9,L2:L${nRow + 1})`, v: total, bold: true } : ''));
+    downloadBlob(
+      buildXlsx([...rows, sumRow], [12, 46, 11, 42, 22, 46, 9, 9, 9, 60, 34, 16], 'Thất bại - ĐD sản xuất', nRow + 1, fill),
+      `bao-gia-that-bai-dai-duong-san-xuat${flt.why.length ? '-da-loc' : ''}-${new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10)}.xlsx`
+    );
   }
   function ddScanDraw() {
     const bar = document.getElementById('dg-crmf');
@@ -6224,7 +6226,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
           lsSet('dgDdScanSort', cur === 'amtDesc' ? 'amtAsc' : cur === 'amtAsc' ? '' : 'amtDesc');
           Object.assign(ddScan, { show: 100, toTop: true });
         } else if (k === 'more') ddScan.show += 200;
-        else if (k === 'csv') ddScanCsv();
+        else if (k === 'xlsx') ddScanXlsx();
         else if (k === 'mini') lsSet('dgDdScanMin', lsGet('dgDdScanMin') === '1' ? '' : '1'); // thu nhỏ còn 1 dòng / mở rộng lại (nhớ ở máy)
         else if (k === 'close') lsSet('dgDdScanOpen', '');
         ddScanDraw();
@@ -6288,7 +6290,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
     const fullHtml = `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px"><b style="color:#0f766e">🏭 Báo giá Thất bại mà Đại Dương sản xuất được – gom mọi trang</b>${acts}${miniBtn}${closeBtn}</div>
       <div style="margin-top:5px;color:#475569">${status}</div>
       ${ddScan.running || (started && !ddScan.done) ? `<div style="margin-top:5px;height:5px;border-radius:3px;background:#ccfbf1;overflow:hidden"><div style="height:100%;width:${pct}%;background:#0f766e"></div></div>` : ''}
-      ${started ? `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:7px"><span>Đạt điều kiện: <b>${n(all.length)}</b> báo giá · trong đó có mã hàng 5 lớp đạt: <b>${n(p5)}</b>${warnN ? ` · <span title="${esc(DD_WARN_TXT)} – vẫn tính là đạt, dòng có dấu ⚠️ (đếm trong phần đang lọc)" style="color:#b45309;cursor:help">⚠️ cần xem lại: <b>${n(warnN)}</b> báo giá</span>` : ''}${ddScan.nowh && !stale ? ` · <span title="Báo giá không có mã hàng thùng carton nào ghi Rộng / Cao – đa số là báo giá cũ nhập sản phẩm dạng «Khác» (không có ô kích thước), băng keo, hàng Offset. Extension không đoán kích thước từ tên." style="color:#b45309;cursor:help">không xét được: <b>${n(ddScan.nowh)}</b> báo giá không có kích thước thùng</span>` : ''}</span>${list.length ? btn('csv', `⬇ Tải CSV (${n(list.length)} dòng)`, '#334155') : ''}</div>` : ''}
+      ${started ? `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:7px"><span>Đạt điều kiện: <b>${n(all.length)}</b> báo giá · trong đó có mã hàng 5 lớp đạt: <b>${n(p5)}</b>${warnN ? ` · <span title="${esc(DD_WARN_TXT)} – vẫn tính là đạt, dòng có dấu ⚠️ (đếm trong phần đang lọc)" style="color:#b45309;cursor:help">⚠️ cần xem lại: <b>${n(warnN)}</b> báo giá</span>` : ''}${ddScan.nowh && !stale ? ` · <span title="Báo giá không có mã hàng thùng carton nào ghi Rộng / Cao – đa số là báo giá cũ nhập sản phẩm dạng «Khác» (không có ô kích thước), băng keo, hàng Offset. Extension không đoán kích thước từ tên." style="color:#b45309;cursor:help">không xét được: <b>${n(ddScan.nowh)}</b> báo giá không có kích thước thùng</span>` : ''}</span>${list.length ? btn('xlsx', `⬇ Tải Excel .xlsx (${n(list.length)} dòng)`, '#334155') : ''}</div>` : ''}
       ${fline}
       ${list.length ? `<div data-dsw="1" style="margin-top:6px;max-height:420px;overflow:auto;background:#fff;border:1px solid #ccfbf1;border-radius:6px"><table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead style="position:sticky;top:0;background:#f0fdfa"><tr>${th('#', 'text-align:right')}${th('Báo giá')}${th('Ngày tạo')}${th('Khách hàng')}${th('NVKD')}${th('Tên báo giá')}${th('Mã hàng đạt (Dài × Rộng × Cao)')}<th data-ds="sort" title="Bấm để sắp xếp theo Số tiền: giảm dần → tăng dần → thứ tự của CRM" style="padding:4px 6px;text-align:right;font-weight:700;white-space:nowrap;cursor:pointer;user-select:none;color:${sort ? '#0f766e' : '#475569'}">Số tiền ${sort === 'amtDesc' ? '▼' : sort === 'amtAsc' ? '▲' : '<span style="opacity:.45">⇅</span>'}</th></tr></thead><tbody>${rows}</tbody></table></div>
       <div style="display:flex;align-items:center;gap:8px;margin-top:5px;color:#64748b"><span>Đang hiện ${n(Math.min(ddScan.show, list.length))} / ${n(list.length)} báo giá${fullN ? ` · <span style="display:inline-block;width:11px;height:11px;border-radius:2px;background:#dcfce7;border:1px solid #86efac;vertical-align:-1px"></span> nền xanh lá = khớp hết (mọi mã hàng thùng của báo giá đều đạt, không ⚠️): <b>${n(fullN)}</b>` : ''} (${sort === 'amtDesc' ? 'số tiền giảm dần' : sort === 'amtAsc' ? 'số tiền tăng dần' : 'theo thứ tự của CRM'})</span>${list.length > ddScan.show ? btn('more', 'Xem thêm 200', '#334155') : ''}</div>` : ''}`;
@@ -14344,17 +14346,19 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
   }
   const xmlEsc = (v) => String(v).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '');
   // rows: mảng các dòng; ô là số → kiểu số, còn lại là chữ. Dòng đầu là tiêu đề (in đậm, cố định khi cuộn).
-  function buildXlsx(rows, widths = [], sheetName = 'Báo giá', filterRows = rows.length) {
+  // fillRows (tuỳ chọn): Set chỉ số dòng (tính từ 0, trong rows) cần tô nền xanh lá nhạt cả dòng.
+  function buildXlsx(rows, widths = [], sheetName = 'Báo giá', filterRows = rows.length, fillRows = null) {
     const col = (i) => (i >= 26 ? String.fromCharCode(64 + Math.floor(i / 26)) : '') + String.fromCharCode(65 + (i % 26));
     const sheetRows = rows
       .map((r, ri) => `<row r="${ri + 1}">${r
         .map((v, ci) => {
           const ref = `${col(ci)}${ri + 1}`;
-          const st = ri === 0 ? ' s="1"' : '';
-          if (typeof v === 'number' && Number.isFinite(v)) return `<c r="${ref}" s="${ri ? 2 : 1}"><v>${v}</v></c>`;
+          const g = ri > 0 && !!fillRows?.has(ri);
+          const st = ri === 0 ? ' s="1"' : g ? ' s="4"' : '';
+          if (typeof v === 'number' && Number.isFinite(v)) return `<c r="${ref}" s="${ri ? (g ? 5 : 2) : 1}"><v>${v}</v></c>`;
           if (v && typeof v === 'object' && v.f) return `<c r="${ref}" s="${v.bold ? 3 : 2}"><f>${xmlEsc(v.f)}</f>${Number.isFinite(v.v) ? `<v>${v.v}</v>` : ''}</c>`;
           if (v && typeof v === 'object' && v.bold) return `<c r="${ref}" t="inlineStr" s="1"><is><t xml:space="preserve">${xmlEsc(v.t)}</t></is></c>`;
-          if (v == null || v === '') return '';
+          if (v == null || v === '') return g ? `<c r="${ref}" s="4"/>` : '';
           return `<c r="${ref}" t="inlineStr"${st}><is><t xml:space="preserve">${xmlEsc(v)}</t></is></c>`;
         })
         .join('')}</row>`)
@@ -14366,7 +14370,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
       '_rels/.rels': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
       'xl/workbook.xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${xmlEsc(sheetName.slice(0, 31))}" sheetId="1" r:id="rId1"/></sheets></workbook>`,
       'xl/_rels/workbook.xml.rels': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>',
-      'xl/styles.xml': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE2E8F0"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="164" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>',
+      'xl/styles.xml': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE2E8F0"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFDCFCE7"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="6"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="164" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyNumberFormat="1"/><xf numFmtId="0" fontId="0" fillId="3" borderId="0" xfId="0" applyFill="1"/><xf numFmtId="164" fontId="0" fillId="3" borderId="0" xfId="0" applyFill="1" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>',
       'xl/worksheets/sheet1.xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>${cols}<sheetData>${sheetRows}</sheetData>${filterRows > 1 ? `<autoFilter ref="A1:${last}"/>` : ''}</worksheet>`,
     });
   }
