@@ -6160,12 +6160,12 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
     const hasPly = d.all.some((x) => x[2] > 0);
     return (only5 && hasPly ? d.ok.filter((x) => x[2] >= 5) : d.ok).map((x) => `${ddMakeWarn(x) ? '⚠️ ' : ''}${x[3]} × ${x[0]} × ${x[1]}${x[2] ? ` (${x[2]} lớp)` : ''}`); // ⚠️ = Cao > 300 mà Rộng ≥ 260
   };
-  // 🟩 "Khớp hết": MỌI mã hàng thùng carton của báo giá đều nằm ở cột "Mã hàng đạt" (không còn "n/m mã đạt"; đang lọc 5 lớp → mọi mã đều
-  // 5 lớp và đạt) và không mã nào bị ⚠️ → tô nền xanh lá nhạt cả dòng
+  // 🟩 "Khớp hết": MỌI mã hàng thùng carton của báo giá đều đạt khổ (dòng không có ghi chú "n/m mã đạt") và không mã nào đang hiện bị ⚠️
+  // → tô nền xanh lá nhạt cả dòng. Xét theo đúng những gì hiện trên dòng: đang lọc 5 lớp, báo giá có thêm mã 3 lớp cũng đạt thì vẫn là khớp hết.
   const ddScanFull = (q, only5 = false) => {
     const d = ddMakeOf(q);
     const sp = ddScanSpecs(q, only5);
-    return !!d && sp.length === d.all.length && !sp.some((x) => x.startsWith('⚠️'));
+    return !!d && d.ok.length === d.all.length && !sp.some((x) => x.startsWith('⚠️'));
   };
   function ddScanCsv() {
     const { list, flt } = ddScanList();
