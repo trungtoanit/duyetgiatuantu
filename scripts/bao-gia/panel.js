@@ -6098,7 +6098,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
       ddScanDraw();
     }
   }
-  // Bảng gom đi theo các nút đang chọn ở thanh lọc phía trên (nhãn, NVKD, sản phẩm, chênh lệch) – y như cách lọc từng dòng của danh sách.
+  // Bảng gom đi theo các nút đang chọn ở thanh lọc ngay dưới nó (nhãn, NVKD, sản phẩm, chênh lệch) – y như cách lọc từng dòng của danh sách.
   // Nút "Đại Dương sản xuất" không cần bấm: bảng này vốn chỉ gồm báo giá đạt điều kiện đó.
   // Nhãn đọc được ngay từ danh sách báo giá; các nhãn khác (Ưu tiên, Khách cho giá…) cần bình luận / trang chi tiết của từng báo giá,
   // mà lượt quét chỉ đọc danh sách → chỉ đúng với báo giá extension đã từng đọc.
@@ -6223,7 +6223,9 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
         if (k === 'close') crmListTags();
       });
     }
-    if (box.previousElementSibling !== bar) bar.after(box);
+    // Hộp đặt NGAY TRÊN thanh lọc (không chen giữa thanh lọc và bảng): crmFilterBar luôn kéo thanh lọc về sát trước bảng, hộp nằm giữa thì
+    // mỗi 1,5 giây cả hai bị gắn lại vào trang → ô cuộn của bảng gom nhảy về đầu; crmStick cũng tìm bảng ở phần tử ngay sau thanh lọc.
+    if (box.nextElementSibling !== bar) bar.before(box);
     const { all, p5, list, flt, sort } = ddScanList();
     if (ddScan.fsig !== flt.sig) Object.assign(ddScan, { fsig: flt.sig, show: 100 }); // đổi bộ lọc → về đầu bảng
     const n = (x) => Number(x || 0).toLocaleString('vi-VN');
@@ -6267,8 +6269,8 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
     const fline = !started
       ? ''
       : flt.why.length
-        ? `<div style="margin-top:5px">🎯 Đang theo bộ lọc phía trên: <b>${esc(flt.why.join(' + '))}</b> → còn <b>${n(list.length)}</b> / ${n(all.length)} báo giá${flt.weak.length ? `<div style="color:#b45309;margin-top:2px">⚠️ ${esc(flt.weak.join(', '))} cần bình luận / trang chi tiết của từng báo giá; lượt quét chỉ đọc danh sách nên phần này chỉ đúng với báo giá extension đã từng đọc.</div>` : ''}</div>`
-        : '<div style="margin-top:5px;color:#64748b">🎯 Bảng này đi theo thanh lọc phía trên: bấm «5 lớp», 1 NVKD, 1 loại sản phẩm… để lọc tiếp (đang chưa chọn gì → hiện tất cả).</div>';
+        ? `<div style="margin-top:5px">🎯 Đang theo thanh lọc phía dưới: <b>${esc(flt.why.join(' + '))}</b> → còn <b>${n(list.length)}</b> / ${n(all.length)} báo giá${flt.weak.length ? `<div style="color:#b45309;margin-top:2px">⚠️ ${esc(flt.weak.join(', '))} cần bình luận / trang chi tiết của từng báo giá; lượt quét chỉ đọc danh sách nên phần này chỉ đúng với báo giá extension đã từng đọc.</div>` : ''}</div>`
+        : '<div style="margin-top:5px;color:#64748b">🎯 Bảng này đi theo thanh lọc phía dưới: bấm «5 lớp», 1 NVKD, 1 loại sản phẩm… để lọc tiếp (đang chưa chọn gì → hiện tất cả).</div>';
     const html = `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px"><b style="color:#0f766e">🏭 Báo giá Thất bại mà Đại Dương sản xuất được – gom mọi trang</b>${acts}<span data-ds="close" style="cursor:pointer;margin-left:auto;color:#64748b;text-decoration:underline">✕ Đóng</span></div>
       <div style="margin-top:5px;color:#475569">${status}</div>
       ${ddScan.running || (started && !ddScan.done) ? `<div style="margin-top:5px;height:5px;border-radius:3px;background:#ccfbf1;overflow:hidden"><div style="height:100%;width:${pct}%;background:#0f766e"></div></div>` : ''}
