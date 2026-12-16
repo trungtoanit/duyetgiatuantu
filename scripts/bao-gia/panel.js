@@ -6149,7 +6149,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
       const list = flt.why.length ? all.filter(flt.test) : all;
       const amt = (q) => Number(q.amount) || 0;
       // cùng số tiền → giữ thứ tự của CRM (sort của JS ổn định)
-      ddScanMemo.val = { all, p5: all.filter((q) => ddMakePly5(q)).length, warnN: list.filter((q) => ddScanSpecs(q, flt.sel === 'ply5').some((x) => x.startsWith('⚠️'))).length, list: sort ? [...list].sort((a, b) => (sort === 'amtDesc' ? amt(b) - amt(a) : amt(a) - amt(b))) : list, sort };
+      ddScanMemo.val = { all, p5: all.filter((q) => ddMakePly5(q)).length, warnN: list.filter((q) => ddScanSpecs(q, flt.sel === 'ply5').some((x) => x.startsWith('⚠️'))).length, fullN: list.filter((q) => ddScanFull(q, flt.sel === 'ply5')).length, list: sort ? [...list].sort((a, b) => (sort === 'amtDesc' ? amt(b) - amt(a) : amt(a) - amt(b))) : list, sort };
     }
     return { ...ddScanMemo.val, flt };
   };
@@ -6160,13 +6160,20 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
     const hasPly = d.all.some((x) => x[2] > 0);
     return (only5 && hasPly ? d.ok.filter((x) => x[2] >= 5) : d.ok).map((x) => `${ddMakeWarn(x) ? '⚠️ ' : ''}${x[3]} × ${x[0]} × ${x[1]}${x[2] ? ` (${x[2]} lớp)` : ''}`); // ⚠️ = Cao > 300 mà Rộng ≥ 260
   };
+  // 🟩 "Khớp hết": MỌI mã hàng thùng carton của báo giá đều nằm ở cột "Mã hàng đạt" (không còn "n/m mã đạt"; đang lọc 5 lớp → mọi mã đều
+  // 5 lớp và đạt) và không mã nào bị ⚠️ → tô nền xanh lá nhạt cả dòng
+  const ddScanFull = (q, only5 = false) => {
+    const d = ddMakeOf(q);
+    const sp = ddScanSpecs(q, only5);
+    return !!d && sp.length === d.all.length && !sp.some((x) => x.startsWith('⚠️'));
+  };
   function ddScanCsv() {
     const { list, flt } = ddScanList();
     const cell = (v) => `"${String(v ?? '').replace(/"/g, '""').replace(/\r?\n/g, ' ')}"`;
-    const rows = [['Mã báo giá', 'Link', 'Ngày tạo', 'Khách hàng', 'NVKD', 'Tên báo giá', 'Số mã hàng đạt', 'Tổng mã hàng thùng carton', 'Mã hàng đạt (Dài × Rộng × Cao, mm)', `Cảnh báo: ${DD_WARN_TXT}`, 'Số tiền']];
+    const rows = [['Mã báo giá', 'Link', 'Ngày tạo', 'Khách hàng', 'NVKD', 'Tên báo giá', 'Số mã hàng đạt', 'Tổng mã hàng thùng carton', 'Khớp hết', 'Mã hàng đạt (Dài × Rộng × Cao, mm)', `Cảnh báo: ${DD_WARN_TXT}`, 'Số tiền']];
     for (const q of list) {
       const d = ddMakeOf(q);
-      rows.push([q.code, `${location.origin}/bao-gia/update/${q.id}`, cpDay(q.createdAt), q.customer?.name || '', staffOf(q), q.name, d.ok.length, d.all.length, ddScanSpecs(q, flt.sel === 'ply5').join('; '), ddScanSpecs(q, flt.sel === 'ply5').filter((x) => x.startsWith('⚠️')).map((x) => x.replace(/^⚠️\s*/, '')).join('; '), Math.round(Number(q.amount) || 0)]);
+      rows.push([q.code, `${location.origin}/bao-gia/update/${q.id}`, cpDay(q.createdAt), q.customer?.name || '', staffOf(q), q.name, d.ok.length, d.all.length, ddScanFull(q, flt.sel === 'ply5') ? 'x' : '', ddScanSpecs(q, flt.sel === 'ply5').join('; '), ddScanSpecs(q, flt.sel === 'ply5').filter((x) => x.startsWith('⚠️')).map((x) => x.replace(/^⚠️\s*/, '')).join('; '), Math.round(Number(q.amount) || 0)]);
     }
     const blob = new Blob(['﻿' + rows.map((r) => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
@@ -6226,7 +6233,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
     // Hộp đặt NGAY TRÊN thanh lọc (không chen giữa thanh lọc và bảng): crmFilterBar luôn kéo thanh lọc về sát trước bảng, hộp nằm giữa thì
     // mỗi 1,5 giây cả hai bị gắn lại vào trang → ô cuộn của bảng gom nhảy về đầu; crmStick cũng tìm bảng ở phần tử ngay sau thanh lọc.
     if (box.nextElementSibling !== bar) bar.before(box);
-    const { all, p5, list, flt, sort, warnN } = ddScanList();
+    const { all, p5, list, flt, sort, warnN, fullN } = ddScanList();
     if (ddScan.fsig !== flt.sig) Object.assign(ddScan, { fsig: flt.sig, show: 100 }); // đổi bộ lọc → về đầu bảng
     const n = (x) => Number(x || 0).toLocaleString('vi-VN');
     const btn = (k, label, col = '#0f766e', solid = false) => `<span data-ds="${k}" style="cursor:pointer;border-radius:6px;padding:3px 10px;font-weight:700;border:1px solid ${col};${solid ? `background:${col};color:#fff` : `background:#fff;color:${col}`}">${label}</span>`;
@@ -6262,7 +6269,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
       .map((q, i) => {
         const d = ddMakeOf(q);
         const sp = ddScanSpecs(q, flt.sel === 'ply5');
-        return `<tr style="border-top:1px solid #ccfbf1"><td style="padding:3px 6px;color:#94a3b8;text-align:right">${i + 1}</td><td style="padding:3px 6px;white-space:nowrap"><a href="/bao-gia/update/${Number(q.id)}" target="_blank" rel="noopener" style="font-weight:700;color:#0f766e">${esc(q.code || `#${q.id}`)}</a></td><td style="padding:3px 6px;white-space:nowrap;color:#64748b">${cpDay(q.createdAt)}</td><td style="padding:3px 6px">${esc(q.customer?.name || '')}</td><td style="padding:3px 6px;white-space:nowrap">${esc(staffOf(q))}</td><td style="padding:3px 6px">${esc(q.name || '')}</td><td style="padding:3px 6px" title="${esc(sp.join(' · '))}${sp.some((x) => x.startsWith('⚠️')) ? esc(`\n⚠️ ${DD_WARN_TXT}`) : ''}">${sp.slice(0, 3).map((x) => (x.startsWith('⚠️') ? `<span style="color:#b45309;font-weight:700">${esc(x)}</span>` : esc(x))).join(' · ')}${sp.length > 3 ? ` <span style="color:#64748b">+${sp.length - 3}</span>` : ''}${d.ok.length < d.all.length ? ` <span style="color:#64748b">(${d.ok.length}/${d.all.length} mã đạt)</span>` : ''}</td><td style="padding:3px 6px;text-align:right;white-space:nowrap">${q.amount ? n(Math.round(q.amount)) : ''}</td></tr>`;
+        return `<tr${ddScanFull(q, flt.sel === 'ply5') ? ' data-full="1"' : ''} style="border-top:1px solid #ccfbf1${ddScanFull(q, flt.sel === 'ply5') ? ';background:#dcfce7' : ''}"><td style="padding:3px 6px;color:#94a3b8;text-align:right">${i + 1}</td><td style="padding:3px 6px;white-space:nowrap"><a href="/bao-gia/update/${Number(q.id)}" target="_blank" rel="noopener" style="font-weight:700;color:#0f766e">${esc(q.code || `#${q.id}`)}</a></td><td style="padding:3px 6px;white-space:nowrap;color:#64748b">${cpDay(q.createdAt)}</td><td style="padding:3px 6px">${esc(q.customer?.name || '')}</td><td style="padding:3px 6px;white-space:nowrap">${esc(staffOf(q))}</td><td style="padding:3px 6px">${esc(q.name || '')}</td><td style="padding:3px 6px" title="${esc(sp.join(' · '))}${sp.some((x) => x.startsWith('⚠️')) ? esc(`\n⚠️ ${DD_WARN_TXT}`) : ''}">${sp.slice(0, 3).map((x) => (x.startsWith('⚠️') ? `<span style="color:#b45309;font-weight:700">${esc(x)}</span>` : esc(x))).join(' · ')}${sp.length > 3 ? ` <span style="color:#64748b">+${sp.length - 3}</span>` : ''}${d.ok.length < d.all.length ? ` <span style="color:#64748b">(${d.ok.length}/${d.all.length} mã đạt)</span>` : ''}</td><td style="padding:3px 6px;text-align:right;white-space:nowrap">${q.amount ? n(Math.round(q.amount)) : ''}</td></tr>`;
       })
       .join('');
     const th = (t, extra = '') => `<th style="padding:4px 6px;text-align:left;font-weight:700;color:#475569;white-space:nowrap;${extra}">${t}</th>`;
@@ -6277,7 +6284,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
       ${started ? `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:7px"><span>Đạt điều kiện: <b>${n(all.length)}</b> báo giá · trong đó có mã hàng 5 lớp đạt: <b>${n(p5)}</b>${warnN ? ` · <span title="${esc(DD_WARN_TXT)} – vẫn tính là đạt, dòng có dấu ⚠️ (đếm trong phần đang lọc)" style="color:#b45309;cursor:help">⚠️ cần xem lại: <b>${n(warnN)}</b> báo giá</span>` : ''}${ddScan.nowh && !stale ? ` · <span title="Báo giá không có mã hàng thùng carton nào ghi Rộng / Cao – đa số là báo giá cũ nhập sản phẩm dạng «Khác» (không có ô kích thước), băng keo, hàng Offset. Extension không đoán kích thước từ tên." style="color:#b45309;cursor:help">không xét được: <b>${n(ddScan.nowh)}</b> báo giá không có kích thước thùng</span>` : ''}</span>${list.length ? btn('csv', `⬇ Tải CSV (${n(list.length)} dòng)`, '#334155') : ''}</div>` : ''}
       ${fline}
       ${list.length ? `<div data-dsw="1" style="margin-top:6px;max-height:420px;overflow:auto;background:#fff;border:1px solid #ccfbf1;border-radius:6px"><table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead style="position:sticky;top:0;background:#f0fdfa"><tr>${th('#', 'text-align:right')}${th('Báo giá')}${th('Ngày tạo')}${th('Khách hàng')}${th('NVKD')}${th('Tên báo giá')}${th('Mã hàng đạt (Dài × Rộng × Cao)')}<th data-ds="sort" title="Bấm để sắp xếp theo Số tiền: giảm dần → tăng dần → thứ tự của CRM" style="padding:4px 6px;text-align:right;font-weight:700;white-space:nowrap;cursor:pointer;user-select:none;color:${sort ? '#0f766e' : '#475569'}">Số tiền ${sort === 'amtDesc' ? '▼' : sort === 'amtAsc' ? '▲' : '<span style="opacity:.45">⇅</span>'}</th></tr></thead><tbody>${rows}</tbody></table></div>
-      <div style="display:flex;align-items:center;gap:8px;margin-top:5px;color:#64748b"><span>Đang hiện ${n(Math.min(ddScan.show, list.length))} / ${n(list.length)} báo giá (${sort === 'amtDesc' ? 'số tiền giảm dần' : sort === 'amtAsc' ? 'số tiền tăng dần' : 'theo thứ tự của CRM'})</span>${list.length > ddScan.show ? btn('more', 'Xem thêm 200', '#334155') : ''}</div>` : ''}`;
+      <div style="display:flex;align-items:center;gap:8px;margin-top:5px;color:#64748b"><span>Đang hiện ${n(Math.min(ddScan.show, list.length))} / ${n(list.length)} báo giá${fullN ? ` · <span style="display:inline-block;width:11px;height:11px;border-radius:2px;background:#dcfce7;border:1px solid #86efac;vertical-align:-1px"></span> nền xanh lá = khớp hết (mọi mã hàng thùng của báo giá đều đạt, không ⚠️): <b>${n(fullN)}</b>` : ''} (${sort === 'amtDesc' ? 'số tiền giảm dần' : sort === 'amtAsc' ? 'số tiền tăng dần' : 'theo thứ tự của CRM'})</span>${list.length > ddScan.show ? btn('more', 'Xem thêm 200', '#334155') : ''}</div>` : ''}`;
     if (box.dataset.h !== html) {
       const sc = ddScan.toTop ? 0 : box.querySelector('[data-dsw]')?.scrollTop || 0;
       ddScan.toTop = false;
