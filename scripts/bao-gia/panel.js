@@ -6140,11 +6140,16 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
   const ddScanList = () => {
     const flt = ddScanFilter();
     // danh sách dài vài nghìn dòng, hộp được vẽ lại mỗi 1,5 giây → chỉ tính lại khi kết quả quét / bộ lọc đổi (nhãn theo bình luận: tính lại mỗi 15 giây)
-    const key = [ddScan.items.size, ddScan.at, ddScan.seen, flt.sig, flt.weak.length ? Math.floor(Date.now() / 15000) : 0].join('~');
+    // Sắp xếp theo cột Số tiền (bấm tiêu đề cột): amtDesc = giảm dần, amtAsc = tăng dần, trống = thứ tự của CRM. Lưu ở máy (dgDdScanSort).
+    const sort = ['amtDesc', 'amtAsc'].includes(lsGet('dgDdScanSort')) ? lsGet('dgDdScanSort') : '';
+    const key = [ddScan.items.size, ddScan.at, ddScan.seen, flt.sig, sort, flt.weak.length ? Math.floor(Date.now() / 15000) : 0].join('~');
     if (ddScanMemo.key !== key) {
       const all = [...ddScan.items.values()].filter((q) => ddMakeOf(q)).sort((a, b) => (a.erpRank ?? 0) - (b.erpRank ?? 0));
       ddScanMemo.key = key;
-      ddScanMemo.val = { all, p5: all.filter((q) => ddMakePly5(q)).length, list: flt.why.length ? all.filter(flt.test) : all };
+      const list = flt.why.length ? all.filter(flt.test) : all;
+      const amt = (q) => Number(q.amount) || 0;
+      // cùng số tiền → giữ thứ tự của CRM (sort của JS ổn định)
+      ddScanMemo.val = { all, p5: all.filter((q) => ddMakePly5(q)).length, list: sort ? [...list].sort((a, b) => (sort === 'amtDesc' ? amt(b) - amt(a) : amt(a) - amt(b))) : list, sort };
     }
     return { ...ddScanMemo.val, flt };
   };
@@ -6206,6 +6211,11 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
             ddScan.askAt = Date.now();
             setTimeout(ddScanDraw, 5100);
           }
+        } else if (k === 'sort') {
+          // tiêu đề cột Số tiền: giảm dần → tăng dần → về thứ tự của CRM
+          const cur = lsGet('dgDdScanSort') || '';
+          lsSet('dgDdScanSort', cur === 'amtDesc' ? 'amtAsc' : cur === 'amtAsc' ? '' : 'amtDesc');
+          Object.assign(ddScan, { show: 100, toTop: true });
         } else if (k === 'more') ddScan.show += 200;
         else if (k === 'csv') ddScanCsv();
         else if (k === 'close') lsSet('dgDdScanOpen', '');
@@ -6214,7 +6224,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
       });
     }
     if (box.previousElementSibling !== bar) bar.after(box);
-    const { all, p5, list, flt } = ddScanList();
+    const { all, p5, list, flt, sort } = ddScanList();
     if (ddScan.fsig !== flt.sig) Object.assign(ddScan, { fsig: flt.sig, show: 100 }); // đổi bộ lọc → về đầu bảng
     const n = (x) => Number(x || 0).toLocaleString('vi-VN');
     const btn = (k, label, col = '#0f766e', solid = false) => `<span data-ds="${k}" style="cursor:pointer;border-radius:6px;padding:3px 10px;font-weight:700;border:1px solid ${col};${solid ? `background:${col};color:#fff` : `background:#fff;color:${col}`}">${label}</span>`;
@@ -6264,13 +6274,14 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
       ${ddScan.running || (started && !ddScan.done) ? `<div style="margin-top:5px;height:5px;border-radius:3px;background:#ccfbf1;overflow:hidden"><div style="height:100%;width:${pct}%;background:#0f766e"></div></div>` : ''}
       ${started ? `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:7px"><span>Đạt điều kiện: <b>${n(all.length)}</b> báo giá · trong đó có mã hàng 5 lớp đạt: <b>${n(p5)}</b>${ddScan.nowh && !stale ? ` · <span title="Báo giá không có mã hàng thùng carton nào ghi Rộng / Cao – đa số là báo giá cũ nhập sản phẩm dạng «Khác» (không có ô kích thước), băng keo, hàng Offset. Extension không đoán kích thước từ tên." style="color:#b45309;cursor:help">không xét được: <b>${n(ddScan.nowh)}</b> báo giá không có kích thước thùng</span>` : ''}</span>${list.length ? btn('csv', `⬇ Tải CSV (${n(list.length)} dòng)`, '#334155') : ''}</div>` : ''}
       ${fline}
-      ${list.length ? `<div data-dsw="1" style="margin-top:6px;max-height:420px;overflow:auto;background:#fff;border:1px solid #ccfbf1;border-radius:6px"><table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead style="position:sticky;top:0;background:#f0fdfa"><tr>${th('#', 'text-align:right')}${th('Báo giá')}${th('Ngày tạo')}${th('Khách hàng')}${th('NVKD')}${th('Tên báo giá')}${th('Mã hàng đạt (Dài × Rộng × Cao)')}${th('Số tiền', 'text-align:right')}</tr></thead><tbody>${rows}</tbody></table></div>
-      <div style="display:flex;align-items:center;gap:8px;margin-top:5px;color:#64748b"><span>Đang hiện ${n(Math.min(ddScan.show, list.length))} / ${n(list.length)} báo giá (theo thứ tự của CRM)</span>${list.length > ddScan.show ? btn('more', 'Xem thêm 200', '#334155') : ''}</div>` : ''}`;
+      ${list.length ? `<div data-dsw="1" style="margin-top:6px;max-height:420px;overflow:auto;background:#fff;border:1px solid #ccfbf1;border-radius:6px"><table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead style="position:sticky;top:0;background:#f0fdfa"><tr>${th('#', 'text-align:right')}${th('Báo giá')}${th('Ngày tạo')}${th('Khách hàng')}${th('NVKD')}${th('Tên báo giá')}${th('Mã hàng đạt (Dài × Rộng × Cao)')}<th data-ds="sort" title="Bấm để sắp xếp theo Số tiền: giảm dần → tăng dần → thứ tự của CRM" style="padding:4px 6px;text-align:right;font-weight:700;white-space:nowrap;cursor:pointer;user-select:none;color:${sort ? '#0f766e' : '#475569'}">Số tiền ${sort === 'amtDesc' ? '▼' : sort === 'amtAsc' ? '▲' : '<span style="opacity:.45">⇅</span>'}</th></tr></thead><tbody>${rows}</tbody></table></div>
+      <div style="display:flex;align-items:center;gap:8px;margin-top:5px;color:#64748b"><span>Đang hiện ${n(Math.min(ddScan.show, list.length))} / ${n(list.length)} báo giá (${sort === 'amtDesc' ? 'số tiền giảm dần' : sort === 'amtAsc' ? 'số tiền tăng dần' : 'theo thứ tự của CRM'})</span>${list.length > ddScan.show ? btn('more', 'Xem thêm 200', '#334155') : ''}</div>` : ''}`;
     if (box.dataset.h !== html) {
-      const sc = box.querySelector('[data-dsw]')?.scrollTop || 0;
+      const sc = ddScan.toTop ? 0 : box.querySelector('[data-dsw]')?.scrollTop || 0;
+      ddScan.toTop = false;
       box.dataset.h = html;
       box.innerHTML = html;
-      if (sc) box.querySelector('[data-dsw]').scrollTop = sc;
+      if (sc && box.querySelector('[data-dsw]')) box.querySelector('[data-dsw]').scrollTop = sc;
     }
   }
   // Hàng ô lọc của CRM: ẩn cả hàng; ô "Tìm kiếm" + "Chỉ lấy của Tuấn Tú" làm lại cạnh thanh phân trang
