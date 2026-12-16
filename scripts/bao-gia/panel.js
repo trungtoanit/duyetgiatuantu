@@ -5890,7 +5890,8 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
     if (v == null) return 'none';
     return v < 0 ? 'neg' : v < 5e6 ? 'lt5' : v < 10e6 ? 'lt10' : v < 30e6 ? 'lt30' : v < 50e6 ? 'lt50' : 'ge50';
   }
-  function crmFilterBar(wrap, counts, total, staffN = {}, dCounts = {}, pCounts = {}) {
+  function crmFilterBar(wrap, counts, total, staffN = {}, dCounts = {}, pCounts = {}, nShown = total) {
+    const selDD = PROD_TAGS_ON && lsGet('dgCrmDD') === '1'; // 🏭 Đại Dương sản xuất: nút lọc riêng, kết hợp được với 1 nhãn khác (vd. 5 lớp)
     const selP = lsGet('dgCrmP') || '';
     const selD = lsGet('dgCrmD') || '';
     const sel = lsGet('dgCrmF') || '';
@@ -5921,7 +5922,11 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
         }
         const b = e.target.closest('[data-f]');
         if (!b) return;
-        lsSet('dgCrmF', lsGet('dgCrmF') === b.dataset.f ? '' : b.dataset.f);
+        if (b.dataset.f === 'ddmake') lsSet('dgCrmDD', lsGet('dgCrmDD') === '1' ? '' : '1');
+        else {
+          lsSet('dgCrmF', lsGet('dgCrmF') === b.dataset.f ? '' : b.dataset.f);
+          if (!b.dataset.f) lsSet('dgCrmDD', ''); // ✕ Bỏ lọc: bỏ cả 🏭
+        }
         crmListTags();
       });
       (wrap.closest('.ant-table-wrapper') || wrap).before(bar);
@@ -5929,9 +5934,9 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
     // Chuyển tab của CRM (Tất cả → Duyệt lên đơn…) thì bảng là phần tử khác: kéo thanh lọc về trước bảng đang hiện
     const anchor = wrap.closest('.ant-table-wrapper') || wrap;
     if (bar.nextElementSibling !== anchor) anchor.before(bar);
-    const html = `<b style="color:#475569;flex:0 0 100px;width:100px">🏷️ Lọc nhãn:</b>${CRM_F.filter(([k]) => counts[k] || sel === k)
-      .map(([k, ic, label, col]) => `<span data-f="${k}" style="cursor:pointer;border-radius:999px;padding:2px 10px;font-weight:700;border:1px solid ${col}55;${sel === k ? `background:${col};color:#fff` : `background:${col}12;color:${col}`}">${ic} ${label} <b>${counts[k] || 0}</b></span>`)
-      .join('')}${sel ? '<span data-f="" style="cursor:pointer;color:#64748b;text-decoration:underline;margin-left:6px">✕ Bỏ lọc</span>' : ''}<span style="color:#94a3b8;margin-left:auto">lọc trong ${total} dòng của trang này</span>
+    const html = `<b style="color:#475569;flex:0 0 100px;width:100px">🏷️ Lọc nhãn:</b>${CRM_F.filter(([k]) => counts[k] || sel === k || (k === 'ddmake' && selDD))
+      .map(([k, ic, label, col]) => `<span data-f="${k}"${k === 'ddmake' ? ' title="Lọc riêng – bấm thêm 1 nhãn khác (vd. 5 lớp) để lọc cả hai cùng lúc"' : ''} style="cursor:pointer;border-radius:999px;padding:2px 10px;font-weight:700;border:1px solid ${col}55;${(k === 'ddmake' ? selDD : sel === k) ? `background:${col};color:#fff` : `background:${col}12;color:${col}`}">${ic} ${label} <b>${counts[k] || 0}</b></span>`)
+      .join('')}${sel || selDD ? '<span data-f="" style="cursor:pointer;color:#64748b;text-decoration:underline;margin-left:6px">✕ Bỏ lọc</span>' : ''}<span style="color:#94a3b8;margin-left:auto">${nShown < total ? `đang hiện <b style="color:#475569">${nShown}</b> / ${total} dòng của trang này` : `lọc trong ${total} dòng của trang này`}</span>
       <div style="flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin-top:2px"><b style="color:#475569;flex:0 0 100px;width:100px">👤 NVKD:</b>${Object.entries(selS && !staffN[selS] ? { ...staffN, [selS]: 0 } : staffN)
         .sort((a, b) => b[1] - a[1])
         .map(([n, k]) => `<span data-s="${esc(n)}" title="${esc(n)}" style="cursor:pointer;display:inline-flex;align-items:center;gap:4px;border-radius:999px;padding:1px 10px 1px 2px;font-weight:700;border:1px solid ${selS === n ? '#1e293b' : '#e2e8f0'};${selS === n ? 'background:#1e293b;color:#fff' : 'background:#fff;color:#334155'}">${avatarHtml(n, 18)}${esc(shortName(n))} <b style="opacity:.7">${k}</b></span>`)
@@ -8143,8 +8148,11 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
       const pos = [...wrap.querySelectorAll('thead th')].findIndex((th) => th.hasAttribute('data-dg-tagcol'));
       const khIdx = [...wrap.querySelectorAll('thead th')].filter((th) => !th.hasAttribute('data-dg-tagcol')).findIndex((th) => th.innerText.trim() === 'Khách hàng');
       if (/^pk_/.test(lsGet('dgCrmF') || '')) lsSet('dgCrmF', ''); // nhãn sản phẩm bản cũ (nay là hàng 📦 riêng)
+      if (lsGet('dgCrmF') === 'ddmake') { lsSet('dgCrmF', ''); lsSet('dgCrmDD', '1'); } // bản 1.3.30: 🏭 còn là 1 nhãn trong nhóm chọn 1
       const sel = lsGet('dgCrmF') || '';
       const selF = CRM_F.find((f) => f[0] === sel)?.[4];
+      const selDD = PROD_TAGS_ON && lsGet('dgCrmDD') === '1';
+      let nShown = 0;
       const counts = {};
       const staffN = {};
       const dCounts = {};
@@ -8216,6 +8224,8 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
             if (v) counts[k] = (counts[k] || 0) + 1;
             if (k === sel && v) match = true;
           }
+        // 🏭 Đại Dương sản xuất: lọc riêng, cộng dồn với nhãn đang chọn. Đang chọn "5 lớp" → phải CÙNG 1 mã hàng vừa 5 lớp vừa Rộng + Cao ≤ 600mm
+        if (selDD && !(q && (sel === 'ply5' ? ddMakePly5(q) : ddMakeOf(q)))) match = false;
         const who = q ? staffOf(q, c) : '';
         if (who && !isExcluded(who)) staffN[who] = (staffN[who] || 0) + 1;
         if (selS && who !== selS) match = false;
@@ -8227,6 +8237,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
         if (match && lv) dCounts[lv] = (dCounts[lv] || 0) + 1;
         if (selD && lv !== selD) match = false;
         tr.style.display = match ? '' : 'none';
+        if (match) nShown++;
       }
       // Đưa các dòng có link Tuấn Tú lên đầu (giữ thứ tự CRM trong từng nhóm; dòng mở rộng đi kèm dòng của nó)
       if (ttTop.length) {
@@ -8271,7 +8282,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
         const tb = wrap.querySelector('tbody');
         let ph = tb?.querySelector(':scope > tr[data-dg-filtered]');
         const shown = [...wrap.querySelectorAll('tbody tr')].filter((tr) => !tr.classList.contains('ant-table-measure-row') && !tr.hasAttribute('data-dg-filtered') && !tr.hasAttribute('data-dg-ttsep') && tr.style.display !== 'none').length;
-        const why = [selS && `NVKD “${selS}”`, sel && `nhãn “${CRM_F.find((f) => f[0] === sel)?.[2] || sel}”`, selP && `sản phẩm “${PROD_KINDS.find((d) => d[0] === selP)?.[2] || selP}”`, selD && `chênh lệch “${DIFF_LV.find((d) => d[0] === selD)?.[1] || selD}”`].filter(Boolean).join(', ');
+        const why = [selS && `NVKD “${selS}”`, sel && `nhãn “${CRM_F.find((f) => f[0] === sel)?.[2] || sel}”`, selDD && 'nhãn “Đại Dương sản xuất”', selP && `sản phẩm “${PROD_KINDS.find((d) => d[0] === selP)?.[2] || selP}”`, selD && `chênh lệch “${DIFF_LV.find((d) => d[0] === selD)?.[1] || selD}”`].filter(Boolean).join(', ');
         if (tb && total && !shown && why) {
           if (!ph) {
             ph = document.createElement('tr');
@@ -8286,6 +8297,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
             ph.innerHTML = h;
             ph.querySelector('[data-dg-clearf]').addEventListener('click', () => {
               lsSet('dgCrmF', '');
+              lsSet('dgCrmDD', '');
               lsSet('dgCrmS', '');
               lsSet('dgCrmP', '');
               lsSet('dgCrmD', '');
@@ -8294,7 +8306,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
           }
         } else ph?.remove();
       }
-      crmFilterBar(wrap, counts, total, staffN, dCounts, pCounts);
+      crmFilterBar(wrap, counts, total, staffN, dCounts, pCounts, nShown);
       stickReq();
       // Cột "Số tiền" in đậm
       {
@@ -12595,17 +12607,22 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
   const isPly5 = (q) => !!q && (q.ply >= 5 || (!q.ply && /\b5\s*(?:lớp|lop)\b/i.test(q.name || '')));
   const ply5Tag = (q) => (isPly5(q) ? ` <span class="pkd" title="Báo giá có sản phẩm 5 lớp${q.ply ? ` (${q.ply} lớp)` : ''}" style="color:#7c2d12;border-color:#ea580c88;background:linear-gradient(90deg,#fed7aa,#fde68a);box-shadow:0 0 0 1px #fff inset">🧱 5 lớp</span>` : '');
   // 🏭 Đại Dương sản xuất: báo giá có mã hàng thùng carton Rộng + Cao ≤ 600mm (chỉ Đại Dương).
-  // q.wh = [[rộng, cao], …] (mm) do hook.js đọc từ sản phẩm của báo giá; báo giá chưa có dữ liệu này thì không gắn nhãn.
+  // q.wh = [[rộng, cao, số lớp], …] (mm) do hook.js đọc từ sản phẩm của báo giá; báo giá chưa có dữ liệu này thì không gắn nhãn.
   const DD_MAKE_MAX = 600;
   const ddMakeOf = (q) => {
     const all = PROD_TAGS_ON && Array.isArray(q?.wh) ? q.wh.filter((x) => Array.isArray(x) && x[0] > 0 && x[1] > 0) : [];
     const ok = all.filter(([w, h]) => w + h <= DD_MAKE_MAX);
     return ok.length ? { ok, all } : null;
   };
+  // Lọc cùng lúc "5 lớp" + "Đại Dương sản xuất": cùng 1 mã hàng phải vừa 5 lớp vừa đạt khổ. Dữ liệu chưa có số lớp từng mã → xét theo cả báo giá.
+  const ddMakePly5 = (q) => {
+    const d = ddMakeOf(q);
+    return !!d && (d.all.some((x) => x[2] > 0) ? d.ok.some((x) => x[2] >= 5) : isPly5(q));
+  };
   const ddMakeTag = (q) => {
     const d = ddMakeOf(q);
     if (!d) return '';
-    const tip = `Đại Dương sản xuất được ${d.ok.length}/${d.all.length} mã hàng thùng carton (Rộng + Cao ≤ ${DD_MAKE_MAX}mm): ${d.all.map(([w, h]) => `${w} + ${h} = ${w + h}${w + h <= DD_MAKE_MAX ? ' ✓' : ' ✗'}`).join(' · ')}`;
+    const tip = `Đại Dương sản xuất được ${d.ok.length}/${d.all.length} mã hàng thùng carton (Rộng + Cao ≤ ${DD_MAKE_MAX}mm): ${d.all.map(([w, h, l]) => `${w} + ${h} = ${w + h}${w + h <= DD_MAKE_MAX ? ' ✓' : ' ✗'}${l ? ` (${l} lớp)` : ''}`).join(' · ')}`;
     return ` <span class="pkd" title="${esc(tip)}" style="color:#0f766e;border-color:#0f766e55;background:#0f766e12">🏭 ĐD SX${d.ok.length < d.all.length ? ` ${d.ok.length}/${d.all.length}` : ''}</span>`;
   };
   const kindTag = (q) => {

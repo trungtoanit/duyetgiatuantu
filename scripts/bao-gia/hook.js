@@ -393,14 +393,14 @@
     }
     return best || undefined;
   }
-  // Đại Dương: [Rộng, Cao] (mm) của từng mã hàng thùng carton – bỏ hàng Offset, dòng đã xoá, dòng không có kích thước (băng keo, phụ phí…)
+  // Đại Dương: [Rộng, Cao, số lớp] (mm) của từng mã hàng thùng carton – bỏ hàng Offset, dòng đã xoá, dòng không có kích thước (băng keo, phụ phí…)
   // → nhãn / bộ lọc "Đại Dương sản xuất" trên danh sách báo giá (Rộng + Cao ≤ 600mm, ngưỡng nằm ở panel.js)
   const whOf = (products) =>
     DD_SITE && Array.isArray(products)
       ? products
           .filter((p) => !p?.isDeleted && kindOfProduct(p) === 'flexo' && Number(p.width) > 0 && Number(p.height) > 0)
           .slice(0, 40)
-          .map((p) => [Math.round(Number(p.width)), Math.round(Number(p.height))])
+          .map((p) => [Math.round(Number(p.width)), Math.round(Number(p.height)), Number(p.layer) >= 2 && Number(p.layer) <= 9 ? Number(p.layer) : 0])
       : undefined;
   const slimQuote = (o) => ({
     id: o.id,
