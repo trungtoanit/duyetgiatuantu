@@ -5951,7 +5951,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
     const anchor = wrap.closest('.ant-table-wrapper') || wrap;
     if (bar.nextElementSibling !== anchor) anchor.before(bar);
     const html = `<b style="color:#475569;flex:0 0 100px;width:100px">🏷️ Lọc nhãn:</b>${CRM_F.filter(([k]) => counts[k] || sel === k || (k === 'ddmake' && selDD))
-      .map(([k, ic, label, col]) => `<span data-f="${k}"${k === 'ddmake' ? ' title="Mã hàng thùng carton Rộng + Cao ≤ 600mm và Dài + Rộng ≤ 810mm (⚠️ = Cao trên 300mm mà Rộng từ 260mm trở lên). Lọc riêng – bấm thêm 1 nhãn khác (vd. 5 lớp) để lọc cả hai cùng lúc"' : ''} style="cursor:pointer;border-radius:999px;padding:2px 10px;font-weight:700;border:1px solid ${col}55;${(k === 'ddmake' ? selDD : sel === k) ? `background:${col};color:#fff` : `background:${col}12;color:${col}`}">${ic} ${label} <b>${counts[k] || 0}</b></span>`)
+      .map(([k, ic, label, col]) => `<span data-f="${k}"${k === 'ddmake' ? ' title="Mã hàng thùng carton Rộng + Cao ≤ 600mm và Dài + Rộng ≤ 810mm (⚠️ = Cao trên 300mm mà Rộng từ 260mm trở lên). Dòng nền xanh lá = mọi mã hàng thùng của báo giá đều đạt, không ⚠️. Lọc riêng – bấm thêm 1 nhãn khác (vd. 5 lớp) để lọc cả hai cùng lúc"' : ''} style="cursor:pointer;border-radius:999px;padding:2px 10px;font-weight:700;border:1px solid ${col}55;${(k === 'ddmake' ? selDD : sel === k) ? `background:${col};color:#fff` : `background:${col}12;color:${col}`}">${ic} ${label} <b>${counts[k] || 0}</b></span>`)
       .join('')}${sel || selDD ? '<span data-f="" style="cursor:pointer;color:#64748b;text-decoration:underline;margin-left:6px">✕ Bỏ lọc</span>' : ''}${PROD_TAGS_ON ? `<span data-ddscan title="Gom báo giá Thất bại mà Đại Dương sản xuất được trên MỌI trang của tab «Thất bại» (bộ lọc nhãn chỉ xét trang đang mở)" style="cursor:pointer;border-radius:6px;padding:2px 10px;font-weight:700;margin-left:6px;border:1px dashed #0f766e;${lsGet('dgDdScanOpen') === '1' ? 'background:#0f766e;color:#fff' : 'background:#fff;color:#0f766e'}">🔎 Thất bại: gom mọi trang</span>` : ''}<span style="color:#94a3b8;margin-left:auto">${nShown < total ? `đang hiện <b style="color:#475569">${nShown}</b> / ${total} dòng của trang này` : `lọc trong ${total} dòng của trang này`}</span>
       <div style="flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin-top:2px"><b style="color:#475569;flex:0 0 100px;width:100px">👤 NVKD:</b>${Object.entries(selS && !staffN[selS] ? { ...staffN, [selS]: 0 } : staffN)
         .sort((a, b) => b[1] - a[1])
@@ -5965,7 +5965,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
         .join('')}${selD ? '<span data-dl="" style="cursor:pointer;color:#64748b;text-decoration:underline;margin-left:6px">✕ Bỏ lọc chênh lệch</span>' : ''}</div>`;
     if (bar.dataset.h !== html) {
       bar.dataset.h = html;
-      bar.innerHTML = `<style>#dg-crmf .ava{border-radius:50%;object-fit:cover;flex:none;display:inline-flex;align-items:center;justify-content:center;background:#e0e7ff;color:#4338ca;font-size:10px;font-weight:800}</style>${html}`;
+      bar.innerHTML = `<style>#dg-crmf .ava{border-radius:50%;object-fit:cover;flex:none;display:inline-flex;align-items:center;justify-content:center;background:#e0e7ff;color:#4338ca;font-size:10px;font-weight:800}.ant-table-tbody>tr.ant-table-row.dg-ddfull>td{background:#dcfce7}.ant-table-tbody>tr.ant-table-row.dg-ddfull:hover>td{background:#bbf7d0}</style>${html}`;
     }
     ddScanDraw();
   }
@@ -8587,6 +8587,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
         if (selD && lv !== selD) match = false;
         tr.style.display = match ? '' : 'none';
         if (match) nShown++;
+        if (PROD_TAGS_ON && tr.matches('tr.ant-table-row')) tr.classList.toggle('dg-ddfull', !!q && ddMakeFull(q)); // 🟩 khớp hết → nền xanh lá nhạt
       }
       // Đưa các dòng có link Tuấn Tú lên đầu (giữ thứ tự CRM trong từng nhóm; dòng mở rộng đi kèm dòng của nó)
       if (ttTop.length) {
@@ -12971,6 +12972,12 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
     const all = PROD_TAGS_ON && Array.isArray(q?.wh) ? q.wh.filter((x) => Array.isArray(x) && x[0] > 0 && x[1] > 0) : [];
     const ok = all.filter(ddMakeFit);
     return ok.length ? { ok, all, warn: ok.filter(ddMakeWarn) } : null;
+  };
+  // 🟩 Khớp hết (danh sách báo giá chính): MỌI mã hàng thùng carton của báo giá đều đạt và không mã nào bị ⚠️ – tức nhãn "🏭 ĐD SX" không kèm
+  // "n/m" hay ⚠️ → tô nền xanh lá nhạt cả dòng (class dg-ddfull, CSS trong thanh lọc). Bảng gom Thất bại dùng ddScanFull (cùng ý).
+  const ddMakeFull = (q) => {
+    const d = ddMakeOf(q);
+    return !!d && d.ok.length === d.all.length && !d.warn.length;
   };
   // Lọc cùng lúc "5 lớp" + "Đại Dương sản xuất": cùng 1 mã hàng phải vừa 5 lớp vừa đạt khổ. Dữ liệu chưa có số lớp từng mã → xét theo cả báo giá.
   const ddMakePly5 = (q) => {
