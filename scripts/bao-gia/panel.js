@@ -5975,9 +5975,9 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
   // báo giá này vào kho (hơn chục nghìn dòng) mà chuyển từng trang cho trang chính qua sự kiện dg:ddScanPage; trang chính chỉ giữ
   // báo giá có mã hàng đạt (ddMakeOf). Kết quả lưu ở máy (kv ddFailScan) → mở lại không phải quét lại; dừng giữa chừng thì quét tiếp được.
   // Khung ẩn dùng cùng ô tìm kiếm / bộ lọc CRM đang lưu (quote.query) – đang gõ tìm kiếm thì chỉ quét trong kết quả tìm kiếm đó.
-  const DD_SCAN_RULE = '600/810#2'; // đổi ngưỡng ở ddMakeOf (hoặc cách đếm) thì đổi theo → kết quả cũ báo "quét lại"
-  const ddScan = { running: false, stop: false, page: 0, pages: 0, total: 0, limit: 100, seen: 0, nowh: 0, next: 1, done: false, at: 0, rule: DD_SCAN_RULE, msg: '', items: new Map(), got: new Map(), loaded: false, show: 100, only5: false, t0: 0, n0: 0, avg: 0, askAt: 0 };
-  const ddScanPack = (q) => ({ id: q.id, code: q.code, name: q.name, cus: q.customer?.name || '', st: q.staff?.name || '', amt: q.amount || 0, ca: q.createdAt || 0, wh: q.wh, ply: q.ply, r: q.erpRank });
+  // Bảng kết quả đi theo thanh lọc của extension (nhãn / NVKD / sản phẩm / chênh lệch) – xem ddScanFilter.
+  const DD_SCAN_RULE = '600/810#3'; // đổi ngưỡng ở ddMakeOf (hoặc cách đếm) thì đổi theo → kết quả cũ báo "quét lại"
+  const ddScan = { running: false, stop: false, page: 0, pages: 0, total: 0, limit: 100, seen: 0, nowh: 0, next: 1, done: false, at: 0, rule: DD_SCAN_RULE, msg: '', items: new Map(), got: new Map(), loaded: false, show: 100, fsig: '', otherSeen: false, t0: 0, n0: 0, avg: 0, askAt: 0 };
   if (IS_TOP && PROD_TAGS_ON)
     document.addEventListener('dg:ddScanPage', (e) => {
       if (!ddScan.running) return;
@@ -5997,7 +5997,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
         ddScan.nowh += data.filter((q) => !(Array.isArray(q.wh) && q.wh.some((x) => x?.[0] > 0 && x?.[1] > 0))).length;
       }
       ddScan.got.set(r0, data.length);
-      for (const q of data) if (ddMakeOf(q)) ddScan.items.set(q.id, ddScanPack(q));
+      for (const q of data) if (ddMakeOf(q)) ddScan.items.set(q.id, q); // giữ nguyên bản gọn của hook → nhãn / NVKD / loại sản phẩm tính như ở danh sách
     });
   const ddScanSave = () =>
     call({
@@ -6098,10 +6098,55 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
       ddScanDraw();
     }
   }
+  // Bảng gom đi theo các nút đang chọn ở thanh lọc phía trên (nhãn, NVKD, sản phẩm, chênh lệch) – y như cách lọc từng dòng của danh sách.
+  // Nút "Đại Dương sản xuất" không cần bấm: bảng này vốn chỉ gồm báo giá đạt điều kiện đó.
+  // Nhãn đọc được ngay từ danh sách báo giá; các nhãn khác (Ưu tiên, Khách cho giá…) cần bình luận / trang chi tiết của từng báo giá,
+  // mà lượt quét chỉ đọc danh sách → chỉ đúng với báo giá extension đã từng đọc.
+  const DD_SCAN_LIST_F = new Set(['fresh', 'flexo', 'ply5', 'offset', 'zero']);
+  const ddScanFilter = () => {
+    const sel0 = lsGet('dgCrmF') || '';
+    const f = sel0 && sel0 !== 'ddmake' ? CRM_F.find((x) => x[0] === sel0) : null;
+    const sel = f ? sel0 : '';
+    const selS = lsGet('dgCrmS') || '';
+    const selP = lsGet('dgCrmP') || '';
+    const selD = lsGet('dgCrmD') || '';
+    const test = (q) => {
+      const c = renderCtx.comments?.[q.id];
+      if (sel === 'ply5') {
+        if (!ddMakePly5(q)) return false; // cùng 1 mã hàng vừa 5 lớp vừa đạt khổ
+      } else if (f) {
+        let v = false;
+        try {
+          v = !!f[4](q, c);
+        } catch {}
+        if (!v) return false;
+      }
+      if (selS && staffOf(q, c) !== selS) return false;
+      if (selP && !hasProdKind(q, selP)) return false;
+      if (selD) {
+        let lv = null;
+        try {
+          lv = diffLevel(q);
+        } catch {}
+        if (lv !== selD) return false;
+      }
+      return true;
+    };
+    const why = [f && `nhãn «${f[2]}»`, selS && `NVKD «${selS}»`, selP && `sản phẩm «${PROD_KINDS.find((d) => d[0] === selP)?.[2] || selP}»`, selD && `chênh lệch «${DIFF_LV.find((d) => d[0] === selD)?.[1] || selD}»`].filter(Boolean);
+    const weak = [f && !DD_SCAN_LIST_F.has(sel) && `nhãn «${f[2]}»`, selD && 'mức chênh lệch'].filter(Boolean);
+    return { sel, test, why, weak, sig: [sel, selS, selP, selD].join('|') };
+  };
+  const ddScanMemo = { key: '', val: null };
   const ddScanList = () => {
-    const all = [...ddScan.items.values()].filter((q) => ddMakeOf(q)).sort((a, b) => (a.r ?? 0) - (b.r ?? 0));
-    const p5 = all.filter((q) => ddMakePly5(q));
-    return { all, p5, list: ddScan.only5 ? p5 : all };
+    const flt = ddScanFilter();
+    // danh sách dài vài nghìn dòng, hộp được vẽ lại mỗi 1,5 giây → chỉ tính lại khi kết quả quét / bộ lọc đổi (nhãn theo bình luận: tính lại mỗi 15 giây)
+    const key = [ddScan.items.size, ddScan.at, ddScan.seen, flt.sig, flt.weak.length ? Math.floor(Date.now() / 15000) : 0].join('~');
+    if (ddScanMemo.key !== key) {
+      const all = [...ddScan.items.values()].filter((q) => ddMakeOf(q)).sort((a, b) => (a.erpRank ?? 0) - (b.erpRank ?? 0));
+      ddScanMemo.key = key;
+      ddScanMemo.val = { all, p5: all.filter((q) => ddMakePly5(q)).length, list: flt.why.length ? all.filter(flt.test) : all };
+    }
+    return { ...ddScanMemo.val, flt };
   };
   // mã hàng đạt của 1 báo giá: "D × R × C (n lớp)"; only5 → chỉ các mã 5 lớp trở lên (khi dữ liệu có số lớp từng mã)
   const ddScanSpecs = (q, only5 = false) => {
@@ -6111,17 +6156,17 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
     return (only5 && hasPly ? d.ok.filter((x) => x[2] >= 5) : d.ok).map(([w, h, ply, l]) => `${l} × ${w} × ${h}${ply ? ` (${ply} lớp)` : ''}`);
   };
   function ddScanCsv() {
-    const { list } = ddScanList();
+    const { list, flt } = ddScanList();
     const cell = (v) => `"${String(v ?? '').replace(/"/g, '""').replace(/\r?\n/g, ' ')}"`;
     const rows = [['Mã báo giá', 'Link', 'Ngày tạo', 'Khách hàng', 'NVKD', 'Tên báo giá', 'Số mã hàng đạt', 'Tổng mã hàng thùng carton', 'Mã hàng đạt (Dài × Rộng × Cao, mm)', 'Số tiền']];
     for (const q of list) {
       const d = ddMakeOf(q);
-      rows.push([q.code, `${location.origin}/bao-gia/update/${q.id}`, cpDay(q.ca), q.cus, q.st, q.name, d.ok.length, d.all.length, ddScanSpecs(q, ddScan.only5).join('; '), Math.round(Number(q.amt) || 0)]);
+      rows.push([q.code, `${location.origin}/bao-gia/update/${q.id}`, cpDay(q.createdAt), q.customer?.name || '', staffOf(q), q.name, d.ok.length, d.all.length, ddScanSpecs(q, flt.sel === 'ply5').join('; '), Math.round(Number(q.amount) || 0)]);
     }
     const blob = new Blob(['﻿' + rows.map((r) => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `bao-gia-that-bai-dai-duong-san-xuat${ddScan.only5 ? '-5-lop' : ''}-${new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10)}.csv`;
+    a.download = `bao-gia-that-bai-dai-duong-san-xuat${flt.why.length ? '-da-loc' : ''}-${new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10)}.csv`;
     document.documentElement.append(a);
     a.click();
     a.remove();
@@ -6131,6 +6176,10 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
     const bar = document.getElementById('dg-crmf');
     let box = document.getElementById('dg-ddscan');
     if (!(IS_TOP && PROD_TAGS_ON && bar && lsGet('dgDdScanOpen') === '1' && /^\/bao-gia\/?$/.test(location.pathname))) return box?.remove();
+    // tab khác đang quét (khoá còn mới) → chờ; tab đó quét xong thì đọc lại kết quả đã lưu
+    const other = !ddScan.running && Date.now() - (Number(lsGet('dgDdScanLock')) || 0) < 60e3;
+    if (other) ddScan.otherSeen = true;
+    else if (ddScan.otherSeen && !ddScan.running) Object.assign(ddScan, { otherSeen: false, loaded: false, items: new Map(), msg: '' });
     if (!ddScan.loaded) {
       ddScan.loaded = true;
       kvGet('ddFailScan')
@@ -6157,9 +6206,6 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
             ddScan.askAt = Date.now();
             setTimeout(ddScanDraw, 5100);
           }
-        } else if (k === 'only5') {
-          ddScan.only5 = !ddScan.only5;
-          ddScan.show = 100;
         } else if (k === 'more') ddScan.show += 200;
         else if (k === 'csv') ddScanCsv();
         else if (k === 'close') lsSet('dgDdScanOpen', '');
@@ -6168,7 +6214,8 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
       });
     }
     if (box.previousElementSibling !== bar) bar.after(box);
-    const { all, p5, list } = ddScanList();
+    const { all, p5, list, flt } = ddScanList();
+    if (ddScan.fsig !== flt.sig) Object.assign(ddScan, { fsig: flt.sig, show: 100 }); // đổi bộ lọc → về đầu bảng
     const n = (x) => Number(x || 0).toLocaleString('vi-VN');
     const btn = (k, label, col = '#0f766e', solid = false) => `<span data-ds="${k}" style="cursor:pointer;border-radius:6px;padding:3px 10px;font-weight:700;border:1px solid ${col};${solid ? `background:${col};color:#fff` : `background:#fff;color:${col}`}">${label}</span>`;
     const started = ddScan.next > 1 || ddScan.items.size > 0;
@@ -6181,32 +6228,42 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
     }
     const status = ddScan.running
       ? `⏳ Đang đọc trang <b>${ddScan.page}</b>${ddScan.pages ? ` / ${ddScan.pages}` : ''} của tab «Thất bại» · đã xem ${n(ddScan.seen)}${ddScan.total ? ` / ${n(ddScan.total)}` : ''} báo giá${left}`
-      : ddScan.msg
-        ? esc(ddScan.msg)
-        : stale
-          ? '⚠️ Kết quả dưới đây quét theo điều kiện / bản cũ – bấm «Quét lại từ đầu» để có số đúng.'
-          : ddScan.done
-            ? `✅ Đã quét hết ${n(ddScan.pages)} trang (${n(ddScan.seen)} báo giá Thất bại) lúc ${when}.`
-            : started
-              ? `⏸ Mới quét tới trang ${ddScan.next - 1} / ${ddScan.pages} (lúc ${when}) – bấm «Quét tiếp».`
-              : 'Chưa quét. Extension sẽ mở tab «Thất bại» trong 1 khung ẩn rồi lật từng trang (chỉ đọc, khoảng 4 giây / trang) – để nguyên tab này trong lúc quét.';
+      : other
+        ? '⏳ Tab khác đang quét – kết quả sẽ hiện ở đây khi tab đó quét xong.'
+        : ddScan.msg
+          ? esc(ddScan.msg)
+          : stale
+            ? '⚠️ Kết quả dưới đây quét theo điều kiện / bản cũ – bấm «Quét lại từ đầu» để có số đúng.'
+            : ddScan.done
+              ? `✅ Đã quét hết ${n(ddScan.pages)} trang (${n(ddScan.seen)} báo giá Thất bại) lúc ${when}.`
+              : started
+                ? `⏸ Mới quét tới trang ${ddScan.next - 1} / ${ddScan.pages} (lúc ${when}) – bấm «Quét tiếp».`
+                : 'Chưa quét. Extension sẽ mở tab «Thất bại» trong 1 khung ẩn rồi lật từng trang (chỉ đọc, khoảng 4 giây / trang) – để nguyên tab này trong lúc quét.';
     const pct = ddScan.pages ? Math.min(100, Math.round(((ddScan.next - 1) / ddScan.pages) * 100)) : 0;
     const acts = ddScan.running
       ? btn('stop', '⏹ Dừng', '#b91c1c')
-      : `${!started ? btn('run', '▶ Bắt đầu quét', '#0f766e', true) : !ddScan.done && !stale ? btn('run', '▶ Quét tiếp', '#0f766e', true) : ''}${started ? btn('again', Date.now() - ddScan.askAt < 5000 ? 'Bấm lần nữa: bỏ kết quả và quét lại' : '↻ Quét lại từ đầu', '#b45309') : ''}`;
+      : other
+        ? ''
+        : `${!started ? btn('run', '▶ Bắt đầu quét', '#0f766e', true) : !ddScan.done && !stale ? btn('run', '▶ Quét tiếp', '#0f766e', true) : ''}${started ? btn('again', Date.now() - ddScan.askAt < 5000 ? 'Bấm lần nữa: bỏ kết quả và quét lại' : '↻ Quét lại từ đầu', '#b45309') : ''}`;
     const rows = list
       .slice(0, ddScan.show)
       .map((q, i) => {
         const d = ddMakeOf(q);
-        const sp = ddScanSpecs(q, ddScan.only5);
-        return `<tr style="border-top:1px solid #ccfbf1"><td style="padding:3px 6px;color:#94a3b8;text-align:right">${i + 1}</td><td style="padding:3px 6px;white-space:nowrap"><a href="/bao-gia/update/${Number(q.id)}" target="_blank" rel="noopener" style="font-weight:700;color:#0f766e">${esc(q.code || `#${q.id}`)}</a></td><td style="padding:3px 6px;white-space:nowrap;color:#64748b">${cpDay(q.ca)}</td><td style="padding:3px 6px">${esc(q.cus)}</td><td style="padding:3px 6px;white-space:nowrap">${esc(q.st)}</td><td style="padding:3px 6px">${esc(q.name || '')}</td><td style="padding:3px 6px" title="${esc(sp.join(' · '))}">${esc(sp.slice(0, 3).join(' · '))}${sp.length > 3 ? ` <span style="color:#64748b">+${sp.length - 3}</span>` : ''}${d.ok.length < d.all.length ? ` <span style="color:#64748b">(${d.ok.length}/${d.all.length} mã đạt)</span>` : ''}</td><td style="padding:3px 6px;text-align:right;white-space:nowrap">${q.amt ? n(Math.round(q.amt)) : ''}</td></tr>`;
+        const sp = ddScanSpecs(q, flt.sel === 'ply5');
+        return `<tr style="border-top:1px solid #ccfbf1"><td style="padding:3px 6px;color:#94a3b8;text-align:right">${i + 1}</td><td style="padding:3px 6px;white-space:nowrap"><a href="/bao-gia/update/${Number(q.id)}" target="_blank" rel="noopener" style="font-weight:700;color:#0f766e">${esc(q.code || `#${q.id}`)}</a></td><td style="padding:3px 6px;white-space:nowrap;color:#64748b">${cpDay(q.createdAt)}</td><td style="padding:3px 6px">${esc(q.customer?.name || '')}</td><td style="padding:3px 6px;white-space:nowrap">${esc(staffOf(q))}</td><td style="padding:3px 6px">${esc(q.name || '')}</td><td style="padding:3px 6px" title="${esc(sp.join(' · '))}">${esc(sp.slice(0, 3).join(' · '))}${sp.length > 3 ? ` <span style="color:#64748b">+${sp.length - 3}</span>` : ''}${d.ok.length < d.all.length ? ` <span style="color:#64748b">(${d.ok.length}/${d.all.length} mã đạt)</span>` : ''}</td><td style="padding:3px 6px;text-align:right;white-space:nowrap">${q.amount ? n(Math.round(q.amount)) : ''}</td></tr>`;
       })
       .join('');
     const th = (t, extra = '') => `<th style="padding:4px 6px;text-align:left;font-weight:700;color:#475569;white-space:nowrap;${extra}">${t}</th>`;
+    const fline = !started
+      ? ''
+      : flt.why.length
+        ? `<div style="margin-top:5px">🎯 Đang theo bộ lọc phía trên: <b>${esc(flt.why.join(' + '))}</b> → còn <b>${n(list.length)}</b> / ${n(all.length)} báo giá${flt.weak.length ? `<div style="color:#b45309;margin-top:2px">⚠️ ${esc(flt.weak.join(', '))} cần bình luận / trang chi tiết của từng báo giá; lượt quét chỉ đọc danh sách nên phần này chỉ đúng với báo giá extension đã từng đọc.</div>` : ''}</div>`
+        : '<div style="margin-top:5px;color:#64748b">🎯 Bảng này đi theo thanh lọc phía trên: bấm «5 lớp», 1 NVKD, 1 loại sản phẩm… để lọc tiếp (đang chưa chọn gì → hiện tất cả).</div>';
     const html = `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px"><b style="color:#0f766e">🏭 Báo giá Thất bại mà Đại Dương sản xuất được – gom mọi trang</b>${acts}<span data-ds="close" style="cursor:pointer;margin-left:auto;color:#64748b;text-decoration:underline">✕ Đóng</span></div>
       <div style="margin-top:5px;color:#475569">${status}</div>
       ${ddScan.running || (started && !ddScan.done) ? `<div style="margin-top:5px;height:5px;border-radius:3px;background:#ccfbf1;overflow:hidden"><div style="height:100%;width:${pct}%;background:#0f766e"></div></div>` : ''}
-      ${started ? `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:7px"><span>Đạt điều kiện: <b>${n(all.length)}</b> báo giá · trong đó có mã hàng 5 lớp đạt: <b>${n(p5.length)}</b>${ddScan.nowh && !stale ? ` · <span title="Báo giá không có mã hàng thùng carton nào ghi Rộng / Cao – đa số là báo giá cũ nhập sản phẩm dạng «Khác» (không có ô kích thước), băng keo, hàng Offset. Extension không đoán kích thước từ tên." style="color:#b45309;cursor:help">không xét được: <b>${n(ddScan.nowh)}</b> báo giá không có kích thước thùng</span>` : ''}</span><span data-ds="only5" style="cursor:pointer;border-radius:999px;padding:2px 10px;font-weight:700;border:1px solid #c2410c55;${ddScan.only5 ? 'background:#c2410c;color:#fff' : 'background:#c2410c12;color:#c2410c'}">🧱 Chỉ 5 lớp</span>${list.length ? btn('csv', `⬇ Tải CSV (${n(list.length)} dòng)`, '#334155') : ''}</div>` : ''}
+      ${started ? `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:7px"><span>Đạt điều kiện: <b>${n(all.length)}</b> báo giá · trong đó có mã hàng 5 lớp đạt: <b>${n(p5)}</b>${ddScan.nowh && !stale ? ` · <span title="Báo giá không có mã hàng thùng carton nào ghi Rộng / Cao – đa số là báo giá cũ nhập sản phẩm dạng «Khác» (không có ô kích thước), băng keo, hàng Offset. Extension không đoán kích thước từ tên." style="color:#b45309;cursor:help">không xét được: <b>${n(ddScan.nowh)}</b> báo giá không có kích thước thùng</span>` : ''}</span>${list.length ? btn('csv', `⬇ Tải CSV (${n(list.length)} dòng)`, '#334155') : ''}</div>` : ''}
+      ${fline}
       ${list.length ? `<div data-dsw="1" style="margin-top:6px;max-height:420px;overflow:auto;background:#fff;border:1px solid #ccfbf1;border-radius:6px"><table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead style="position:sticky;top:0;background:#f0fdfa"><tr>${th('#', 'text-align:right')}${th('Báo giá')}${th('Ngày tạo')}${th('Khách hàng')}${th('NVKD')}${th('Tên báo giá')}${th('Mã hàng đạt (Dài × Rộng × Cao)')}${th('Số tiền', 'text-align:right')}</tr></thead><tbody>${rows}</tbody></table></div>
       <div style="display:flex;align-items:center;gap:8px;margin-top:5px;color:#64748b"><span>Đang hiện ${n(Math.min(ddScan.show, list.length))} / ${n(list.length)} báo giá (theo thứ tự của CRM)</span>${list.length > ddScan.show ? btn('more', 'Xem thêm 200', '#334155') : ''}</div>` : ''}`;
     if (box.dataset.h !== html) {
