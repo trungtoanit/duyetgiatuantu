@@ -6225,6 +6225,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
           Object.assign(ddScan, { show: 100, toTop: true });
         } else if (k === 'more') ddScan.show += 200;
         else if (k === 'csv') ddScanCsv();
+        else if (k === 'mini') lsSet('dgDdScanMin', lsGet('dgDdScanMin') === '1' ? '' : '1'); // thu nhỏ còn 1 dòng / mở rộng lại (nhớ ở máy)
         else if (k === 'close') lsSet('dgDdScanOpen', '');
         ddScanDraw();
         if (k === 'close') crmListTags();
@@ -6264,7 +6265,9 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
       : other
         ? ''
         : `${!started ? btn('run', '▶ Bắt đầu quét', '#0f766e', true) : !ddScan.done && !stale ? btn('run', '▶ Quét tiếp', '#0f766e', true) : ''}${started ? btn('again', Date.now() - ddScan.askAt < 5000 ? 'Bấm lần nữa: bỏ kết quả và quét lại' : '↻ Quét lại từ đầu', '#b45309') : ''}`;
-    const rows = list
+    const mini = lsGet('dgDdScanMin') === '1'; // thu nhỏ: chỉ còn 1 dòng tiêu đề + số liệu chính, không vẽ bảng
+    const miniBtn = `<span data-ds="mini" title="${mini ? 'Mở lại bảng kết quả' : 'Thu hộp này còn 1 dòng (kết quả vẫn giữ nguyên)'}" style="cursor:pointer;margin-left:auto;border-radius:6px;padding:2px 9px;font-weight:700;border:1px solid #94a3b8;background:#fff;color:#334155">${mini ? '▾ Mở rộng' : '▴ Thu nhỏ'}</span>`;
+    const rows = (mini ? [] : list)
       .slice(0, ddScan.show)
       .map((q, i) => {
         const d = ddMakeOf(q);
@@ -6278,13 +6281,18 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
       : flt.why.length
         ? `<div style="margin-top:5px">🎯 Đang theo thanh lọc phía dưới: <b>${esc(flt.why.join(' + '))}</b> → còn <b>${n(list.length)}</b> / ${n(all.length)} báo giá${flt.weak.length ? `<div style="color:#b45309;margin-top:2px">⚠️ ${esc(flt.weak.join(', '))} cần bình luận / trang chi tiết của từng báo giá; lượt quét chỉ đọc danh sách nên phần này chỉ đúng với báo giá extension đã từng đọc.</div>` : ''}</div>`
         : '<div style="margin-top:5px;color:#64748b">🎯 Bảng này đi theo thanh lọc phía dưới: bấm «5 lớp», 1 NVKD, 1 loại sản phẩm… để lọc tiếp (đang chưa chọn gì → hiện tất cả).</div>';
-    const html = `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px"><b style="color:#0f766e">🏭 Báo giá Thất bại mà Đại Dương sản xuất được – gom mọi trang</b>${acts}<span data-ds="close" style="cursor:pointer;margin-left:auto;color:#64748b;text-decoration:underline">✕ Đóng</span></div>
+    const closeBtn = '<span data-ds="close" style="cursor:pointer;color:#64748b;text-decoration:underline">✕ Đóng</span>';
+    const miniHtml = `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px"><b style="color:#0f766e">🏭 Thất bại – Đại Dương sản xuất được</b><span style="color:#475569">${
+      ddScan.running ? status : !started ? 'chưa quét' : `<b>${n(list.length)}</b>${flt.why.length ? ` / ${n(all.length)}` : ''} báo giá${flt.why.length ? ` (đang lọc ${esc(flt.why.join(' + '))})` : ''}${fullN ? ` · khớp hết <b>${n(fullN)}</b>` : ''}${warnN ? ` · ⚠️ <b>${n(warnN)}</b>` : ''}${other ? ' · ⏳ tab khác đang quét' : !ddScan.done ? ' · chưa quét hết' : ''}`
+    }</span>${ddScan.running ? btn('stop', '⏹ Dừng', '#b91c1c') : ''}${miniBtn}${closeBtn}</div>`;
+    const fullHtml = `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px"><b style="color:#0f766e">🏭 Báo giá Thất bại mà Đại Dương sản xuất được – gom mọi trang</b>${acts}${miniBtn}${closeBtn}</div>
       <div style="margin-top:5px;color:#475569">${status}</div>
       ${ddScan.running || (started && !ddScan.done) ? `<div style="margin-top:5px;height:5px;border-radius:3px;background:#ccfbf1;overflow:hidden"><div style="height:100%;width:${pct}%;background:#0f766e"></div></div>` : ''}
       ${started ? `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:7px"><span>Đạt điều kiện: <b>${n(all.length)}</b> báo giá · trong đó có mã hàng 5 lớp đạt: <b>${n(p5)}</b>${warnN ? ` · <span title="${esc(DD_WARN_TXT)} – vẫn tính là đạt, dòng có dấu ⚠️ (đếm trong phần đang lọc)" style="color:#b45309;cursor:help">⚠️ cần xem lại: <b>${n(warnN)}</b> báo giá</span>` : ''}${ddScan.nowh && !stale ? ` · <span title="Báo giá không có mã hàng thùng carton nào ghi Rộng / Cao – đa số là báo giá cũ nhập sản phẩm dạng «Khác» (không có ô kích thước), băng keo, hàng Offset. Extension không đoán kích thước từ tên." style="color:#b45309;cursor:help">không xét được: <b>${n(ddScan.nowh)}</b> báo giá không có kích thước thùng</span>` : ''}</span>${list.length ? btn('csv', `⬇ Tải CSV (${n(list.length)} dòng)`, '#334155') : ''}</div>` : ''}
       ${fline}
       ${list.length ? `<div data-dsw="1" style="margin-top:6px;max-height:420px;overflow:auto;background:#fff;border:1px solid #ccfbf1;border-radius:6px"><table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead style="position:sticky;top:0;background:#f0fdfa"><tr>${th('#', 'text-align:right')}${th('Báo giá')}${th('Ngày tạo')}${th('Khách hàng')}${th('NVKD')}${th('Tên báo giá')}${th('Mã hàng đạt (Dài × Rộng × Cao)')}<th data-ds="sort" title="Bấm để sắp xếp theo Số tiền: giảm dần → tăng dần → thứ tự của CRM" style="padding:4px 6px;text-align:right;font-weight:700;white-space:nowrap;cursor:pointer;user-select:none;color:${sort ? '#0f766e' : '#475569'}">Số tiền ${sort === 'amtDesc' ? '▼' : sort === 'amtAsc' ? '▲' : '<span style="opacity:.45">⇅</span>'}</th></tr></thead><tbody>${rows}</tbody></table></div>
       <div style="display:flex;align-items:center;gap:8px;margin-top:5px;color:#64748b"><span>Đang hiện ${n(Math.min(ddScan.show, list.length))} / ${n(list.length)} báo giá${fullN ? ` · <span style="display:inline-block;width:11px;height:11px;border-radius:2px;background:#dcfce7;border:1px solid #86efac;vertical-align:-1px"></span> nền xanh lá = khớp hết (mọi mã hàng thùng của báo giá đều đạt, không ⚠️): <b>${n(fullN)}</b>` : ''} (${sort === 'amtDesc' ? 'số tiền giảm dần' : sort === 'amtAsc' ? 'số tiền tăng dần' : 'theo thứ tự của CRM'})</span>${list.length > ddScan.show ? btn('more', 'Xem thêm 200', '#334155') : ''}</div>` : ''}`;
+    const html = mini ? miniHtml : fullHtml;
     if (box.dataset.h !== html) {
       const sc = ddScan.toTop ? 0 : box.querySelector('[data-dsw]')?.scrollTop || 0;
       ddScan.toTop = false;
