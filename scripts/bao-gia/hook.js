@@ -393,6 +393,15 @@
     }
     return best || undefined;
   }
+  // Đại Dương: [Rộng, Cao] (mm) của từng mã hàng thùng carton – bỏ hàng Offset, dòng đã xoá, dòng không có kích thước (băng keo, phụ phí…)
+  // → nhãn / bộ lọc "Đại Dương sản xuất" trên danh sách báo giá (Rộng + Cao ≤ 600mm, ngưỡng nằm ở panel.js)
+  const whOf = (products) =>
+    DD_SITE && Array.isArray(products)
+      ? products
+          .filter((p) => !p?.isDeleted && kindOfProduct(p) === 'flexo' && Number(p.width) > 0 && Number(p.height) > 0)
+          .slice(0, 40)
+          .map((p) => [Math.round(Number(p.width)), Math.round(Number(p.height))])
+      : undefined;
   const slimQuote = (o) => ({
     id: o.id,
     code: o.code,
@@ -417,6 +426,7 @@
     kindVat: kindVatOf(o.opportunityProducts),
     pkinds: prodKindsOf(o.opportunityProducts),
     ply: plyOf(o.opportunityProducts),
+    wh: whOf(o.opportunityProducts),
     kindSup: kindSupOf(o.opportunityProducts),
     // NVKD = người phụ trách khách (cột Sale của ERP); creator = người tạo báo giá
     staff: person(saleOf(o)?.v || o.staff),
