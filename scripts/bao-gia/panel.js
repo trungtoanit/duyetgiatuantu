@@ -447,6 +447,18 @@
     if (kind === 'me') {
       await call({ type: 'kv.set', key: 'me', value: data });
     } else if (kind === 'quotes') {
+      // Khung quét "Thất bại – gom mọi trang" (data-dg-nostore, xem ddScanRun): không lưu hơn chục nghìn báo giá Thất bại vào kho,
+      // chỉ chuyển từng trang cho trang chính
+      let scanOnly = false;
+      try {
+        scanOnly = window.top !== window && window.frameElement?.getAttribute('data-dg-nostore') === '1';
+      } catch {}
+      if (scanOnly) {
+        try {
+          window.top.document.dispatchEvent(new CustomEvent('dg:ddScanPage', { detail: JSON.stringify(data) }));
+        } catch {}
+        return;
+      }
       const patch = {};
       const cur = await kvGet('quotes');
       for (const q of data) {
@@ -5905,6 +5917,10 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
       st0.textContent = '#dg-crmf .ava{border-radius:50%;object-fit:cover;flex:none;display:inline-flex;align-items:center;justify-content:center;background:#e0e7ff;color:#4338ca;font-size:10px;font-weight:800}';
       bar.append(st0);
       bar.addEventListener('click', (e) => {
+        if (e.target.closest('[data-ddscan]')) {
+          lsSet('dgDdScanOpen', lsGet('dgDdScanOpen') === '1' ? '' : '1');
+          return crmListTags();
+        }
         const dl = e.target.closest('[data-dl]');
         if (dl) {
           lsSet('dgCrmD', lsGet('dgCrmD') === dl.dataset.dl ? '' : dl.dataset.dl);
@@ -5936,7 +5952,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
     if (bar.nextElementSibling !== anchor) anchor.before(bar);
     const html = `<b style="color:#475569;flex:0 0 100px;width:100px">🏷️ Lọc nhãn:</b>${CRM_F.filter(([k]) => counts[k] || sel === k || (k === 'ddmake' && selDD))
       .map(([k, ic, label, col]) => `<span data-f="${k}"${k === 'ddmake' ? ' title="Mã hàng thùng carton Rộng + Cao ≤ 600mm và Dài + Rộng ≤ 810mm. Lọc riêng – bấm thêm 1 nhãn khác (vd. 5 lớp) để lọc cả hai cùng lúc"' : ''} style="cursor:pointer;border-radius:999px;padding:2px 10px;font-weight:700;border:1px solid ${col}55;${(k === 'ddmake' ? selDD : sel === k) ? `background:${col};color:#fff` : `background:${col}12;color:${col}`}">${ic} ${label} <b>${counts[k] || 0}</b></span>`)
-      .join('')}${sel || selDD ? '<span data-f="" style="cursor:pointer;color:#64748b;text-decoration:underline;margin-left:6px">✕ Bỏ lọc</span>' : ''}<span style="color:#94a3b8;margin-left:auto">${nShown < total ? `đang hiện <b style="color:#475569">${nShown}</b> / ${total} dòng của trang này` : `lọc trong ${total} dòng của trang này`}</span>
+      .join('')}${sel || selDD ? '<span data-f="" style="cursor:pointer;color:#64748b;text-decoration:underline;margin-left:6px">✕ Bỏ lọc</span>' : ''}${PROD_TAGS_ON ? `<span data-ddscan title="Gom báo giá Thất bại mà Đại Dương sản xuất được trên MỌI trang của tab «Thất bại» (bộ lọc nhãn chỉ xét trang đang mở)" style="cursor:pointer;border-radius:6px;padding:2px 10px;font-weight:700;margin-left:6px;border:1px dashed #0f766e;${lsGet('dgDdScanOpen') === '1' ? 'background:#0f766e;color:#fff' : 'background:#fff;color:#0f766e'}">🔎 Thất bại: gom mọi trang</span>` : ''}<span style="color:#94a3b8;margin-left:auto">${nShown < total ? `đang hiện <b style="color:#475569">${nShown}</b> / ${total} dòng của trang này` : `lọc trong ${total} dòng của trang này`}</span>
       <div style="flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin-top:2px"><b style="color:#475569;flex:0 0 100px;width:100px">👤 NVKD:</b>${Object.entries(selS && !staffN[selS] ? { ...staffN, [selS]: 0 } : staffN)
         .sort((a, b) => b[1] - a[1])
         .map(([n, k]) => `<span data-s="${esc(n)}" title="${esc(n)}" style="cursor:pointer;display:inline-flex;align-items:center;gap:4px;border-radius:999px;padding:1px 10px 1px 2px;font-weight:700;border:1px solid ${selS === n ? '#1e293b' : '#e2e8f0'};${selS === n ? 'background:#1e293b;color:#fff' : 'background:#fff;color:#334155'}">${avatarHtml(n, 18)}${esc(shortName(n))} <b style="opacity:.7">${k}</b></span>`)
@@ -5950,6 +5966,250 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
     if (bar.dataset.h !== html) {
       bar.dataset.h = html;
       bar.innerHTML = `<style>#dg-crmf .ava{border-radius:50%;object-fit:cover;flex:none;display:inline-flex;align-items:center;justify-content:center;background:#e0e7ff;color:#4338ca;font-size:10px;font-weight:800}</style>${html}`;
+    }
+    ddScanDraw();
+  }
+  // ---------- 🏭 Đại Dương: gom báo giá THẤT BẠI mà Đại Dương sản xuất được, trên MỌI TRANG ----------
+  // Tab "Thất bại" của CRM có hơn trăm trang (100 dòng / trang) mà bộ lọc nhãn chỉ xét trang đang mở. → mở tab đó trong 1 khung ẩn
+  // (chỉ đọc; chính app CRM tải từng trang – extension không gọi API), bấm "trang sau" tới hết. panel.js trong khung KHÔNG lưu các
+  // báo giá này vào kho (hơn chục nghìn dòng) mà chuyển từng trang cho trang chính qua sự kiện dg:ddScanPage; trang chính chỉ giữ
+  // báo giá có mã hàng đạt (ddMakeOf). Kết quả lưu ở máy (kv ddFailScan) → mở lại không phải quét lại; dừng giữa chừng thì quét tiếp được.
+  // Khung ẩn dùng cùng ô tìm kiếm / bộ lọc CRM đang lưu (quote.query) – đang gõ tìm kiếm thì chỉ quét trong kết quả tìm kiếm đó.
+  const DD_SCAN_RULE = '600/810'; // đổi ngưỡng ở ddMakeOf thì đổi theo → kết quả cũ báo "quét lại"
+  const ddScan = { running: false, stop: false, page: 0, pages: 0, total: 0, limit: 100, seen: 0, next: 1, done: false, at: 0, rule: DD_SCAN_RULE, msg: '', items: new Map(), got: new Map(), loaded: false, show: 100, only5: false, t0: 0, n0: 0, avg: 0, askAt: 0 };
+  const ddScanPack = (q) => ({ id: q.id, code: q.code, name: q.name, cus: q.customer?.name || '', st: q.staff?.name || '', amt: q.amount || 0, ca: q.createdAt || 0, wh: q.wh, ply: q.ply, r: q.erpRank });
+  if (IS_TOP && PROD_TAGS_ON)
+    document.addEventListener('dg:ddScanPage', (e) => {
+      if (!ddScan.running) return;
+      let data;
+      try {
+        data = JSON.parse(e.detail);
+      } catch {
+        return;
+      }
+      // CRM tải kèm trang 1 của tab "Tất cả" → trang nào có báo giá chưa Thất bại thì bỏ
+      if (!Array.isArray(data) || !data.length || data.some((q) => q?.quoteStatus !== 'REJECT')) return;
+      const r0 = Number(data[0].erpRank) || 0;
+      // quét tiếp: khung luôn mở lại từ trang 1 (đã đếm ở lần trước) → chỉ đếm các trang từ chỗ dở
+      if (!ddScan.got.has(r0) && r0 >= (ddScan.next - 1) * ddScan.limit) ddScan.seen += data.length;
+      ddScan.got.set(r0, data.length);
+      for (const q of data) if (ddMakeOf(q)) ddScan.items.set(q.id, ddScanPack(q));
+    });
+  const ddScanSave = () =>
+    call({
+      type: 'kv.set',
+      key: 'ddFailScan',
+      value: { v: 1, at: ddScan.at, rule: ddScan.rule, total: ddScan.total, pages: ddScan.pages, limit: ddScan.limit, seen: ddScan.seen, next: ddScan.next, done: ddScan.done, items: [...ddScan.items.values()] },
+    }).catch(() => {});
+  async function ddScanRun(restart = false) {
+    if (ddScan.running || !IS_TOP || !PROD_TAGS_ON) return;
+    if (Date.now() - (Number(lsGet('dgDdScanLock')) || 0) < 60e3) {
+      ddScan.msg = '⚠️ Đang quét ở tab khác – chờ tab đó quét xong.';
+      return ddScanDraw();
+    }
+    if (restart || ddScan.done || ddScan.rule !== DD_SCAN_RULE || !(ddScan.next > 1)) Object.assign(ddScan, { items: new Map(), seen: 0, next: 1, total: 0, pages: 0, done: false, rule: DD_SCAN_RULE, show: 100 });
+    Object.assign(ddScan, { running: true, stop: false, msg: '', got: new Map(), page: Math.max(1, ddScan.next), t0: 0, n0: 0, avg: 0, askAt: 0 });
+    const f = document.createElement('iframe');
+    f.name = 'dg-collector';
+    f.setAttribute('aria-hidden', 'true');
+    f.setAttribute('data-dg-nostore', '1'); // panel.js trong khung: không lưu vào kho báo giá, chỉ báo về trang chính
+    f.style.cssText = 'position:fixed;left:-10000px;top:0;width:1400px;height:900px;visibility:hidden;pointer-events:none';
+    f.src = '/bao-gia/?t=REJECT';
+    document.documentElement.append(f);
+    // CRM vẽ cả khung bảng của tab "Tất cả" (ẩn) lẫn tab "Thất bại" → chỉ bấm thanh phân trang của tab đang mở
+    const pag = () => f.contentDocument?.querySelector('.ant-tabs-tabpane-active .ant-pagination') || null;
+    const until = async (cond, ms) => {
+      for (const t = Date.now(); Date.now() - t < ms; ) {
+        if (cond()) return true;
+        if (ddScan.stop) return false;
+        await sleep(250);
+      }
+      return false;
+    };
+    const beat = () => lsSet('dgDdScanLock', String(Date.now()));
+    const jump = (page) => {
+      const inp = pag()?.querySelector('.ant-pagination-options-quick-jumper input');
+      if (!inp) return false;
+      const w = f.contentWindow;
+      Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype, 'value').set.call(inp, String(page));
+      inp.dispatchEvent(new w.Event('input', { bubbles: true }));
+      inp.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter', keyCode: 13, which: 13, bubbles: true }));
+      inp.dispatchEvent(new w.KeyboardEvent('keyup', { key: 'Enter', keyCode: 13, which: 13, bubbles: true }));
+      return true;
+    };
+    try {
+      beat();
+      ddScanDraw();
+      if (!(await until(() => ddScan.got.has(0), 45000))) {
+        if (!ddScan.stop) throw new Error('Không tải được tab «Thất bại» của CRM – thử lại sau.');
+      } else {
+        await sleep(500);
+        const fresh = ddScan.next <= 1;
+        const totalTxt = pag()?.querySelector('.ant-pagination-total-text')?.textContent || '';
+        const total = Number((totalTxt.match(/[\d.,]+/) || [''])[0].replace(/[.,]/g, '')) || 0;
+        const len1 = ddScan.got.get(0);
+        const lastNo = Number([...(pag()?.querySelectorAll('.ant-pagination-item') || [])].pop()?.textContent) || 1;
+        if (fresh || total > len1) ddScan.limit = len1; // 1 trang thì không cần biết cỡ trang
+        ddScan.total = total || ddScan.total;
+        ddScan.pages = total ? Math.max(1, Math.ceil(total / ddScan.limit)) : lastNo;
+        if (fresh) ddScan.next = 2;
+        let cur = 1;
+        ddScan.t0 = Date.now();
+        for (let page = ddScan.next; page <= ddScan.pages && !ddScan.stop; page++) {
+          ddScan.page = page;
+          beat();
+          ddScanDraw();
+          const r0 = (page - 1) * ddScan.limit;
+          const next = pag()?.querySelector('.ant-pagination-next:not(.ant-pagination-disabled)');
+          if (page === cur + 1 && next) next.click();
+          else if (!jump(page)) throw new Error(`Không chuyển được tới trang ${page} – bấm «Quét tiếp».`);
+          if (!(await until(() => ddScan.got.has(r0), 30000))) {
+            if (ddScan.stop) break;
+            // tải chậm → gõ số trang vào ô "Go to" 1 lần nữa
+            jump(page);
+            if (!(await until(() => ddScan.got.has(r0), 30000))) {
+              if (ddScan.stop) break;
+              throw new Error(`Trang ${page} không tải được – bấm «Quét tiếp» để chạy tiếp từ đây.`);
+            }
+          }
+          cur = page;
+          ddScan.next = page + 1;
+          ddScan.n0++;
+          ddScan.avg = (Date.now() - ddScan.t0) / ddScan.n0;
+          ddScan.at = Date.now();
+          if (page % 10 === 0) ddScanSave();
+          await sleep(400);
+        }
+        if (ddScan.next > ddScan.pages) ddScan.done = true;
+        ddScan.at = Date.now();
+      }
+      if (ddScan.stop && !ddScan.done) ddScan.msg = ddScan.next > 1 ? `⏸ Đã dừng sau trang ${ddScan.next - 1} / ${ddScan.pages} – bấm «Quét tiếp» để chạy tiếp.` : '⏸ Đã dừng.';
+    } catch (e) {
+      ddScan.msg = `⚠️ ${e.message || e}`;
+    } finally {
+      f.remove();
+      lsSet('dgDdScanLock', '0');
+      ddScan.running = false;
+      if (ddScan.next > 1) ddScanSave();
+      ddScanDraw();
+    }
+  }
+  const ddScanList = () => {
+    const all = [...ddScan.items.values()].filter((q) => ddMakeOf(q)).sort((a, b) => (a.r ?? 0) - (b.r ?? 0));
+    const p5 = all.filter((q) => ddMakePly5(q));
+    return { all, p5, list: ddScan.only5 ? p5 : all };
+  };
+  // mã hàng đạt của 1 báo giá: "D × R × C (n lớp)"; only5 → chỉ các mã 5 lớp trở lên (khi dữ liệu có số lớp từng mã)
+  const ddScanSpecs = (q, only5 = false) => {
+    const d = ddMakeOf(q);
+    if (!d) return [];
+    const hasPly = d.all.some((x) => x[2] > 0);
+    return (only5 && hasPly ? d.ok.filter((x) => x[2] >= 5) : d.ok).map(([w, h, ply, l]) => `${l} × ${w} × ${h}${ply ? ` (${ply} lớp)` : ''}`);
+  };
+  function ddScanCsv() {
+    const { list } = ddScanList();
+    const cell = (v) => `"${String(v ?? '').replace(/"/g, '""').replace(/\r?\n/g, ' ')}"`;
+    const rows = [['Mã báo giá', 'Link', 'Ngày tạo', 'Khách hàng', 'NVKD', 'Tên báo giá', 'Số mã hàng đạt', 'Tổng mã hàng thùng carton', 'Mã hàng đạt (Dài × Rộng × Cao, mm)', 'Số tiền']];
+    for (const q of list) {
+      const d = ddMakeOf(q);
+      rows.push([q.code, `${location.origin}/bao-gia/update/${q.id}`, cpDay(q.ca), q.cus, q.st, q.name, d.ok.length, d.all.length, ddScanSpecs(q, ddScan.only5).join('; '), Math.round(Number(q.amt) || 0)]);
+    }
+    const blob = new Blob(['﻿' + rows.map((r) => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `bao-gia-that-bai-dai-duong-san-xuat${ddScan.only5 ? '-5-lop' : ''}-${new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10)}.csv`;
+    document.documentElement.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+  }
+  function ddScanDraw() {
+    const bar = document.getElementById('dg-crmf');
+    let box = document.getElementById('dg-ddscan');
+    if (!(IS_TOP && PROD_TAGS_ON && bar && lsGet('dgDdScanOpen') === '1' && /^\/bao-gia\/?$/.test(location.pathname))) return box?.remove();
+    if (!ddScan.loaded) {
+      ddScan.loaded = true;
+      kvGet('ddFailScan')
+        .then((s) => {
+          if (ddScan.running || ddScan.items.size || !Array.isArray(s?.items)) return;
+          Object.assign(ddScan, { at: s.at || 0, rule: s.rule || '', total: s.total || 0, pages: s.pages || 0, limit: s.limit || 100, seen: s.seen || 0, next: s.next || 1, done: !!s.done, items: new Map(s.items.map((q) => [q.id, q])) });
+          ddScanDraw();
+        })
+        .catch(() => {});
+    }
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'dg-ddscan';
+      box.setAttribute('style', 'margin:0 0 8px;border:1px solid #99f6e4;background:#f0fdfa;border-radius:8px;padding:8px 10px;font:12.5px/1.45 -apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#1e293b');
+      box.addEventListener('click', (e) => {
+        const k = e.target.closest('[data-ds]')?.dataset.ds;
+        if (!k) return;
+        if (k === 'run') ddScanRun(false);
+        else if (k === 'stop') ddScan.stop = true;
+        else if (k === 'again') {
+          // quét lại = bỏ kết quả đang có → phải bấm 2 lần trong 5 giây
+          if (Date.now() - ddScan.askAt < 5000) ddScanRun(true);
+          else {
+            ddScan.askAt = Date.now();
+            setTimeout(ddScanDraw, 5100);
+          }
+        } else if (k === 'only5') {
+          ddScan.only5 = !ddScan.only5;
+          ddScan.show = 100;
+        } else if (k === 'more') ddScan.show += 200;
+        else if (k === 'csv') ddScanCsv();
+        else if (k === 'close') lsSet('dgDdScanOpen', '');
+        ddScanDraw();
+        if (k === 'close') crmListTags();
+      });
+    }
+    if (box.previousElementSibling !== bar) bar.after(box);
+    const { all, p5, list } = ddScanList();
+    const n = (x) => Number(x || 0).toLocaleString('vi-VN');
+    const btn = (k, label, col = '#0f766e', solid = false) => `<span data-ds="${k}" style="cursor:pointer;border-radius:6px;padding:3px 10px;font-weight:700;border:1px solid ${col};${solid ? `background:${col};color:#fff` : `background:#fff;color:${col}`}">${label}</span>`;
+    const started = ddScan.next > 1 || ddScan.items.size > 0;
+    const stale = started && ddScan.rule !== DD_SCAN_RULE;
+    const when = ddScan.at ? new Date(ddScan.at + 7 * 3600e3).toISOString().replace(/^(\d+)-(\d+)-(\d+)T(\d+:\d+).*$/, '$4 $3/$2') : '';
+    let left = '';
+    if (ddScan.running && ddScan.n0 >= 2 && ddScan.pages) {
+      const sec = Math.round((ddScan.avg * (ddScan.pages - ddScan.next + 1)) / 1000);
+      left = ` · còn khoảng ${sec >= 90 ? `${Math.round(sec / 60)} phút` : `${sec} giây`}`;
+    }
+    const status = ddScan.running
+      ? `⏳ Đang đọc trang <b>${ddScan.page}</b>${ddScan.pages ? ` / ${ddScan.pages}` : ''} của tab «Thất bại» · đã xem ${n(ddScan.seen)}${ddScan.total ? ` / ${n(ddScan.total)}` : ''} báo giá${left}`
+      : ddScan.msg
+        ? esc(ddScan.msg)
+        : stale
+          ? '⚠️ Điều kiện «Đại Dương sản xuất» đã đổi từ lần quét trước – bấm «Quét lại từ đầu».'
+          : ddScan.done
+            ? `✅ Đã quét hết ${n(ddScan.pages)} trang (${n(ddScan.seen)} báo giá Thất bại) lúc ${when}.`
+            : started
+              ? `⏸ Mới quét tới trang ${ddScan.next - 1} / ${ddScan.pages} (lúc ${when}) – bấm «Quét tiếp».`
+              : 'Chưa quét. Extension sẽ mở tab «Thất bại» trong 1 khung ẩn rồi lật từng trang (chỉ đọc, khoảng 4 giây / trang) – để nguyên tab này trong lúc quét.';
+    const pct = ddScan.pages ? Math.min(100, Math.round(((ddScan.next - 1) / ddScan.pages) * 100)) : 0;
+    const acts = ddScan.running
+      ? btn('stop', '⏹ Dừng', '#b91c1c')
+      : `${!started ? btn('run', '▶ Bắt đầu quét', '#0f766e', true) : !ddScan.done && !stale ? btn('run', '▶ Quét tiếp', '#0f766e', true) : ''}${started ? btn('again', Date.now() - ddScan.askAt < 5000 ? 'Bấm lần nữa: bỏ kết quả và quét lại' : '↻ Quét lại từ đầu', '#b45309') : ''}`;
+    const rows = list
+      .slice(0, ddScan.show)
+      .map((q, i) => {
+        const d = ddMakeOf(q);
+        const sp = ddScanSpecs(q, ddScan.only5);
+        return `<tr style="border-top:1px solid #ccfbf1"><td style="padding:3px 6px;color:#94a3b8;text-align:right">${i + 1}</td><td style="padding:3px 6px;white-space:nowrap"><a href="/bao-gia/update/${Number(q.id)}" target="_blank" rel="noopener" style="font-weight:700;color:#0f766e">${esc(q.code || `#${q.id}`)}</a></td><td style="padding:3px 6px;white-space:nowrap;color:#64748b">${cpDay(q.ca)}</td><td style="padding:3px 6px">${esc(q.cus)}</td><td style="padding:3px 6px;white-space:nowrap">${esc(q.st)}</td><td style="padding:3px 6px">${esc(q.name || '')}</td><td style="padding:3px 6px" title="${esc(sp.join(' · '))}">${esc(sp.slice(0, 3).join(' · '))}${sp.length > 3 ? ` <span style="color:#64748b">+${sp.length - 3}</span>` : ''}${d.ok.length < d.all.length ? ` <span style="color:#64748b">(${d.ok.length}/${d.all.length} mã đạt)</span>` : ''}</td><td style="padding:3px 6px;text-align:right;white-space:nowrap">${q.amt ? n(Math.round(q.amt)) : ''}</td></tr>`;
+      })
+      .join('');
+    const th = (t, extra = '') => `<th style="padding:4px 6px;text-align:left;font-weight:700;color:#475569;white-space:nowrap;${extra}">${t}</th>`;
+    const html = `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px"><b style="color:#0f766e">🏭 Báo giá Thất bại mà Đại Dương sản xuất được – gom mọi trang</b>${acts}<span data-ds="close" style="cursor:pointer;margin-left:auto;color:#64748b;text-decoration:underline">✕ Đóng</span></div>
+      <div style="margin-top:5px;color:#475569">${status}</div>
+      ${ddScan.running || (started && !ddScan.done) ? `<div style="margin-top:5px;height:5px;border-radius:3px;background:#ccfbf1;overflow:hidden"><div style="height:100%;width:${pct}%;background:#0f766e"></div></div>` : ''}
+      ${started ? `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:7px"><span>Đạt điều kiện: <b>${n(all.length)}</b> báo giá · trong đó có mã hàng 5 lớp đạt: <b>${n(p5.length)}</b></span><span data-ds="only5" style="cursor:pointer;border-radius:999px;padding:2px 10px;font-weight:700;border:1px solid #c2410c55;${ddScan.only5 ? 'background:#c2410c;color:#fff' : 'background:#c2410c12;color:#c2410c'}">🧱 Chỉ 5 lớp</span>${list.length ? btn('csv', `⬇ Tải CSV (${n(list.length)} dòng)`, '#334155') : ''}</div>` : ''}
+      ${list.length ? `<div data-dsw="1" style="margin-top:6px;max-height:420px;overflow:auto;background:#fff;border:1px solid #ccfbf1;border-radius:6px"><table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead style="position:sticky;top:0;background:#f0fdfa"><tr>${th('#', 'text-align:right')}${th('Báo giá')}${th('Ngày tạo')}${th('Khách hàng')}${th('NVKD')}${th('Tên báo giá')}${th('Mã hàng đạt (Dài × Rộng × Cao)')}${th('Số tiền', 'text-align:right')}</tr></thead><tbody>${rows}</tbody></table></div>
+      <div style="display:flex;align-items:center;gap:8px;margin-top:5px;color:#64748b"><span>Đang hiện ${n(Math.min(ddScan.show, list.length))} / ${n(list.length)} báo giá (theo thứ tự của CRM)</span>${list.length > ddScan.show ? btn('more', 'Xem thêm 200', '#334155') : ''}</div>` : ''}`;
+    if (box.dataset.h !== html) {
+      const sc = box.querySelector('[data-dsw]')?.scrollTop || 0;
+      box.dataset.h = html;
+      box.innerHTML = html;
+      if (sc) box.querySelector('[data-dsw]').scrollTop = sc;
     }
   }
   // Hàng ô lọc của CRM: ẩn cả hàng; ô "Tìm kiếm" + "Chỉ lấy của Tuấn Tú" làm lại cạnh thanh phân trang
