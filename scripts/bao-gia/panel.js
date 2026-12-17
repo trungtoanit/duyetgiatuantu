@@ -6851,6 +6851,24 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
       const host = wide ? head : nav;
       if (box.parentElement !== host) host.append(box);
       box.style.marginLeft = wide ? 'auto' : '12px';
+      box.classList.toggle('dg-kpitop', !!wide);
+      box.style.zoom = '';
+      if (!wide) return;
+      // Bản gọn cho hàng tiêu đề: bỏ phần chú thích xám trong ngoặc (vẫn có khi rê chuột), chữ và lề nhỏ lại
+      if (!document.getElementById('dg-kpitop-css')) {
+        const st = document.createElement('style');
+        st.id = 'dg-kpitop-css';
+        st.textContent = `.dg-kpitop{gap:4px!important}.dg-kpitop>div{min-width:0!important;line-height:1.2!important}.dg-kpitop>div:not(:first-child){padding:2px 7px!important}.dg-kpitop>div>b{font-size:15px!important}
+.dg-kpitop>div:first-child{gap:3px!important}.dg-kpitop>div:first-child>div{min-width:70px!important}.dg-kpitop>div:first-child>button{width:22px!important;height:22px!important}
+.dg-kpitop>div>span span[style*="font-weight:600"]{display:none}.dg-kpitop>div>span[style*="font-size:34px"]{font-size:20px!important;top:2px!important;right:5px!important}`;
+        document.head.append(st);
+      }
+      // Còn rộng hơn chỗ trống cạnh dải nhân viên → thu nhỏ thêm cho vừa 1 hàng (tối đa còn 78%; vẫn không vừa thì xuống dòng như cũ)
+      const gap = parseFloat(getComputedStyle(head).columnGap) || 0;
+      const used = [...head.children].filter((x) => x !== box).reduce((t, x) => t + x.getBoundingClientRect().width + gap, 0);
+      const need = box.getBoundingClientRect().width;
+      const z = (head.clientWidth - used - 4) / (need || 1);
+      if (z < 1 && z >= 0.78) box.style.zoom = String(Math.floor(z * 100) / 100);
     };
     if (box) kpiPlace();
     if (!box) {
@@ -7173,6 +7191,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
     if (box.dataset.h !== html) {
       box.dataset.h = html;
       box.innerHTML = html;
+      kpiPlace(); // số mới dài / ngắn khác → tính lại cỡ cho vừa hàng
     }
   }
   // ---------- 🔧 Trang Bảo trì → Báo cáo: cột "💬 Hỏi bảo trì" (câu gợi ý theo tình huống, chép / sửa từng câu) ----------
