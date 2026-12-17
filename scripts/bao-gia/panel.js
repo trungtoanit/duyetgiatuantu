@@ -3943,24 +3943,24 @@ Chỉ trả về JSON array, không giải thích, không markdown. Mẫu: [{"nh
       box?.remove(); // ai cũng hết câu hỏi → ẩn cả dải
       return;
     }
-    if (!document.getElementById('dg-ofs-css5')) {
+    if (!document.getElementById('dg-ofs-css6')) {
       const st = document.createElement('style');
-      st.id = 'dg-ofs-css5';
+      st.id = 'dg-ofs-css6';
       st.textContent = `.container-header .header-title.dg-ofs-on{display:flex;align-items:center;gap:16px;flex-wrap:wrap}.container-header .header-title.dg-ofs-on>h4{margin:0!important;flex:none;width:auto}
-#dg-ofs{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:4px 10px;border-radius:14px;background:repeating-linear-gradient(90deg,#f5ecdf 0 30px,#efe3d1 30px 32px);border:1px solid #e7d7bf;font:12px/1.2 -apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+#dg-ofs{display:flex;align-items:center;gap:4px;flex-wrap:wrap;padding:2px 6px;border-radius:12px;background:repeating-linear-gradient(90deg,#f5ecdf 0 30px,#efe3d1 30px 32px);border:1px solid #e7d7bf;font:11px/1.15 -apple-system,"Segoe UI",Roboto,Arial,sans-serif}
 #dg-ofs .ofs-h{font-weight:800;color:#57391b;margin-right:2px;white-space:nowrap}#dg-ofs .ofs-h b{color:#15803d}
-#dg-ofs .ofs-p{display:flex;align-items:center;gap:6px;cursor:pointer;border:1px solid #e2e8f0;background:#fff;border-radius:999px;padding:2px 10px 2px 2px;transition:transform .15s}
+#dg-ofs .ofs-p{display:flex;align-items:center;gap:4px;cursor:pointer;border:1px solid #e2e8f0;background:#fff;border-radius:999px;padding:1px 8px 1px 1px;transition:transform .15s}
 #dg-ofs .ofs-p:hover{transform:translateY(-1px);box-shadow:0 2px 6px rgba(0,0,0,.12)}
-#dg-ofs .ofs-a{position:relative;display:inline-flex}#dg-ofs .ofs-a .ava{width:28px;height:28px;border-radius:50%;object-fit:cover;display:inline-flex;align-items:center;justify-content:center;background:#e2e8f0;font-weight:800}
+#dg-ofs .ofs-a{position:relative;display:inline-flex}#dg-ofs .ofs-a .ava{width:24px!important;height:24px!important;border-radius:50%;object-fit:cover;display:inline-flex;align-items:center;justify-content:center;background:#e2e8f0;font-weight:800}
 #dg-ofs .ofs-p.off .ava{filter:grayscale(1);opacity:.6}
-#dg-ofs .ofs-d{position:absolute;right:-1px;bottom:-1px;width:10px;height:10px;border-radius:50%;border:2px solid #fff;background:#94a3b8}
+#dg-ofs .ofs-d{position:absolute;right:-1px;bottom:-1px;width:8px;height:8px;border-radius:50%;border:1.5px solid #fff;background:#94a3b8}
 #dg-ofs .ofs-p.on{border-color:#86efac;background:#f0fdf4}#dg-ofs .ofs-p.on .ofs-d{background:#22c55e;animation:dgOfsP 1.6s ease-out infinite}
 @keyframes dgOfsP{0%{box-shadow:0 0 0 0 rgba(34,197,94,.7)}100%{box-shadow:0 0 0 8px rgba(34,197,94,0)}}
-#dg-ofs .ofs-n{display:flex;flex-direction:column}#dg-ofs .ofs-n b{font-size:12.5px;color:#0f172a}#dg-ofs .ofs-n i{font-style:normal;font-size:10.5px;color:#64748b;white-space:nowrap}#dg-ofs .ofs-p.on .ofs-n i{color:#15803d;font-weight:700}
-#dg-ofs .ofs-n em{font-style:normal;font-size:11px;font-weight:800;color:#15803d;white-space:nowrap}#dg-ofs .ofs-tot{font-weight:800;color:#15803d;background:#dcfce7;border-radius:999px;padding:2px 8px;white-space:nowrap}
+#dg-ofs .ofs-n{display:flex;flex-direction:column}#dg-ofs .ofs-n b{font-size:11.5px;white-space:nowrap;color:#0f172a}#dg-ofs .ofs-n i{font-style:normal;font-size:9.5px;color:#64748b;white-space:nowrap}#dg-ofs .ofs-p.on .ofs-n i{color:#15803d;font-weight:700}
+#dg-ofs .ofs-n em{font-style:normal;font-size:10px;font-weight:800;color:#15803d;white-space:nowrap}#dg-ofs .ofs-tot{font-weight:800;color:#15803d;background:#dcfce7;border-radius:999px;padding:2px 8px;white-space:nowrap}
 #dg-ofs .ofs-p.act{border-color:#93c5fd;background:#eff6ff}#dg-ofs .ofs-p.act .ava{filter:none;opacity:1}#dg-ofs .ofs-p.act .ofs-n i{color:#1d4ed8;font-weight:700}
 #dg-ofs .ofs-p.last{border-color:#fdba74;background:#fff7ed}
-#dg-ofs .ofs-ask{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:#f97316;color:#fff;font-weight:900;font-size:13px;box-shadow:0 0 0 0 rgba(249,115,22,.6);animation:dgOfsAsk 1.2s ease-in-out infinite,dgOfsRing 1.6s ease-out infinite}
+#dg-ofs .ofs-ask{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;background:#f97316;color:#fff;font-weight:900;font-size:11px;box-shadow:0 0 0 0 rgba(249,115,22,.6);animation:dgOfsAsk 1.2s ease-in-out infinite,dgOfsRing 1.6s ease-out infinite}
 @keyframes dgOfsAsk{0%,100%{transform:translateY(0) rotate(0)}25%{transform:translateY(-3px) rotate(-12deg)}50%{transform:translateY(0) rotate(0)}75%{transform:translateY(-2px) rotate(12deg)}}
 @keyframes dgOfsRing{0%{box-shadow:0 0 0 0 rgba(249,115,22,.6)}100%{box-shadow:0 0 0 8px rgba(249,115,22,0)}}
 #dg-ofs .ofs-ask.shake{background:#dc2626;animation:dgOfsShake .5s ease-in-out infinite,dgOfsRing2 1s ease-out infinite}
@@ -3995,7 +3995,7 @@ Chỉ trả về JSON array, không giải thích, không markdown. Mẫu: [{"nh
         const hm = nowD.getHours() * 60 + nowD.getMinutes();
         const workNow = nowD.getDay() !== 0 && ((hm >= 450 && hm < 690) || (hm >= 750 && hm < 1020));
         const shake = lastOne && workNow && (!sortAt || Date.now() / 1000 - sortAt > 20 * 60);
-        return `<span class="ofs-p ${on ? 'on' : 'off'}${act ? ' act' : ''}${lastOne ? ' last' : ''}" data-ofs="${esc(n)}" title="${esc(n)} · ${counts[n]} báo giá đang mở${at ? ` · bình luận cuối ${fmtTime(at)}` : ''}\nBấm để xem ⚖️ Quyết định của người này"><span class="ofs-a">${avatarHtml(n, 28)}<span class="ofs-d"></span></span><span class="ofs-n"><b>${esc(shortName(n))}</b><i>${on ? '🟢 ' : ''}${sortAt > at ? `↔ ${ago(sortAt)}` : at ? ago(at) : 'chưa BL'}</i><em title="Có thể mang về">💰 ${moneyShortG(pot[n])}</em></span>${lastOne ? `<span class="ofs-ask${shake ? ' shake' : ''}" title="Lâu chưa tương tác nhất${shake ? ' (quá 20 phút)' : ''} – bấm để hỏi về báo giá cần chốt">?</span>` : ''}</span>`;
+        return `<span class="ofs-p ${on ? 'on' : 'off'}${act ? ' act' : ''}${lastOne ? ' last' : ''}" data-ofs="${esc(n)}" title="${esc(n)} · ${counts[n]} báo giá đang mở${at ? ` · bình luận cuối ${fmtTime(at)}` : ''}\nBấm để xem ⚖️ Quyết định của người này"><span class="ofs-a">${avatarHtml(n, 28)}<span class="ofs-d"></span></span><span class="ofs-n"><b>${esc(shortName(n))}</b><i>${on ? '🟢 ' : ''}${(sortAt > at ? `↔ ${ago(sortAt)}` : at ? ago(at) : 'chưa BL').replace(/ trước$/, '')}</i><em title="Có thể mang về">💰 ${moneyShortG(pot[n])}</em></span>${lastOne ? `<span class="ofs-ask${shake ? ' shake' : ''}" title="Lâu chưa tương tác nhất${shake ? ' (quá 20 phút)' : ''} – bấm để hỏi về báo giá cần chốt">?</span>` : ''}</span>`;
       })
       .join('')}`;
     if (!box) {
@@ -6864,10 +6864,12 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
         document.head.append(st);
       }
       // Còn rộng hơn chỗ trống cạnh dải nhân viên → thu nhỏ thêm cho vừa 1 hàng (tối đa còn 78%; vẫn không vừa thì xuống dòng như cũ)
-      const gap = parseFloat(getComputedStyle(head).columnGap) || 0;
+      const hcs = getComputedStyle(head);
+      const gap = parseFloat(hcs.columnGap) || 0;
+      const inner = head.clientWidth - (parseFloat(hcs.paddingLeft) || 0) - (parseFloat(hcs.paddingRight) || 0);
       const used = [...head.children].filter((x) => x !== box).reduce((t, x) => t + x.getBoundingClientRect().width + gap, 0);
       const need = box.getBoundingClientRect().width;
-      const z = (head.clientWidth - used - 4) / (need || 1);
+      const z = (inner - used - 6) / (need || 1);
       if (z < 1 && z >= 0.78) box.style.zoom = String(Math.floor(z * 100) / 100);
     };
     if (box) kpiPlace();
