@@ -26444,7 +26444,9 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
   // ---------- 🏭 Hộp "Tạo PO": tóm tắt tiền công sản xuất (cạnh nút Tạo BID) ----------
   // Số lượng ban đầu = số tấm nhỏ lúc mới mở hộp (chưa bấm ×2 / ×3, chưa sửa tay); số lượng tạm = số đang hiện.
   // In, Dán theo SL ban đầu; Chạp, Bế, Gỡ bế theo SL tạm. Có In thì không tính Chạp. Đơn giá + ô check lưu tại máy (localStorage 'dgPoLabor').
+  // Xả: % trên doanh thu trước VAT (doanh thu do bảng kê lấy từ ERP, chỉ có ở Tuấn Tú).
   const PL_STEPS = [
+    ...(SITE.key === 'tuantu' ? [['xa', 'Xả', 'doanh thu', 2, '%']] : []),
     ['in', 'In', 'ban đầu', 27, 'sản phẩm'],
     ['chap', 'Chạp', 'tạm', 27, 'sản phẩm'], // có In thì không tính Chạp (2 ô loại trừ nhau)
     ['be', 'Bế', 'tạm', 100, 'nhịp'],
@@ -26571,8 +26573,8 @@ ${one && items.length > 1 || !one ? `<table style="border-collapse:collapse;font
 <div style="margin-bottom:4px">Số lượng đặt hàng (ban đầu): <b data-pl="orig"></b> · Số lượng tấm nhỏ hiện tại (tạm): <b data-pl="cur"></b></div>
 <table style="border-collapse:collapse;width:100%">${PL_STEPS.map(([k, name, by, , unit]) => `<tr data-pl-row="${k}">
 <td style="padding:1px 4px"><label style="cursor:pointer;white-space:nowrap"><input type="checkbox" data-pl-on="${k}" ${c[k].on ? 'checked' : ''}> <b>${name}</b></label></td>
-<td style="padding:1px 4px;color:#9a3412;white-space:nowrap">SL ${by} <span data-pl-q="${k}"></span></td>
-<td style="padding:1px 4px;white-space:nowrap">× <input data-pl-rate="${k}" value="${c[k].rate}" style="width:48px;text-align:right;border:1px solid #fdba74;border-radius:4px;padding:0 3px;font:inherit"> đ/${unit}</td>
+<td style="padding:1px 4px;color:#9a3412;white-space:nowrap">${unit === '%' ? 'Doanh thu' : `SL ${by}`} <span data-pl-q="${k}"></span></td>
+<td style="padding:1px 4px;white-space:nowrap">× <input data-pl-rate="${k}" value="${c[k].rate}" style="width:48px;text-align:right;border:1px solid #fdba74;border-radius:4px;padding:0 3px;font:inherit"> ${unit === '%' ? '%' : `đ/${unit}`}</td>
 <td style="padding:1px 4px;text-align:right;font-weight:700;white-space:nowrap" data-pl-m="${k}"></td><td style="padding:1px 0 1px 6px;text-align:right;color:#9a3412;white-space:nowrap;min-width:42px" data-pl-p="${k}"></td></tr>`).join('')}
 <tr><td colspan="3" style="padding:3px 4px;border-top:1px solid #fdba74;font-weight:800">Tổng tiền công</td><td style="padding:3px 4px;border-top:1px solid #fdba74;text-align:right;font-weight:800;color:#c2410c" data-pl="sum"></td><td style="padding:3px 0 3px 6px;border-top:1px solid #fdba74;text-align:right;font-weight:800;color:#c2410c;white-space:nowrap" data-pl="sump"></td></tr></table>
 <div style="color:#9a3412;font-size:11px;margin-top:2px">% = trên doanh thu bán ra trước VAT</div>`;
@@ -26581,7 +26583,10 @@ ${one && items.length > 1 || !one ? `<table style="border-collapse:collapse;font
         const t = e?.target?.dataset?.plOn;
         if ((t === 'in' || t === 'chap') && e.target.checked) box.querySelector(`[data-pl-on="${t === 'in' ? 'chap' : 'in'}"]`).checked = false;
         const c2 = {};
-        for (const [k] of PL_STEPS) c2[k] = { on: box.querySelector(`[data-pl-on="${k}"]`).checked, rate: qcNum(box.querySelector(`[data-pl-rate="${k}"]`).value.replace(/\./g, '')) || 0 };
+        for (const [k, , , , unit] of PL_STEPS) {
+          const v = box.querySelector(`[data-pl-rate="${k}"]`).value;
+          c2[k] = { on: box.querySelector(`[data-pl-on="${k}"]`).checked, rate: (unit === '%' ? pctNum(v) : qcNum(v)) || 0 };
+        }
         plSave(c2);
         plInject();
       };
@@ -26592,12 +26597,12 @@ ${one && items.length > 1 || !one ? `<table style="border-collapse:collapse;font
     }
     const c = plCfg();
     let sum = 0;
-    for (const [k, , by] of PL_STEPS) {
-      const qty = by === 'tạm' ? q.cur : q.orig;
-      const m = qty * c[k].rate;
+    for (const [k, , by, , unit] of PL_STEPS) {
+      const qty = unit === '%' ? bkRev : by === 'tạm' ? q.cur : q.orig;
+      const m = unit === '%' ? (qty * c[k].rate) / 100 : qty * c[k].rate;
       const on = c[k].on && !(k === 'chap' && c.in.on);
       if (on) sum += m;
-      box.querySelector(`[data-pl-q="${k}"]`).textContent = plFmt(qty);
+      box.querySelector(`[data-pl-q="${k}"]`).textContent = unit === '%' && !qty ? '(đang lấy…)' : plFmt(qty);
       const cell = box.querySelector(`[data-pl-m="${k}"]`);
       cell.textContent = `${plFmt(m)} đ`;
       box.querySelector(`[data-pl-p="${k}"]`).textContent = bkPct(m);
@@ -26691,6 +26696,7 @@ ${row('ship', `− Vận chuyển <input data-bk-ship value="${bkShip()}" style=
       for (const el of [inp, hhInp]) for (const ev of ['keydown', 'keyup', 'keypress']) el.addEventListener(ev, (e) => e.stopPropagation());
       side.append(box);
     }
+    if (box.dataset.qid !== String(id)) bkRev = 0; // báo giá khác: đừng dùng doanh thu của báo giá trước
     box.dataset.qid = String(id);
     const d = await bkDetail(id);
     const set = (k, v) => { const e = box.querySelector(`[data-bk="${k}"]`); if (e && e.textContent !== v) e.textContent = v; };
