@@ -26368,50 +26368,77 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
     if (v === base) delete inp.dataset.dgQcBase;
   }
   // W/L ×2 → số lượng tấm nhỏ ÷2, ×3 → ÷3; bấm cả W lẫn L thì chia cho tích (vd. W×2, L×3 → ÷6), làm tròn lên cho đủ tấm
-  async function qcApply(th, mul) {
+  // only = 1 dòng (nút trong ô) · không truyền = cả cột (nút ở tiêu đề)
+  let qcBusy = false;
+  async function qcApply(th, mul, only) {
     const modal = th.closest('.ant-modal-wrap');
     const idx = th.cellIndex;
-    if (!modal || idx < 0) return;
-    const key = /\(W\)/.test(th.textContent) ? 'dgQcW' : 'dgQcL';
-    const qtyTh = [...modal.querySelectorAll('.ant-table-thead th')].find((x) => /^Số lượng tấm nhỏ/.test(x.textContent.trim()));
-    for (const tr of modal.querySelectorAll('.ant-table-tbody > tr.ant-table-row')) {
-      await qcCell(tr.children[idx]?.querySelector('input'), (b) => (mul ? Math.round(b * mul + 20) : b));
-      tr.dataset[key] = String(mul || 1);
-      const f = Number(tr.dataset.dgQcW || 1) * Number(tr.dataset.dgQcL || 1);
-      if (qtyTh) await qcCell(tr.children[qtyTh.cellIndex]?.querySelector('input'), (b) => (f > 1 ? Math.ceil(b / f) : b));
-      await sleep(40);
+    if (!modal || idx < 0 || qcBusy) return;
+    qcBusy = true;
+    try {
+      const key = /\(W\)/.test(th.textContent) ? 'dgQcW' : 'dgQcL';
+      const qtyTh = [...modal.querySelectorAll('.ant-table-thead th')].find((x) => /^Số lượng tấm nhỏ/.test(x.textContent.trim()));
+      for (const tr of only ? [only] : modal.querySelectorAll('.ant-table-tbody > tr.ant-table-row')) {
+        await qcCell(tr.children[idx]?.querySelector('input'), (b) => (mul ? Math.round(b * mul + 20) : b));
+        tr.dataset[key] = String(mul || 1);
+        const f = Number(tr.dataset.dgQcW || 1) * Number(tr.dataset.dgQcL || 1);
+        if (qtyTh) await qcCell(tr.children[qtyTh.cellIndex]?.querySelector('input'), (b) => (f > 1 ? Math.ceil(b / f) : b));
+        await sleep(40);
+      }
+    } finally {
+      qcBusy = false;
     }
+  }
+  // cụm nút ×2+20 / ×3+20 / ↺ (tr = chỉ dòng đó)
+  function qcButtons(th, tr) {
+    const what = tr ? 'Chỉ dòng này' : 'Cả cột';
+    const box = document.createElement('span');
+    box.className = tr ? 'dg-qc-row' : 'dg-qc';
+    box.style.cssText = tr ? 'display:flex;gap:3px;margin-top:3px' : 'display:inline-flex;gap:3px;margin-left:6px;vertical-align:middle';
+    for (const [mul, t, tip] of [[2, '×2+20', 'số gốc × 2 + 20mm, số lượng tấm nhỏ ÷ 2'], [3, '×3+20', 'số gốc × 3 + 20mm, số lượng tấm nhỏ ÷ 3'], [0, '↺', 'trả về số gốc (và số lượng tấm nhỏ)']]) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = t;
+      b.title = `${what}: ${tip}`;
+      b.dataset.mul = String(mul);
+      b.style.cssText = `cursor:pointer;border:1px solid ${mul ? '#93c5fd' : '#d1d5db'};background:${mul ? '#eff6ff' : '#f9fafb'};color:${mul ? '#1d4ed8' : '#4b5563'};border-radius:6px;padding:0 6px;font:700 ${tr ? '10px/16px' : '11px/18px'} -apple-system,"Segoe UI",Roboto,Arial,sans-serif`;
+      b.addEventListener('click', async (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        box.style.opacity = '.5';
+        try {
+          await qcApply(th, mul, tr);
+        } finally {
+          box.style.opacity = '';
+          qcInject();
+        }
+      });
+      box.append(b);
+    }
+    return box;
   }
   function qcInject() {
     const modal = poModalNow();
     if (!modal) return;
     for (const th of modal.querySelectorAll('.ant-table-thead th')) {
-      if (th.querySelector('.dg-qc') || !/^Quy cách \((W|L)\)/.test(th.textContent.trim())) continue;
-      const box = document.createElement('span');
-      box.className = 'dg-qc';
-      box.style.cssText = 'display:inline-flex;gap:3px;margin-left:6px;vertical-align:middle';
-      for (const [mul, t, tip] of [[2, '×2+20', 'Cả cột = số gốc × 2 + 20mm, số lượng tấm nhỏ ÷ 2'], [3, '×3+20', 'Cả cột = số gốc × 3 + 20mm, số lượng tấm nhỏ ÷ 3'], [0, '↺', 'Trả cả cột về số gốc (và số lượng tấm nhỏ)']]) {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.textContent = t;
-        b.title = tip;
-        b.style.cssText = `cursor:pointer;border:1px solid ${mul ? '#93c5fd' : '#d1d5db'};background:${mul ? '#eff6ff' : '#f9fafb'};color:${mul ? '#1d4ed8' : '#4b5563'};border-radius:6px;padding:0 6px;font:700 11px/18px -apple-system,"Segoe UI",Roboto,Arial,sans-serif`;
-        b.addEventListener('click', async (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          if (box.dataset.busy) return;
-          box.dataset.busy = '1';
-          box.style.opacity = '.5';
-          try {
-            await qcApply(th, mul);
-          } finally {
-            delete box.dataset.busy;
-            box.style.opacity = '';
-          }
-        });
-        box.append(b);
+      const m = th.textContent.trim().match(/^Quy cách \((W|L)\)/);
+      if (!m) continue;
+      if (!th.querySelector('.dg-qc')) th.append(qcButtons(th));
+      for (const tr of modal.querySelectorAll('.ant-table-tbody > tr.ant-table-row')) {
+        const td = tr.children[th.cellIndex];
+        const inp = td?.querySelector('input');
+        if (!inp || inp.disabled || inp.readOnly) continue;
+        let box = td.querySelector('.dg-qc-row');
+        if (!box) td.append((box = qcButtons(th, tr)));
+        // tô đậm nút đang áp dụng cho ô này
+        const cur = tr.dataset[`dgQc${m[1]}`] || '1';
+        for (const b of box.children) {
+          if (b.dataset.mul === '0') continue;
+          const on = b.dataset.mul === cur;
+          b.style.background = on ? '#1d4ed8' : '#eff6ff';
+          b.style.color = on ? '#fff' : '#1d4ed8';
+        }
       }
-      th.append(box);
     }
   }
   // ---------- 🏭 Hộp "Tạo PO": tóm tắt tiền công sản xuất (cạnh nút Tạo BID) ----------
@@ -26498,7 +26525,7 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
     if (!box) {
       box = document.createElement('div');
       box.className = 'dg-po-out';
-      box.style.cssText = 'padding:8px 12px;border:1px solid #bfdbfe;border-radius:10px;background:#eff6ff;font:12px/1.5 -apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#172554;max-width:520px';
+      box.style.cssText = 'padding:8px 12px;border:1px solid #bfdbfe;border-radius:10px;background:#eff6ff;font:12px/1.5 -apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#172554';
       side.append(box);
     }
     box.dataset.sig = sig;
@@ -26508,7 +26535,7 @@ Viết tiếng Việt, ngắn gọn. Không markdown, không giải thích ngoà
       // vẽ đúng tỉ lệ: cạnh dọc = W tấm, cạnh ngang = L tấm; mỗi con w0 × l0; phần dư (biên 20mm) tô xám
       const SW = Math.max(f.w || 0, fw * f.w0, 1);
       const SL = Math.max(f.l || 0, fl * f.l0, 1);
-      const k = Math.min(300 / SL, 220 / SW);
+      const k = one ? Math.min(300 / SL, 220 / SW) : Math.min(200 / SL, 110 / SW);
       const px = (v) => Math.max(1, Math.round(v * k));
       const cells = [];
       for (let j = 0; j < fw; j++) {
