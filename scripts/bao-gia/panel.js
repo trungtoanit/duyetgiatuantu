@@ -26942,7 +26942,9 @@ ${row('ship', `− Vận chuyển <input data-bk-ship value="${bkShip()}" style=
   // URL + anon key + mật khẩu nhóm chỉ lưu trên máy (chrome.storage.local 'ddLeadsCfg'); SQL mở quyền đọc: supabase/carton-leads-dd-read.sql
   const PL_DD = SITE.key === 'daiduong';
   const PL_DDCFG = 'ddLeadsCfg';
-  if (IS_TOP) {
+  // ⛔ Đại Dương: đã TẮT hẳn panel này theo yêu cầu (không vẽ nút "Leads" bên trái, không vẽ hộp, không gọi Supabase carton_leads nữa).
+  // Phần code riêng cho Đại Dương bên dưới (PL_DD) để nguyên – muốn bật lại chỉ cần bỏ "&& !PL_DD". Trang Tuấn Tú không đổi.
+  if (IS_TOP && !PL_DD) {
     const pl = { open: localStorage.getItem('dgPlOpen') === '1', q: '', rows: [], sig: '', exp: new Set(), read: {}, me: '', f: localStorage.getItem('dgPlF') || '', g: localStorage.getItem('dgPlG') || '', dd: { cfg: undefined, data: null, at: 0, err: '', form: false } };
     // ✉️ đã đọc / chưa đọc như email – riêng từng người (kv 'plRead', đồng bộ cloud: id = "<tài khoản>|<lead_no>")
     const plRk = (id) => `${pl.me || 'local'}|${id}`;
