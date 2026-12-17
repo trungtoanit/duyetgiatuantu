@@ -5965,7 +5965,11 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
         .join('')}${selD ? '<span data-dl="" style="cursor:pointer;color:#64748b;text-decoration:underline;margin-left:6px">✕ Bỏ lọc chênh lệch</span>' : ''}</div>`;
     if (bar.dataset.h !== html) {
       bar.dataset.h = html;
-      bar.innerHTML = `<style>#dg-crmf .ava{border-radius:50%;object-fit:cover;flex:none;display:inline-flex;align-items:center;justify-content:center;background:#e0e7ff;color:#4338ca;font-size:10px;font-weight:800}.ant-table-tbody>tr.ant-table-row.dg-ddfull>td{background:#dcfce7}.ant-table-tbody>tr.ant-table-row.dg-ddfull:hover>td{background:#bbf7d0}</style>${html}`;
+      bar.innerHTML = `<style>#dg-crmf .ava{border-radius:50%;object-fit:cover;flex:none;display:inline-flex;align-items:center;justify-content:center;background:#e0e7ff;color:#4338ca;font-size:10px;font-weight:800}.ant-table-tbody>tr.ant-table-row.dg-ddfull>td{background:#dcfce7}.ant-table-tbody>tr.ant-table-row.dg-ddfull:hover>td{background:#bbf7d0}
+.ant-table-tbody>tr.ant-table-row.dg-rowply5>td{background:#dcfce7}
+.ant-table-tbody>tr.ant-table-row.dg-rowply5:hover>td{background:#bbf7d0}
+.ant-table-tbody>tr.ant-table-row.dg-rowoff>td{background:#dbeafe}
+.ant-table-tbody>tr.ant-table-row.dg-rowoff:hover>td{background:#bfdbfe}</style>${html}`;
     }
     ddScanDraw();
   }
@@ -8590,6 +8594,12 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
         tr.style.display = match ? '' : 'none';
         if (match) nShown++;
         if (PROD_TAGS_ON && tr.matches('tr.ant-table-row')) tr.classList.toggle('dg-ddfull', !!q && ddMakeFull(q)); // 🟩 khớp hết → nền xanh lá nhạt
+        // Tuấn Tú: 5 lớp → nền xanh lá, Offset → nền xanh dương (vừa 5 lớp vừa Offset → xanh lá)
+        if (SITE.key === 'tuantu' && tr.matches('tr.ant-table-row')) {
+          const p5 = !!q && isPly5(q);
+          tr.classList.toggle('dg-rowply5', p5);
+          tr.classList.toggle('dg-rowoff', !p5 && !!q && (q.kinds || (q.offset ? ['offset'] : [])).includes('offset'));
+        }
       }
       // Đưa các dòng có link Tuấn Tú lên đầu (giữ thứ tự CRM trong từng nhóm; dòng mở rộng đi kèm dòng của nó)
       if (ttTop.length) {
