@@ -3301,6 +3301,7 @@ Chỉ trả về JSON array, không giải thích, không markdown. Mẫu: [{"nh
     }
   }
   function injectPriceNudges() {
+    if (!SELL_TOOLS) return;
     if (!IS_TOP || !currentQuoteId()) return;
     // chỉ 1 nút ở đúng cột "Giá thực bán" của bảng Hàng hóa (gỡ nút lạc sang cột khác)
     const pt = pageProductTable();
@@ -4488,9 +4489,12 @@ Chỉ trả về JSON array, không giải thích, không markdown. Mẫu: [{"nh
   // 3 nút cạnh "+ Offset" ở trang báo giá (🔄 Load giá, ⚙️ Giá offset TĐ, 🆓 Miễn khuôn): đang TẮT theo yêu cầu – đổi thành true để bật lại.
   // Kèm CSS ẩn, phòng khi nút do bản extension khác / bản cũ chèn vào.
   const QUOTE_BTNS = false;
-  if (IS_TOP && !QUOTE_BTNS) {
+  // Cột "Giá thực bán": ⚙️ Chỉnh giá + nhãn "NVL … · %" của extension – CRM Tuấn Tú đã có sẵn 2 thứ này nên chỉ dùng ở Đại Dương
+  // (tắt luôn việc mở khung ẩn đọc NVL từng dòng Flexo).
+  const SELL_TOOLS = SITE.key !== 'tuantu';
+  if (IS_TOP && (!QUOTE_BTNS || !SELL_TOOLS)) {
     const st = document.createElement('style');
-    st.textContent = '.dg-paper-reload,.dg-auto-offset,.dg-free-die{display:none!important}';
+    st.textContent = `${[...(QUOTE_BTNS ? [] : ['.dg-paper-reload', '.dg-auto-offset', '.dg-free-die']), ...(SELL_TOOLS ? [] : ['.dg-nudge-head', '.dg-nvlw'])].join(',')}{display:none!important}`;
     const put = () => (document.head || document.documentElement).append(st);
     if (document.documentElement) put();
     else document.addEventListener('DOMContentLoaded', put);
@@ -8222,7 +8226,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
     b.title = `NVL 1 thùng ${nvl.toLocaleString('vi-VN')}đ = ${Math.round(r * 100)}% giá thực bán ${deal.toLocaleString('vi-VN')}đ${lv === 'hot' ? ' – lãi mỏng, xem lại giá' : lv === 'good' ? ' – lãi tốt' : ''}`;
   }
   async function injectNvlWarn() {
-    if (!IS_TOP) return;
+    if (!IS_TOP || !SELL_TOOLS) return;
     const qid = currentQuoteId();
     const q = qid && renderCtx.quotes?.[qid];
     const pt = q && dealTable();
