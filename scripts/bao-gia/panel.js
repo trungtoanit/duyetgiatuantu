@@ -4485,6 +4485,16 @@ Chỉ trả về JSON array, không giải thích, không markdown. Mẫu: [{"nh
       }).catch(() => {});
     }, 1500);
   }
+  // 3 nút cạnh "+ Offset" ở trang báo giá (🔄 Load giá, ⚙️ Giá offset TĐ, 🆓 Miễn khuôn): đang TẮT theo yêu cầu – đổi thành true để bật lại.
+  // Kèm CSS ẩn, phòng khi nút do bản extension khác / bản cũ chèn vào.
+  const QUOTE_BTNS = false;
+  if (IS_TOP && !QUOTE_BTNS) {
+    const st = document.createElement('style');
+    st.textContent = '.dg-paper-reload,.dg-auto-offset,.dg-free-die{display:none!important}';
+    const put = () => (document.head || document.documentElement).append(st);
+    if (document.documentElement) put();
+    else document.addEventListener('DOMContentLoaded', put);
+  }
   // Trong lúc 🔄 Load giá: popup "Cảnh báo – Dài tấm phải lớn hơn hoặc bằng khổ tấm" → tự bấm "Bỏ qua" (cảnh báo khác vẫn để nguyên)
   async function reloadPaper(btn) {
     const guard = window.setInterval(() => {
@@ -4710,7 +4720,7 @@ Chỉ trả về JSON array, không giải thích, không markdown. Mẫu: [{"nh
     });
     anchor.after(b);
   }
-  if (IS_TOP) setInterval(() => injectAutoOffset(), 2000);
+  if (IS_TOP && QUOTE_BTNS) setInterval(() => injectAutoOffset(), 2000);
 
   // ---------- 🆓 Miễn khuôn toàn bộ: từng dòng Offset → bấm số lượng → "Tính giá offset" → ô "Tiền khuôn" = 1 → Lưu;
   // xong hết bấm "Cập nhật" lưu báo giá (hỏi xác nhận trước khi chạy) ----------
@@ -4845,7 +4855,7 @@ Chỉ trả về JSON array, không giải thích, không markdown. Mẫu: [{"nh
     });
     anchor.after(b);
   }
-  if (IS_TOP) setInterval(() => injectFreeDie(), 2000);
+  if (IS_TOP && QUOTE_BTNS) setInterval(() => injectFreeDie(), 2000);
 
   // ---------- 🔀 Option giá: nhiều dòng sản phẩm cùng tên (Diễn giải) nhưng khác số lượng → gắn nhãn "Option giá i/n · SL …"
   // (khách hỏi giá theo nhiều mức số lượng). Chỉ hiển thị, sắp theo số lượng tăng dần. ----------
@@ -4917,7 +4927,7 @@ Chỉ trả về JSON array, không giải thích, không markdown. Mẫu: [{"nh
     });
     off.after(b);
   }
-  if (IS_TOP) setInterval(() => injectPaperReload(), 2000);
+  if (IS_TOP && QUOTE_BTNS) setInterval(() => injectPaperReload(), 2000);
 
   // Hộp "Tính giá carton" của CRM: trang trí lại (thẻ cho từng phần Quy cách / In / Khác, ô nhập bo tròn, bảng giá, cảnh báo, đơn giá nổi bật)
   const CC_CSS = `
