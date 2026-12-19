@@ -8517,6 +8517,46 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
       misaListDiff();
     } catch {}
   }, 1500);
+  // ▼ Sắp xếp Danh sách báo giá theo Chênh lệch giảm dần (bấm tiêu đề cột; bấm lần nữa → thứ tự của CRM). Chỉ nhớ trong bộ nhớ: F5 là hết.
+  // Chỉ đổi chỗ các dòng của trang đang xem; dòng chưa tính được chênh lệch xuống cuối.
+  let crmDiffSort = false;
+  const crmRowNo = new WeakMap(); // dòng → thứ tự gốc của CRM
+  function crmSortDiff(wrap, byCode) {
+    const tb = wrap.querySelector('tr.ant-table-row')?.parentElement;
+    if (!tb) return;
+    const rows = [...tb.children].filter((x) => x.matches('tr.ant-table-row'));
+    const old = rows.filter((x) => crmRowNo.has(x));
+    if (!crmDiffSort && !wrap.dataset.dgDsort) return rows.forEach((x, i) => crmRowNo.set(x, i));
+    if (!old.length) rows.forEach((x, i) => crmRowNo.set(x, i)); // sang trang khác: toàn dòng mới, đang đúng thứ tự CRM
+    else if (old.length < rows.length) {
+      // báo giá mới xuất hiện khi đang sắp xếp → coi như nằm trên cùng
+      const fresh = rows.filter((x) => !crmRowNo.has(x));
+      const min = Math.min(...old.map((x) => crmRowNo.get(x)));
+      fresh.forEach((x, i) => crmRowNo.set(x, min - fresh.length + i));
+    }
+    const val = new Map(rows.map((x) => {
+      const q = byCode[(x.innerText.match(/BG\d{3,}/) || [])[0]];
+      const v = q && !q.noSheet ? diffVal(q) : null;
+      return [x, v == null ? -Infinity : v];
+    }));
+    const want = [...rows].sort((a, b) => {
+      const va = val.get(a);
+      const vb = val.get(b);
+      return (crmDiffSort && va !== vb ? (vb > va ? 1 : -1) : 0) || crmRowNo.get(a) - crmRowNo.get(b);
+    });
+    if (want.some((x, i) => rows[i] !== x)) {
+      const mark = document.createComment('dg');
+      rows[0].before(mark);
+      for (const tr of want) {
+        const ex = tr.nextElementSibling?.classList.contains('ant-table-expanded-row') ? tr.nextElementSibling : null;
+        mark.before(tr);
+        if (ex) mark.before(ex);
+      }
+      mark.remove();
+    }
+    if (crmDiffSort) wrap.dataset.dgDsort = '1';
+    else delete wrap.dataset.dgDsort;
+  }
   function crmListTags() {
     if (!IS_TOP || !root || !/^\/bao-gia\/?$/.test(location.pathname) || !renderCtx.quotes) return;
     try {
@@ -8646,6 +8686,8 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
           tr.classList.toggle('dg-rowoff', !p5 && !!q && (q.kinds || (q.offset ? ['offset'] : [])).includes('offset'));
         }
       }
+      crmSortDiff(wrap, byCode);
+      if (crmDiffSort) ttTop.length = 0; // đang sắp theo Chênh lệch → không gom nhóm link Tuấn Tú lên đầu
       // Đưa các dòng có link Tuấn Tú lên đầu (giữ thứ tự CRM trong từng nhóm; dòng mở rộng đi kèm dòng của nó)
       if (ttTop.length) {
         const tb = ttTop[0].parentElement;
@@ -8781,7 +8823,13 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
             dth.className = ths[si].className;
             dth.setAttribute('data-dg-diffcol', '1');
             dth.style.textAlign = 'right';
-            dth.innerHTML = 'Chênh lệch<div data-dg-dsum style="font-size:12px;font-weight:800;border-radius:6px;padding:0 6px;margin-top:2px;display:inline-block;white-space:nowrap"></div>';
+            dth.style.cursor = 'pointer';
+            dth.addEventListener('click', (e) => {
+              e.stopPropagation();
+              crmDiffSort = !crmDiffSort;
+              crmListTags();
+            });
+            dth.innerHTML = 'Chênh lệch <span data-dg-dsort style="font-size:11px;font-weight:900"></span><div data-dg-dsum style="font-size:12px;font-weight:800;border-radius:6px;padding:0 6px;margin-top:2px;display:inline-block;white-space:nowrap"></div>';
             ths[si].after(dth);
             for (const cg of wrap.querySelectorAll('colgroup')) {
               const cols = cg.querySelectorAll('col:not([data-dg-diffcol])');
@@ -8790,6 +8838,13 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
               col.style.width = '110px';
               cols[si] ? cols[si].after(col) : cg.append(col);
             }
+          }
+          const so = dth.querySelector('[data-dg-dsort]');
+          if (so && so.dataset.on !== String(crmDiffSort)) {
+            so.dataset.on = String(crmDiffSort);
+            so.textContent = crmDiffSort ? '▼' : '⇅';
+            so.style.color = crmDiffSort ? '#2563eb' : '#94a3b8';
+            dth.title = crmDiffSort ? 'Đang xếp chênh lệch giảm dần (các dòng của trang này) – bấm để về thứ tự cũ' : 'Bấm để xếp chênh lệch giảm dần (các dòng của trang này)';
           }
           let dsum = 0;
           let dn = 0;
