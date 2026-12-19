@@ -3,6 +3,7 @@
 //   Kèm 🧩 request của extension (đang chạy / tối đa 3, ⏳ đang chờ) do req-limit.js và các khung ẩn báo về.
 // - Khung ẩn dg-collector (extension mở để đọc báo giá): giới hạn tối đa 3 request cùng lúc, cái sau xếp hàng.
 // Bảng nhỏ ở mép trái, ngay trên nút 📦 Leads.
+// Đại Dương (quanly.baobidaiduong.com): KHÔNG vẽ bảng đếm này (theo yêu cầu) – việc giới hạn 3 request của extension vẫn chạy như cũ.
 (() => {
   if (window.__dgAjaxCount) return;
   window.__dgAjaxCount = true;
@@ -159,8 +160,9 @@
     node.classList.add(dir > 0 ? 'up' : 'down');
   };
 
+  const NO_BADGE = location.hostname === 'quanly.baobidaiduong.com';
   const mount = () => {
-    if (el || !document.body) return;
+    if (NO_BADGE || el || !document.body) return;
     const st = document.createElement('style');
     st.textContent = css;
     document.head.appendChild(st);
