@@ -6155,19 +6155,28 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
     return { sel, test, why, weak, sig: [sel, selS, selP, selD].join('|') };
   };
   const ddScanMemo = { key: '', val: null };
+  const DD_SCAN_SORTS = ['dateDesc', 'dateAsc', 'amtDesc', 'amtAsc', 'crm'];
+  const ddScanSortOf = () => (DD_SCAN_SORTS.includes(lsGet('dgDdScanSort')) ? lsGet('dgDdScanSort') : 'dateDesc');
+  const DD_SCAN_SORT_TXT = { dateDesc: 'ngày tạo mới nhất trước', dateAsc: 'ngày tạo cũ nhất trước', amtDesc: 'số tiền giảm dần', amtAsc: 'số tiền tăng dần', crm: 'theo thứ tự của CRM' };
   const ddScanList = () => {
     const flt = ddScanFilter();
     // danh sách dài vài nghìn dòng, hộp được vẽ lại mỗi 1,5 giây → chỉ tính lại khi kết quả quét / bộ lọc đổi (nhãn theo bình luận: tính lại mỗi 15 giây)
-    // Sắp xếp theo cột Số tiền (bấm tiêu đề cột): amtDesc = giảm dần, amtAsc = tăng dần, trống = thứ tự của CRM. Lưu ở máy (dgDdScanSort).
-    const sort = ['amtDesc', 'amtAsc'].includes(lsGet('dgDdScanSort')) ? lsGet('dgDdScanSort') : '';
+    // Sắp xếp (bấm tiêu đề cột Ngày tạo / Số tiền): dateDesc = ngày tạo mới nhất trước (MẶC ĐỊNH khi chưa chọn), dateAsc = cũ nhất trước,
+    // amtDesc / amtAsc = số tiền giảm / tăng dần, crm = thứ tự của CRM. Lưu ở máy (dgDdScanSort).
+    const sort = ddScanSortOf();
     const key = [ddScan.items.size, ddScan.at, ddScan.seen, flt.sig, sort, flt.weak.length ? Math.floor(Date.now() / 15000) : 0].join('~');
     if (ddScanMemo.key !== key) {
       const all = [...ddScan.items.values()].filter((q) => ddMakeOf(q)).sort((a, b) => (a.erpRank ?? 0) - (b.erpRank ?? 0));
       ddScanMemo.key = key;
       const list = flt.why.length ? all.filter(flt.test) : all;
       const amt = (q) => Number(q.amount) || 0;
-      // cùng số tiền → giữ thứ tự của CRM (sort của JS ổn định)
-      ddScanMemo.val = { all, p5: all.filter((q) => ddMakePly5(q)).length, warnN: list.filter((q) => ddScanSpecs(q, flt.sel === 'ply5').some((x) => x.startsWith('⚠️'))).length, fullN: list.filter((q) => ddScanFull(q, flt.sel === 'ply5')).length, list: sort ? [...list].sort((a, b) => (sort === 'amtDesc' ? amt(b) - amt(a) : amt(a) - amt(b))) : list, sort };
+      const day = (q) => {
+        const t = typeof q.createdAt === 'string' && !/^\d+$/.test(q.createdAt) ? Date.parse(q.createdAt) : Number(q.createdAt);
+        return Number.isFinite(t) ? (t > 1e11 ? t : t * 1000) : 0;
+      };
+      const cmp = { dateDesc: (a, b) => day(b) - day(a), dateAsc: (a, b) => day(a) - day(b), amtDesc: (a, b) => amt(b) - amt(a), amtAsc: (a, b) => amt(a) - amt(b) }[sort];
+      // cùng ngày / cùng số tiền → giữ thứ tự của CRM (sort của JS ổn định)
+      ddScanMemo.val = { all, p5: all.filter((q) => ddMakePly5(q)).length, warnN: list.filter((q) => ddScanSpecs(q, flt.sel === 'ply5').some((x) => x.startsWith('⚠️'))).length, fullN: list.filter((q) => ddScanFull(q, flt.sel === 'ply5')).length, list: cmp ? [...list].sort(cmp) : list, sort };
     }
     return { ...ddScanMemo.val, flt };
   };
@@ -6238,10 +6247,11 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
             ddScan.askAt = Date.now();
             setTimeout(ddScanDraw, 5100);
           }
-        } else if (k === 'sort') {
-          // tiêu đề cột Số tiền: giảm dần → tăng dần → về thứ tự của CRM
-          const cur = lsGet('dgDdScanSort') || '';
-          lsSet('dgDdScanSort', cur === 'amtDesc' ? 'amtAsc' : cur === 'amtAsc' ? '' : 'amtDesc');
+        } else if (k === 'sort' || k === 'sortd') {
+          // tiêu đề cột Số tiền: giảm dần → tăng dần → thứ tự của CRM · cột Ngày tạo: mới nhất → cũ nhất → thứ tự của CRM
+          const cur = ddScanSortOf();
+          const [d1, d2] = k === 'sort' ? ['amtDesc', 'amtAsc'] : ['dateDesc', 'dateAsc'];
+          lsSet('dgDdScanSort', cur === d1 ? d2 : cur === d2 ? 'crm' : d1);
           Object.assign(ddScan, { show: 100, toTop: true });
         } else if (k === 'more') ddScan.show += 200;
         else if (k === 'xlsx') ddScanXlsx();
@@ -6310,8 +6320,8 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
       ${ddScan.running || (started && !ddScan.done) ? `<div style="margin-top:5px;height:5px;border-radius:3px;background:#ccfbf1;overflow:hidden"><div style="height:100%;width:${pct}%;background:#0f766e"></div></div>` : ''}
       ${started ? `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:7px"><span>Đạt điều kiện: <b>${n(all.length)}</b> báo giá · trong đó có mã hàng 5 lớp đạt: <b>${n(p5)}</b>${warnN ? ` · <span title="${esc(DD_WARN_TXT)} – vẫn tính là đạt, dòng có dấu ⚠️ (đếm trong phần đang lọc)" style="color:#b45309;cursor:help">⚠️ cần xem lại: <b>${n(warnN)}</b> báo giá</span>` : ''}${ddScan.nowh && !stale ? ` · <span title="Báo giá không có mã hàng thùng carton nào ghi Rộng / Cao – đa số là báo giá cũ nhập sản phẩm dạng «Khác» (không có ô kích thước), băng keo, hàng Offset. Extension không đoán kích thước từ tên." style="color:#b45309;cursor:help">không xét được: <b>${n(ddScan.nowh)}</b> báo giá không có kích thước thùng</span>` : ''}</span>${list.length ? btn('xlsx', `⬇ Tải Excel .xlsx (${n(list.length)} dòng)`, '#334155') : ''}</div>` : ''}
       ${fline}
-      ${list.length ? `<div data-dsw="1" style="margin-top:6px;max-height:420px;overflow:auto;background:#fff;border:1px solid #ccfbf1;border-radius:6px"><table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead style="position:sticky;top:0;background:#f0fdfa"><tr>${th('#', 'text-align:right')}${th('Báo giá')}${th('Ngày tạo')}${th('Khách hàng')}${th('NVKD')}${th('Tên báo giá')}${th('Mã hàng đạt (Dài × Rộng × Cao)')}<th data-ds="sort" title="Bấm để sắp xếp theo Số tiền: giảm dần → tăng dần → thứ tự của CRM" style="padding:4px 6px;text-align:right;font-weight:700;white-space:nowrap;cursor:pointer;user-select:none;color:${sort ? '#0f766e' : '#475569'}">Số tiền ${sort === 'amtDesc' ? '▼' : sort === 'amtAsc' ? '▲' : '<span style="opacity:.45">⇅</span>'}</th></tr></thead><tbody>${rows}</tbody></table></div>
-      <div style="display:flex;align-items:center;gap:8px;margin-top:5px;color:#64748b"><span>Đang hiện ${n(Math.min(ddScan.show, list.length))} / ${n(list.length)} báo giá${fullN ? ` · <span style="display:inline-block;width:11px;height:11px;border-radius:2px;background:#dcfce7;border:1px solid #86efac;vertical-align:-1px"></span> nền xanh lá = khớp hết (mọi mã hàng thùng của báo giá đều đạt, không ⚠️): <b>${n(fullN)}</b>` : ''} (${sort === 'amtDesc' ? 'số tiền giảm dần' : sort === 'amtAsc' ? 'số tiền tăng dần' : 'theo thứ tự của CRM'})</span>${list.length > ddScan.show ? btn('more', 'Xem thêm 200', '#334155') : ''}</div>` : ''}`;
+      ${list.length ? `<div data-dsw="1" style="margin-top:6px;max-height:420px;overflow:auto;background:#fff;border:1px solid #ccfbf1;border-radius:6px"><table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead style="position:sticky;top:0;background:#f0fdfa"><tr>${th('#', 'text-align:right')}${th('Báo giá')}<th data-ds="sortd" title="Bấm để sắp xếp theo Ngày tạo: mới nhất → cũ nhất → thứ tự của CRM" style="padding:4px 6px;text-align:left;font-weight:700;white-space:nowrap;cursor:pointer;user-select:none;color:${/^date/.test(sort) ? '#0f766e' : '#475569'}">Ngày tạo ${sort === 'dateDesc' ? '▼' : sort === 'dateAsc' ? '▲' : '<span style="opacity:.45">⇅</span>'}</th>${th('Khách hàng')}${th('NVKD')}${th('Tên báo giá')}${th('Mã hàng đạt (Dài × Rộng × Cao)')}<th data-ds="sort" title="Bấm để sắp xếp theo Số tiền: giảm dần → tăng dần → thứ tự của CRM" style="padding:4px 6px;text-align:right;font-weight:700;white-space:nowrap;cursor:pointer;user-select:none;color:${/^amt/.test(sort) ? '#0f766e' : '#475569'}">Số tiền ${sort === 'amtDesc' ? '▼' : sort === 'amtAsc' ? '▲' : '<span style="opacity:.45">⇅</span>'}</th></tr></thead><tbody>${rows}</tbody></table></div>
+      <div style="display:flex;align-items:center;gap:8px;margin-top:5px;color:#64748b"><span>Đang hiện ${n(Math.min(ddScan.show, list.length))} / ${n(list.length)} báo giá${fullN ? ` · <span style="display:inline-block;width:11px;height:11px;border-radius:2px;background:#dcfce7;border:1px solid #86efac;vertical-align:-1px"></span> nền xanh lá = khớp hết (mọi mã hàng thùng của báo giá đều đạt, không ⚠️): <b>${n(fullN)}</b>` : ''} (${DD_SCAN_SORT_TXT[sort]})</span>${list.length > ddScan.show ? btn('more', 'Xem thêm 200', '#334155') : ''}</div>` : ''}`;
     const html = mini ? miniHtml : fullHtml;
     if (box.dataset.h !== html) {
       const sc = ddScan.toTop ? 0 : box.querySelector('[data-dsw]')?.scrollTop || 0;
