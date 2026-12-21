@@ -8809,8 +8809,8 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
             ths[si].append(sp);
           }
           // ▼ bấm tiêu đề Số tiền: xếp số tiền giảm dần / bấm lại về thứ tự CRM (không nhớ qua F5)
-          if (!ths[si].dataset.dgAsort) {
-            ths[si].dataset.dgAsort = '1';
+          if (!ths[si].dataset.dgAclick) {
+            ths[si].dataset.dgAclick = '1';
             ths[si].style.cursor = 'pointer';
             ths[si].addEventListener('click', (e) => {
               if (e.target.closest('.ant-table-column-sorters, .ant-dropdown-trigger')) return;
