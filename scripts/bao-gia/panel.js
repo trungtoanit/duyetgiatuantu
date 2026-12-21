@@ -8521,7 +8521,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
   }, 1500);
   // ▼ Sắp xếp Danh sách báo giá theo Chênh lệch giảm dần (bấm tiêu đề cột; bấm lần nữa → thứ tự của CRM). Chỉ nhớ trong bộ nhớ: F5 là hết.
   // Chỉ đổi chỗ các dòng của trang đang xem; dòng chưa tính được chênh lệch xuống cuối.
-  let crmDiffSort = false;
+  let crmDiffSort = ''; // '' = thứ tự CRM · 'diff' = Chênh lệch giảm dần · 'amt' = Số tiền giảm dần
   const crmRowNo = new WeakMap(); // dòng → thứ tự gốc của CRM
   function crmSortDiff(wrap, byCode) {
     const tb = wrap.querySelector('tr.ant-table-row')?.parentElement;
@@ -8538,7 +8538,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
     }
     const val = new Map(rows.map((x) => {
       const q = byCode[(x.innerText.match(/BG\d{3,}/) || [])[0]];
-      const v = q && !q.noSheet ? diffVal(q) : null;
+      const v = crmDiffSort === 'amt' ? (q ? Number(q.amount) || 0 : null) : q && !q.noSheet ? diffVal(q) : null;
       return [x, v == null ? -Infinity : v];
     }));
     const want = [...rows].sort((a, b) => {
@@ -8808,6 +8808,30 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
             sp.setAttribute('style', 'font-size:12px;font-weight:800;color:#047857;background:#dcfce7;border-radius:6px;padding:0 6px;margin-top:2px;display:inline-block;white-space:nowrap');
             ths[si].append(sp);
           }
+          // ▼ bấm tiêu đề Số tiền: xếp số tiền giảm dần / bấm lại về thứ tự CRM (không nhớ qua F5)
+          if (!ths[si].dataset.dgAsort) {
+            ths[si].dataset.dgAsort = '1';
+            ths[si].style.cursor = 'pointer';
+            ths[si].addEventListener('click', (e) => {
+              if (e.target.closest('.ant-table-column-sorters, .ant-dropdown-trigger')) return;
+              e.stopPropagation();
+              crmDiffSort = crmDiffSort === 'amt' ? '' : 'amt';
+              crmListTags();
+            });
+          }
+          let ar = ths[si].querySelector('[data-dg-asort]');
+          if (!ar) {
+            ar = document.createElement('span');
+            ar.setAttribute('data-dg-asort', '1');
+            ar.setAttribute('style', 'font-size:11px;font-weight:900;margin:0 4px');
+            sp.before(ar);
+          }
+          if (ar.dataset.on !== String(crmDiffSort === 'amt')) {
+            ar.dataset.on = String(crmDiffSort === 'amt');
+            ar.textContent = crmDiffSort === 'amt' ? '▼' : '⇅';
+            ar.style.color = crmDiffSort === 'amt' ? '#2563eb' : '#94a3b8';
+            ths[si].title = crmDiffSort === 'amt' ? 'Đang xếp số tiền giảm dần (các dòng của trang này) – bấm để về thứ tự cũ' : 'Bấm để xếp số tiền giảm dần (các dòng của trang này)';
+          }
           const txt = `Σ ${moneyShortG(sum) || '0đ'}`;
           if (sp.textContent !== txt) sp.textContent = txt;
           sp.title = `Tổng ${n} báo giá đang hiện: ${money(sum)}`;
@@ -8828,7 +8852,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
             dth.style.cursor = 'pointer';
             dth.addEventListener('click', (e) => {
               e.stopPropagation();
-              crmDiffSort = !crmDiffSort;
+              crmDiffSort = crmDiffSort === 'diff' ? '' : 'diff';
               crmListTags();
             });
             dth.innerHTML = 'Chênh lệch <span data-dg-dsort style="font-size:11px;font-weight:900"></span><div data-dg-dsum style="font-size:12px;font-weight:800;border-radius:6px;padding:0 6px;margin-top:2px;display:inline-block;white-space:nowrap"></div>';
@@ -8842,11 +8866,11 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
             }
           }
           const so = dth.querySelector('[data-dg-dsort]');
-          if (so && so.dataset.on !== String(crmDiffSort)) {
-            so.dataset.on = String(crmDiffSort);
-            so.textContent = crmDiffSort ? '▼' : '⇅';
-            so.style.color = crmDiffSort ? '#2563eb' : '#94a3b8';
-            dth.title = crmDiffSort ? 'Đang xếp chênh lệch giảm dần (các dòng của trang này) – bấm để về thứ tự cũ' : 'Bấm để xếp chênh lệch giảm dần (các dòng của trang này)';
+          if (so && so.dataset.on !== String(crmDiffSort === 'diff')) {
+            so.dataset.on = String(crmDiffSort === 'diff');
+            so.textContent = crmDiffSort === 'diff' ? '▼' : '⇅';
+            so.style.color = crmDiffSort === 'diff' ? '#2563eb' : '#94a3b8';
+            dth.title = crmDiffSort === 'diff' ? 'Đang xếp chênh lệch giảm dần (các dòng của trang này) – bấm để về thứ tự cũ' : 'Bấm để xếp chênh lệch giảm dần (các dòng của trang này)';
           }
           let dsum = 0;
           let dn = 0;
