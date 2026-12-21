@@ -3724,7 +3724,7 @@ Chỉ trả về JSON array, không giải thích, không markdown. Mẫu: [{"nh
   }
   if (IS_TOP) setInterval(() => injectPriceNudges(), 2000);
 
-  // Cảnh báo sản phẩm khó sản xuất: Dài / Cao < 0.7 (vd. 250D x 250R x 480C), hoặc 5 lớp mà Rộng ≤ 90mm, hoặc Cao ≤ 40mm
+  // Cảnh báo sản phẩm khó sản xuất: Dài / Cao < 0.7 (vd. 250D x 250R x 480C), hoặc 5 lớp mà Rộng ≤ 90mm, hoặc Cao ≤ 40mm, hoặc có ghim mà Dài < 310mm
   const HARD_RATIO = 0.7;
   function injectHardWarn() {
     if (!document.getElementById('dg-hard-css')) {
@@ -3747,6 +3747,8 @@ Chỉ trả về JSON array, không giải thích, không markdown. Mẫu: [{"nh
       const ply5 = /\b5\s*lớp|\b5\s*L\b/i.test(hit.td.textContent || '') || /\b5\s*lớp|\b5\s*L\b/i.test(tr.textContent || '');
       if (ply5 && hit.r <= 90) why.push(`5 lớp mà Rộng = ${hit.r}mm (≤ 90mm)`);
       if (hit.c > 0 && hit.c <= 40) why.push(`Cao = ${hit.c}mm (≤ 40mm)`);
+      // Có đóng ghim mà Dài < 310mm → máy ghim không đóng được
+      if (/\bghim\b/i.test(tr.textContent || '') && hit.d > 0 && hit.d < 310) why.push(`Có ghim mà Dài = ${hit.d}mm (< 310mm) – không đóng ghim được`);
       // Kiểu A1 + Rộng + Cao ≤ 330mm + in 4 màu → không in được (khổ in quá nhỏ cho 4 màu)
       const rowTxt = tr.textContent || '';
       const a1 = /Kiểu\s*A1\b/i.test(rowTxt);
