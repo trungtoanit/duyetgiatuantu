@@ -27101,6 +27101,67 @@ ${row('ship', `− Vận chuyển <input data-bk-ship value="${bkShip()}" style=
     if (document.documentElement) mount();
     else document.addEventListener('DOMContentLoaded', mount);
   }
+  // ---------- 🎞️ Đại Dương › Bảng giá keo › Giá sỉ: badge khổ keo → giá 1 cuộn = giá cây ÷ số cuộn ----------
+  // Bảng của CRM là giá 1 cây. Bấm badge "48mm (6 cuộn)" → mỗi ô hiện giá 1 cuộn (đậm) + giá cây (nhỏ, mờ). Chỉ thêm chữ vào ô, không sửa số của CRM;
+  // bật VAT / đổi "Giá sỉ -1k…" thì tính lại theo giá đang hiện. Thêm khổ khác: thêm 1 dòng [khổ mm, số cuộn 1 cây] vào KEO_CUTS.
+  if (IS_TOP && SITE.key === 'daiduong') {
+    const KEO_CUTS = [[48, 6]];
+    const keoPick = () => KEO_CUTS.find(([w]) => String(w) === lsGet('dgKeoCut')) || null;
+    const keoPaint = () => {
+      if (!/^\/bang-keo\/bang-gia\/?$/.test(location.pathname)) return;
+      const cut = keoPick();
+      for (const wrap of document.querySelectorAll('.ant-table-wrapper')) {
+        const ths = [...wrap.querySelectorAll('thead th')].map((x) => x.textContent.trim());
+        if (ths[0] !== 'Khối lượng' || ths.length < 2 || !ths.slice(1).every((x) => /^[\d.,]+\s*Li$/i.test(x))) continue; // chỉ bảng Giá sỉ
+        let bar = wrap.previousElementSibling;
+        if (!bar?.classList.contains('dg-keo')) {
+          bar = document.createElement('div');
+          bar.className = 'dg-keo';
+          bar.setAttribute('style', 'display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:10px;font-size:13px');
+          bar.addEventListener('click', (e) => {
+            const b = e.target.closest('[data-keo]');
+            if (!b) return;
+            lsSet('dgKeoCut', b.dataset.keo);
+            keoPaint();
+          });
+          wrap.before(bar);
+        }
+        const pill = (v, label, on, tip) =>
+          `<span data-keo="${v}" title="${tip}" style="cursor:pointer;user-select:none;border-radius:999px;padding:3px 12px;font-weight:700;border:1px solid ${on ? '#0f766e' : '#99f6e4'};background:${on ? '#0f766e' : '#f0fdfa'};color:${on ? '#fff' : '#0f766e'}">${label}</span>`;
+        const html =
+          '<style>td.dg-keo-c{color:#94a3b8!important;font-size:11.5px!important}td.dg-keo-c .dg-keo-v{display:inline-block;min-width:62px;margin-right:6px;float:left;font-size:14px;line-height:1.3;font-weight:700;color:#0f766e}</style>' +
+          pill('', '1 cây', !cut, 'Giá 1 cây như bảng của CRM') +
+          KEO_CUTS.map(([w, k]) => pill(w, `${w}mm (${k} cuộn)`, cut?.[0] === w, `Giá 1 cuộn ${w}mm = giá 1 cây ÷ ${k}`)).join('') +
+          (cut ? `<span style="color:#64748b">Số đậm = giá 1 cuộn ${cut[0]}mm (giá cây ÷ ${cut[1]}) · số nhỏ = giá 1 cây</span>` : '');
+        if (bar.dataset.h !== html) {
+          bar.innerHTML = html;
+          bar.dataset.h = html;
+        }
+        for (const tr of wrap.querySelectorAll('tbody tr.ant-table-row')) {
+          [...tr.cells].slice(1).forEach((td) => {
+            const old = td.querySelector('.dg-keo-v');
+            const cay = Number([...td.childNodes].filter((x) => x.nodeType === 3).map((x) => x.nodeValue).join('').trim().replace(/\./g, '').replace(',', '.')) || 0;
+            const txt = cut && cay ? Math.round(cay / cut[1]).toLocaleString('vi-VN') : '';
+            td.classList.toggle('dg-keo-c', !!txt);
+            if (!txt) return old?.remove();
+            if (old) {
+              if (old.textContent !== txt) old.textContent = txt;
+              return;
+            }
+            const v = document.createElement('span');
+            v.className = 'dg-keo-v';
+            v.textContent = txt;
+            td.append(v); // thêm sau chữ của CRM (float trái nên vẫn hiện trước) → CRM vẽ lại ô thì chữ này tự mất rồi được tính lại
+          });
+        }
+      }
+    };
+    setInterval(() => {
+      try {
+        keoPaint();
+      } catch {}
+    }, 500);
+  }
   // ---------- 📦 Packaging leads (Supabase packaging_leads) – panel bên trái ----------
   // Dữ liệu: trigger trên Supabase chép packaging_leads → dg_items (ns 'packagingLeads', xem supabase/packaging-leads-sync.sql),
   // extension tự đồng bộ về kv 'packagingLeads' (khai báo trong manifest "sync"). Chỉ đọc. Cột không cố định → tự nhận tên cột phổ biến.
