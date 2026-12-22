@@ -27105,7 +27105,7 @@ ${row('ship', `− Vận chuyển <input data-bk-ship value="${bkShip()}" style=
   // Bảng của CRM là giá 1 cây. Bấm badge "48mm (6 cuộn)" → mỗi ô hiện giá 1 cuộn (đậm) + giá cây (nhỏ, mờ). Chỉ thêm chữ vào ô, không sửa số của CRM;
   // bật VAT / đổi "Giá sỉ -1k…" thì tính lại theo giá đang hiện. Thêm khổ khác: thêm 1 dòng [khổ mm, số cuộn 1 cây] vào KEO_CUTS.
   if (IS_TOP && SITE.key === 'daiduong') {
-    const KEO_CUTS = [[48, 6]];
+    const KEO_CUTS = [[24, 12], [48, 6], [60, 5], [70, 4]];
     const keoPick = () => KEO_CUTS.find(([w]) => String(w) === lsGet('dgKeoCut')) || null;
     // Thuế VAT 8%: CRM mở trang là bật sẵn ở cả 3 tab (mỗi tab 1 công tắc riêng) → tắt 1 lần khi công tắc vừa hiện; sau đó người dùng bật lại thì để yên
     const keoVatSeen = new WeakSet();
