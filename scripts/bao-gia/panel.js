@@ -27107,8 +27107,21 @@ ${row('ship', `− Vận chuyển <input data-bk-ship value="${bkShip()}" style=
   if (IS_TOP && SITE.key === 'daiduong') {
     const KEO_CUTS = [[48, 6]];
     const keoPick = () => KEO_CUTS.find(([w]) => String(w) === lsGet('dgKeoCut')) || null;
+    // Thuế VAT 8%: CRM mở trang là bật sẵn ở cả 3 tab (mỗi tab 1 công tắc riêng) → tắt 1 lần khi công tắc vừa hiện; sau đó người dùng bật lại thì để yên
+    const keoVatSeen = new WeakSet();
+    const keoVatOff = () => {
+      for (const sw of document.querySelectorAll('.ant-tabs-tabpane button.ant-switch')) {
+        if (keoVatSeen.has(sw)) continue;
+        let box = sw;
+        for (let i = 0; i < 3 && box && !/Thuế VAT/i.test(box.textContent); i++) box = box.parentElement;
+        if (!/Thuế VAT/i.test(box?.textContent || '')) continue;
+        keoVatSeen.add(sw);
+        if (sw.getAttribute('aria-checked') === 'true') sw.click();
+      }
+    };
     const keoPaint = () => {
       if (!/^\/bang-keo\/bang-gia\/?$/.test(location.pathname)) return;
+      keoVatOff();
       const cut = keoPick();
       for (const wrap of document.querySelectorAll('.ant-table-wrapper')) {
         const ths = [...wrap.querySelectorAll('thead th')].map((x) => x.textContent.trim());
