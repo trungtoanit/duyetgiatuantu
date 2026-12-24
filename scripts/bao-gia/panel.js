@@ -27141,8 +27141,9 @@ ${row('ship', `− Vận chuyển <input data-bk-ship value="${bkShip()}" style=
         }
         const pill = (v, label, on, tip) =>
           `<span data-keo="${v}" title="${tip}" style="cursor:pointer;user-select:none;border-radius:999px;padding:3px 12px;font-weight:700;border:1px solid ${on ? '#0f766e' : '#99f6e4'};background:${on ? '#0f766e' : '#f0fdfa'};color:${on ? '#fff' : '#0f766e'}">${label}</span>`;
+        // Không gắn class lên <td>: rê chuột là bảng của CRM (Ant Design) ghi đè className của ô → mất định dạng, giá cây dính giá cuộn. Định dạng theo chính .dg-keo-v
         const html =
-          '<style>td.dg-keo-c{color:#94a3b8!important;font-size:11.5px!important}td.dg-keo-c .dg-keo-v{display:inline-block;min-width:62px;margin-right:6px;float:left;font-size:14px;line-height:1.3;font-weight:700;color:#0f766e}</style>' +
+          '<style>td:has(>.dg-keo-v){color:#94a3b8!important;font-size:11.5px!important}.dg-keo-v{display:inline-block;min-width:62px;margin-right:6px;float:left;font-size:14px;line-height:1.3;font-weight:700;color:#0f766e}</style>' +
           pill('', '1 cây', !cut, 'Giá 1 cây như bảng của CRM') +
           KEO_CUTS.map(([w, k]) => pill(w, `${w}mm (${k} cuộn)`, cut?.[0] === w, `Giá 1 cuộn ${w}mm = giá 1 cây ÷ ${k}`)).join('') +
           (cut ? `<span style="color:#64748b">Số đậm = giá 1 cuộn ${cut[0]}mm (giá cây ÷ ${cut[1]}) · số nhỏ = giá 1 cây</span>` : '');
@@ -27155,7 +27156,6 @@ ${row('ship', `− Vận chuyển <input data-bk-ship value="${bkShip()}" style=
             const old = td.querySelector('.dg-keo-v');
             const cay = Number([...td.childNodes].filter((x) => x.nodeType === 3).map((x) => x.nodeValue).join('').trim().replace(/\./g, '').replace(',', '.')) || 0;
             const txt = cut && cay ? Math.round(cay / cut[1]).toLocaleString('vi-VN') : '';
-            td.classList.toggle('dg-keo-c', !!txt);
             if (!txt) return old?.remove();
             if (old) {
               if (old.textContent !== txt) old.textContent = txt;
