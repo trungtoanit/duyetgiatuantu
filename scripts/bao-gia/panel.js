@@ -15284,6 +15284,7 @@ ${R} .ant-table-tbody > tr > td .ant-input, ${R} .ant-table-tbody > tr > td .ant
       for (const t of Object.values(all)) {
         if (!t || !tkMine(t) || !tkActive(t) || !t.due) continue;
         const over = now > t.due;
+        if (over && IS_GAP_VIEWER()) continue; // người xem chênh lệch: góc này dành cho nhắc báo giá chênh lệch lớn (gapNag), việc quá hạn vẫn xem ở tab Việc
         const slot = over ? `${t.id}-${t.due}-o${Math.min(cfg.max, Math.floor((now - t.due) / (cfg.every * 60e3)))}` : t.status === 'assigned' ? `${t.id}-n` : now >= t.due - cfg.pre * 60e3 ? `${t.id}-${t.due}-p` : '';
         if (!slot || seen[slot]) continue;
         seen[slot] = now;
@@ -23041,6 +23042,67 @@ ${zero.length ? `<div style="margin:12px 24px 0;padding:14px;border-radius:16px;
   if (IS_TOP) setInterval(() => pushPopupPrefs().catch(() => {}), 15e3);
   setTimeout(() => gapToPopup().catch(() => {}), 8e3);
   setInterval(() => gapToPopup().catch(() => {}), 60e3);
+  // 📈 Nhắc tuần tự báo giá chênh lệch lớn (≥ 10 tr) của hệ thống đang mở, từ cao xuống thấp, mỗi lúc 1 báo giá.
+  // Mỗi báo giá nhắc 1 lần/ngày trên máy này; đóng xong 5 phút sau nhắc cái kế tiếp, "Tiếp ›" thì hiện ngay. Hôm sau nhắc lại từ đầu.
+  const GAP_NAG_WAIT = 5 * 60e3;
+  let gapNagBusy = false;
+  async function gapNag(force) {
+    if (!IS_TOP || gapNagBusy || document.visibilityState !== 'visible') return;
+    gapNagBusy = true;
+    try {
+      if (!state.meReal) state.meReal = (await kvGet('me'))?.name || '';
+      if (!IS_GAP_VIEWER()) return;
+      const rows = (await gapRows()).filter((r) => r.site.key === SITE.key && r.v >= 10e6);
+      const old = document.getElementById('dg-gap-nag');
+      if (old) {
+        if (rows.some((r) => String(r.q.id) === old.dataset.qid)) return; // đang hiện, chờ người dùng bấm
+        old.remove(); // báo giá vừa chốt / có đơn / hết chênh lệch lớn
+      }
+      if (document.getElementById('dg-tk-toast')) return;
+      const day = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+      let st = {};
+      try {
+        st = JSON.parse(lsGet('dgGapNag') || '{}') || {};
+      } catch {}
+      if (st.day !== day) st = { day, seen: {}, at: 0 };
+      if (!force && Date.now() - (st.at || 0) < GAP_NAG_WAIT) return;
+      const i = rows.findIndex((r) => !st.seen[r.q.id]);
+      if (i < 0) return;
+      const { q, v } = rows[i];
+      const save = () => lsSet('dgGapNag', JSON.stringify(st));
+      st.seen[q.id] = 1;
+      st.at = Date.now();
+      save();
+      const box = document.createElement('div');
+      box.id = 'dg-gap-nag';
+      box.dataset.qid = String(q.id);
+      box.setAttribute('style', 'position:fixed;right:18px;bottom:18px;z-index:2147483647;width:320px;background:#fff;border-radius:12px;border-left:5px solid #16a34a;box-shadow:0 12px 32px rgba(15,23,42,.3);padding:10px 12px;font:13px/1.45 system-ui,sans-serif;color:#1e293b');
+      const btn = 'border:1px solid #e2e8f0;background:#fff;color:#1e293b;border-radius:7px;padding:3px 10px;cursor:pointer;font:inherit';
+      const who = shortName(q.staff?.name || '');
+      box.innerHTML = `<div style="display:flex;justify-content:space-between;gap:8px"><b>📈 Chênh lệch lớn</b><span style="color:#94a3b8;font-size:12px">${i + 1}/${rows.length}</span></div>
+        <div style="margin:4px 0;font-weight:700">${esc(q.code)} · ${esc(q.customer?.name || q.customer?.code || '')}</div>
+        <div style="color:#64748b">${esc([q.name, who, statusLabel(q.quoteStatus)].filter(Boolean).join(' · '))}</div>
+        <div style="margin-top:4px">Chênh lệch <b style="color:#15803d;font-size:16px">${trM(v)}</b> <span style="color:#64748b">/ ${trM(Number(q.amount) || 0)}</span></div>
+        <div style="display:flex;gap:6px;justify-content:flex-end;margin-top:6px"><button data-k="x" title="Đóng, 5 phút sau nhắc báo giá kế tiếp" style="${btn}">Để sau</button><button data-k="next" title="Xem ngay báo giá chênh lệch lớn kế tiếp" style="${btn}">Tiếp ›</button><button data-k="go" style="${btn};border-color:#16a34a;background:#16a34a;color:#fff;font-weight:700">Mở báo giá</button></div>`;
+      box.addEventListener('click', (e) => {
+        const k = e.target.closest('[data-k]')?.dataset.k;
+        if (!k) return;
+        box.remove();
+        try {
+          st = JSON.parse(lsGet('dgGapNag') || '') || st; // tab khác có thể đã nhắc thêm
+        } catch {}
+        st.at = Date.now(); // tính 5 phút từ lúc đóng
+        save();
+        if (k === 'go') window.open(`/bao-gia/update/${q.id}`, '_blank', 'noopener');
+        if (k === 'next') gapNag(true).catch(() => {});
+      });
+      document.documentElement.append(box);
+    } finally {
+      gapNagBusy = false;
+    }
+  }
+  setTimeout(() => gapNag().catch(() => {}), 12e3);
+  setInterval(() => gapNag().catch(() => {}), 30e3);
   async function gapTab() {
     const all = await gapRows();
     const f = lsGet('dgGapSite') || '';
