@@ -23043,7 +23043,7 @@ ${zero.length ? `<div style="margin:12px 24px 0;padding:14px;border-radius:16px;
   setTimeout(() => gapToPopup().catch(() => {}), 8e3);
   setInterval(() => gapToPopup().catch(() => {}), 60e3);
   // 📈 Nhắc tuần tự báo giá chênh lệch lớn (≥ 10 tr) của hệ thống đang mở, từ cao xuống thấp, mỗi lúc 1 báo giá.
-  // Mỗi báo giá nhắc 1 lần/ngày trên máy này; đóng xong 5 phút sau nhắc cái kế tiếp, "Tiếp ›" thì hiện ngay. Hôm sau nhắc lại từ đầu.
+  // Đóng xong 5 phút sau nhắc cái kế tiếp, "Tiếp ›" thì hiện ngay. Hôm sau nhắc tiếp chỗ đang dở; hết danh sách mới quay lại từ đầu.
   const GAP_NAG_WAIT = 5 * 60e3;
   let gapNagBusy = false;
   async function gapNag(force) {
@@ -23055,12 +23055,11 @@ ${zero.length ? `<div style="margin:12px 24px 0;padding:14px;border-radius:16px;
       const rows = (await gapRows()).filter((r) => r.site.key === SITE.key && r.v >= 10e6);
       // chỉ tính "đã nhắc" khi đã bấm nút: F5 / chuyển trang thì báo giá đó hiện lại
       const load = () => {
-        const day = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
         try {
-          const x = JSON.parse(lsGet('dgGapNag') || '{}');
-          if (x?.day === day && x.seen) return x;
+          const x = JSON.parse(lsGet('dgGapNag2') || '{}');
+          if (x?.seen) return x;
         } catch {}
-        return { day, seen: {}, at: 0 };
+        return { seen: {}, at: 0 };
       };
       const st = load();
       const old = document.getElementById('dg-gap-nag');
@@ -23071,7 +23070,10 @@ ${zero.length ? `<div style="margin:12px 24px 0;padding:14px;border-radius:16px;
       if (document.getElementById('dg-tk-toast')) return;
       if (!force && Date.now() - (st.at || 0) < GAP_NAG_WAIT) return;
       const i = rows.findIndex((r) => !st.seen[r.q.id]);
-      if (i < 0) return;
+      if (i < 0) {
+        if (rows.length) lsSet('dgGapNag2', JSON.stringify({ seen: {}, at: Date.now() })); // hết danh sách → vòng mới từ cao xuống
+        return;
+      }
       const { q, v } = rows[i];
       const box = document.createElement('div');
       box.id = 'dg-gap-nag';
@@ -23091,7 +23093,7 @@ ${zero.length ? `<div style="margin:12px 24px 0;padding:14px;border-radius:16px;
         const cur = load(); // đọc lại: tab khác có thể đã nhắc thêm
         cur.seen[q.id] = 1;
         cur.at = Date.now(); // tính 5 phút từ lúc đóng
-        lsSet('dgGapNag', JSON.stringify(cur));
+        lsSet('dgGapNag2', JSON.stringify(cur));
         if (k === 'go') window.open(`/bao-gia/update/${q.id}`, '_blank', 'noopener');
         if (k === 'next') gapNag(true).catch(() => {});
       });
