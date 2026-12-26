@@ -23053,26 +23053,26 @@ ${zero.length ? `<div style="margin:12px 24px 0;padding:14px;border-radius:16px;
       if (!state.meReal) state.meReal = (await kvGet('me'))?.name || '';
       if (!IS_GAP_VIEWER()) return;
       const rows = (await gapRows()).filter((r) => r.site.key === SITE.key && r.v >= 10e6);
+      // chỉ tính "đã nhắc" khi đã bấm nút: F5 / chuyển trang thì báo giá đó hiện lại
+      const load = () => {
+        const day = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+        try {
+          const x = JSON.parse(lsGet('dgGapNag') || '{}');
+          if (x?.day === day && x.seen) return x;
+        } catch {}
+        return { day, seen: {}, at: 0 };
+      };
+      const st = load();
       const old = document.getElementById('dg-gap-nag');
       if (old) {
-        if (rows.some((r) => String(r.q.id) === old.dataset.qid)) return; // đang hiện, chờ người dùng bấm
-        old.remove(); // báo giá vừa chốt / có đơn / hết chênh lệch lớn
+        if (!st.seen[old.dataset.qid] && rows.some((r) => String(r.q.id) === old.dataset.qid)) return; // đang hiện, chờ người dùng bấm
+        old.remove(); // đã bấm ở tab khác, hoặc báo giá vừa chốt / có đơn / hết chênh lệch lớn
       }
       if (document.getElementById('dg-tk-toast')) return;
-      const day = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
-      let st = {};
-      try {
-        st = JSON.parse(lsGet('dgGapNag') || '{}') || {};
-      } catch {}
-      if (st.day !== day) st = { day, seen: {}, at: 0 };
       if (!force && Date.now() - (st.at || 0) < GAP_NAG_WAIT) return;
       const i = rows.findIndex((r) => !st.seen[r.q.id]);
       if (i < 0) return;
       const { q, v } = rows[i];
-      const save = () => lsSet('dgGapNag', JSON.stringify(st));
-      st.seen[q.id] = 1;
-      st.at = Date.now();
-      save();
       const box = document.createElement('div');
       box.id = 'dg-gap-nag';
       box.dataset.qid = String(q.id);
@@ -23088,11 +23088,10 @@ ${zero.length ? `<div style="margin:12px 24px 0;padding:14px;border-radius:16px;
         const k = e.target.closest('[data-k]')?.dataset.k;
         if (!k) return;
         box.remove();
-        try {
-          st = JSON.parse(lsGet('dgGapNag') || '') || st; // tab khác có thể đã nhắc thêm
-        } catch {}
-        st.at = Date.now(); // tính 5 phút từ lúc đóng
-        save();
+        const cur = load(); // đọc lại: tab khác có thể đã nhắc thêm
+        cur.seen[q.id] = 1;
+        cur.at = Date.now(); // tính 5 phút từ lúc đóng
+        lsSet('dgGapNag', JSON.stringify(cur));
         if (k === 'go') window.open(`/bao-gia/update/${q.id}`, '_blank', 'noopener');
         if (k === 'next') gapNag(true).catch(() => {});
       });
